@@ -1,0 +1,8 @@
+Django>=5.0
+asgiref
+sqlparse
+tzdata
+pypdf
+python-docx
+lxml
+typing_extensions
