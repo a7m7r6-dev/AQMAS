@@ -103,6 +103,7 @@ class ProgramPILOsAdmin(BaseModelAdmin):
     search_fields = ("plo_code", "pilos_type", "pilos_text")
     list_filter = ("pilos_type", "plo_code")
     autocomplete_fields = ("academic_program_id",)
+    filter_horizontal = ("program_objectives",)
 
     def print_pilos_button(self, obj):
         if obj.academic_program_id:

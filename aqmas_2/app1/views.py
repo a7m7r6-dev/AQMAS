@@ -67,15 +67,13 @@ def print_app1_program(request, program_id=None):
     prog_objs = list(prog_objectives)
     for p in pilos:
         codes = flatten_list(p.plo_code) if p.plo_code else [str(p.id)]
+        aligned_obj_ids = set(p.program_objectives.values_list("id", flat=True))
         for c in codes:
             pilos_alignment_matrix.append({
                 "code": c,
                 "domain": p.get_pilos_type_display(),
                 "text": p.pilos_text,
-                "po1": True if len(prog_objs) >= 1 else False,
-                "po2": True if len(prog_objs) >= 2 else False,
-                "po3": True if len(prog_objs) >= 3 else False,
-                "po4": True if len(prog_objs) >= 4 else False,
+                "matches": [obj.id in aligned_obj_ids for obj in prog_objs],
             })
 
     # Graduate Attributes, Strategies, Policies, Facilities & Assessments

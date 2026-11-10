@@ -124,6 +124,13 @@ class ProgramPILOs(BaseModel):
     pilos_type = models.CharField(max_length=40, choices=PILOsType.choices)
     pilos_text = models.TextField()
 
+    program_objectives = models.ManyToManyField(
+        ProgramObjective,
+        blank=True,
+        related_name="pilos",
+        verbose_name="أهداف البرنامج المتوائمة مع هذا المخرج",
+    )
+
     class Meta:
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
