@@ -168,6 +168,11 @@ class ProgramPILOs(BaseModel):
         verbose_name="مُشتق من (app2)",
     )
 
+    @property
+    def program_objectives(self):
+        """خاصية توافقية لدعم الوصول عبر program_objectives."""
+        return self.objectives
+
     class Meta(BaseModel.Meta):
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(

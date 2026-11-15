@@ -46,24 +46,33 @@ class AcademicProgramAdmin(BaseModelAdmin):
         "degree_awarded",
         "total_credit_hours",
         "approval_date",
+        "print_app1_button",
         "print_pdf_button",
     )
     search_fields = ("program_code", "program_name", "duration_years")
     list_filter = ("program_name", "total_credit_hours", "approval_date")
     autocomplete_fields = ("academic_unit_id",)
 
+    def print_app1_button(self, obj):
+        url = reverse("print_app1_program", args=[obj.pk])
+        return format_html(
+            '<a class="button" style="background: linear-gradient(135deg, #059669, #10b981); color: white; padding: 6px 12px; border-radius: 5px; font-weight: bold; text-decoration: none; display: inline-block; box-shadow: 0 2px 4px rgba(0,0,0,0.15);" href="{}" target="_blank">📄 طباعة مخرجات APP1</a>',
+            url,
+        )
+
+    print_app1_button.short_description = "طباعة مخرجات APP1"
+
     def print_pdf_button(self, obj):
         spec = obj.program_specification.first()
         if spec:
             url = reverse("print_program_specification", args=[spec.pk])
-        else:
-            url = reverse("print_specification_default")
-        return format_html(
-            '<a class="button" style="background: linear-gradient(135deg, #1e3a8a, #2563eb); color: white; padding: 6px 14px; border-radius: 6px; font-weight: bold; text-decoration: none; display: inline-block; box-shadow: 0 2px 4px rgba(0,0,0,0.15);" href="{}" target="_blank">📄 طباعة PDF</a>',
-            url,
-        )
+            return format_html(
+                '<a class="button" style="background: linear-gradient(135deg, #1e3a8a, #2563eb); color: white; padding: 6px 12px; border-radius: 5px; font-weight: bold; text-decoration: none; display: inline-block; box-shadow: 0 2px 4px rgba(0,0,0,0.15);" href="{}" target="_blank">📑 توصيف CAQA (App2)</a>',
+                url,
+            )
+        return format_html('<span style="color: #94a3b8; font-size: 11px;">لا يوجد توصيف App2</span>')
 
-    print_pdf_button.short_description = "طباعة التوصيف (PDF)"
+    print_pdf_button.short_description = "توصيف CAQA (App2)"
 
 
 @admin.register(Course)
@@ -98,11 +107,22 @@ class ProgramObjectiveAdmin(BaseModelAdmin):
 
 @admin.register(ProgramPILOs)
 class ProgramPILOsAdmin(BaseModelAdmin):
-    list_display = ("plo_code", "pilos_type", "academic_program_id", "pilos_text")
+    list_display = ("plo_code", "pilos_type", "academic_program_id", "pilos_text", "print_pilos_button")
     search_fields = ("plo_code", "pilos_type", "pilos_text")
     list_filter = ("academic_program_id", "pilos_type")
     autocomplete_fields = ("academic_program_id",)
     filter_horizontal = ("objectives", "teaching_strategies", "assessment_strategies")
+
+    def print_pilos_button(self, obj):
+        if obj.academic_program_id:
+            url = reverse("print_app1_program", args=[obj.academic_program_id.pk])
+            return format_html(
+                '<a class="button" style="background: linear-gradient(135deg, #059669, #10b981); color: white; padding: 4px 10px; border-radius: 4px; font-weight: bold; text-decoration: none; display: inline-block;" href="{}" target="_blank">📄 طباعة مخرجات البرنامج</a>',
+                url,
+            )
+        return "—"
+
+    print_pilos_button.short_description = "طباعة مخرجات APP1"
 
 
 @admin.register(GraduateAttribute)

@@ -1018,13 +1018,14 @@
                         <th class="text-center" rowspan="2" style="width: 8%;">كود المخرج</th>
                         <th rowspan="2" style="width: 18%;">مجال المخرج</th>
                         <th rowspan="2">نص مخرج التعلم المستهدف (PILOs Statement)</th>
-                        <th class="text-center" colspan="4">أهداف البرنامج الأكاديمي (Program Objectives)</th>
+                        <th class="text-center" colspan="{{ prog_objectives|length|default:1 }}">أهداف البرنامج الأكاديمي (Program Objectives)</th>
                     </tr>
                     <tr>
-                        <th class="text-center" style="width: 8%;">P.O.1</th>
-                        <th class="text-center" style="width: 8%;">P.O.2</th>
-                        <th class="text-center" style="width: 8%;">P.O.3</th>
-                        <th class="text-center" style="width: 8%;">P.O.4</th>
+                        {% for po in prog_objectives %}
+                        <th class="text-center" style="min-width: 55px;">{{ po.objective_id }}</th>
+                        {% empty %}
+                        <th class="text-center">—</th>
+                        {% endfor %}
                     </tr>
                 </thead>
                 <tbody>
@@ -1033,14 +1034,15 @@
                         <td class="text-center"><span class="badge-code">{{ row.code }}</span></td>
                         <td><strong>{{ row.domain }}</strong></td>
                         <td style="direction: ltr; text-align: left; font-size: 10.5px;">{{ row.text }}</td>
-                        <td class="text-center">{% if row.po1 %}<span class="check-mark">✔</span>{% else %}—{% endif %}</td>
-                        <td class="text-center">{% if row.po2 %}<span class="check-mark">✔</span>{% else %}—{% endif %}</td>
-                        <td class="text-center">{% if row.po3 %}<span class="check-mark">✔</span>{% else %}—{% endif %}</td>
-                        <td class="text-center">{% if row.po4 %}<span class="check-mark">✔</span>{% else %}—{% endif %}</td>
+                        {% for match in row.matches %}
+                        <td class="text-center">{% if match %}<span class="check-mark">✔</span>{% else %}—{% endif %}</td>
+                        {% empty %}
+                        <td class="text-center">—</td>
+                        {% endfor %}
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="7" class="text-center" style="padding: 10px; color: #64748b;">لا توجد مخرجات تعلم (PILOs) مسجلة لهذا البرنامج لتوليد مصفوفة المواءمة.</td>
+                        <td colspan="{{ prog_objectives|length|add:3 }}" class="text-center" style="padding: 10px; color: #64748b;">لا توجد مخرجات تعلم (PILOs) مسجلة لهذا البرنامج لتوليد مصفوفة المواءمة.</td>
                     </tr>
                     {% endfor %}
                 </tbody>

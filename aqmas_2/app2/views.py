@@ -244,6 +244,7 @@ def _build_program_spec_context(spec):
             "code": p.plo_code,
             "domain": p.get_pilos_type_display(),
             "text": p.pilos_text,
+            "matches": [obj.pk in linked_obj_ids for obj in prog_objs],
             "po1": (prog_objs[0].pk in linked_obj_ids) if len(prog_objs) >= 1 else False,
             "po2": (prog_objs[1].pk in linked_obj_ids) if len(prog_objs) >= 2 else False,
             "po3": (prog_objs[2].pk in linked_obj_ids) if len(prog_objs) >= 3 else False,
