@@ -1,0 +1,399 @@
+{% extends "actors/qa_dean/base_qa_dean.html" %}
+{% load static %}
+
+{% block title %}بوابة عميد مركز التطوير وضمان الجودة — AQMAS{% endblock %}
+{% block page_heading %}عمادة مركز التطوير وضمان الجودة — الاعتماد النهائي والرقابة{% endblock %}
+
+{% block content %}
+<div class="aqmas-stepper no-print" style="margin-bottom: 20px;">
+    <a href="?tab=inbox" class="aqmas-step-btn {% if active_tab == 'inbox' or not active_tab %}active{% endif %}"
+        style="text-decoration: none;">
+        <span class="step-num">1</span> الاعتماد النهائي والترقية
+    </a>
+    <a href="?tab=staff_requests" class="aqmas-step-btn {% if active_tab == 'staff_requests' %}active{% endif %}"
+        style="text-decoration: none;">
+        <span class="step-num">2</span> طلبات القيادات الأكاديمية (رؤساء الأقسام / ضباط الجودة)
+        {% if pending_staff_count %}
+        <span
+            style="background: #dc2626; color: #ffffff; font-size: 11px; padding: 2px 8px; border-radius: 10px; margin-right: 6px; font-weight: 800;">{{
+            pending_staff_count }}</span>
+        {% endif %}
+    </a>
+    <a href="?tab=accredited" class="aqmas-step-btn {% if active_tab == 'accredited' %}active{% endif %}"
+        style="text-decoration: none;">
+        <span class="step-num">3</span> سجل الوثائق المعتمدة والملاحق
+    </a>
+    <a href="?tab=audit_log" class="aqmas-step-btn {% if active_tab == 'audit_log' %}active{% endif %}"
+        style="text-decoration: none;">
+        <span class="step-num">4</span> سجل الرقابة
+    </a>
+</div>
+
+{% if active_tab == 'inbox' or not active_tab %}
+<div class="aqmas-card">
+    <div class="aqmas-card-header">
+        <div class="aqmas-card-title">اعتماد وثائق توصيف البرامج الأكاديمية وترقية خرائط المناهج</div>
+    </div>
+    <div class="aqmas-table-wrap">
+        <table class="aqmas-table">
+            <thead>
+                <tr>
+                    <th>البرنامج الأكاديمي</th>
+                    <th>الإصدار</th>
+                    <th>الحالة</th>
+                    <th>التحقق الآلي</th>
+                    <th>القرار</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ps in program_specs %}
+                <tr>
+                    <td>
+                        <strong>{{ ps.academic_program_id.program_name }}</strong> ({{
+                        ps.academic_program_id.program_code }})<br>
+                        <a href="{% url 'print_program_specification' ps.pk %}" target="_blank"
+                            style="font-size: 11px;">معاينة التوصيف</a> |
+                        <a href="{% url 'print_program_annexes' ps.pk %}?annex=all" target="_blank"
+                            style="font-size: 11px;">الملاحق (1–19)</a>
+                    </td>
+                    <td>v{{ ps.version_number }} ({{ ps.academic_year }})</td>
+                    <td><span
+                            class="aqmas-badge {% if ps.status == 'approved' %}aqmas-badge-approved{% else %}aqmas-badge-draft{% endif %}">{{
+                            ps.get_status_display }}</span></td>
+                    <td>
+                        {% if ps.validation_errors %}
+                        <span class="aqmas-badge aqmas-badge-returned">{{ ps.validation_errors|length }} ملاحظات</span>
+                        {% else %}
+                        <span class="aqmas-badge aqmas-badge-approved">مستوفٍ</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if ps.status == 'submitted_dean' %}
+                        <form method="post" style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                            {% csrf_token %}
+                            <input type="hidden" name="doc_type" value="program">
+                            <input type="hidden" name="doc_id" value="{{ ps.pk }}">
+                            <input type="text" name="review_notes" class="aqmas-input" placeholder="ملاحظات الاعتماد..."
+                                value="{{ ps.review_notes|default:'' }}" style="width: 200px;">
+                            <button type="submit" name="decision" value="final_approve"
+                                class="aqmas-btn aqmas-btn-emerald">
+                                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                </svg>
+                                اعتماد نهائي وترقية الخريطة
+                            </button>
+                            <button type="submit" name="decision" value="return_by_dean"
+                                class="aqmas-btn aqmas-btn-amber">
+                                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path>
+                                </svg>
+                                إرجاع
+                            </button>
+                        </form>
+                        {% elif ps.status == 'approved' %}
+                        <form method="post" style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                            {% csrf_token %}
+                            <input type="hidden" name="doc_type" value="program">
+                            <input type="hidden" name="doc_id" value="{{ ps.pk }}">
+                            <input type="text" name="review_notes" class="aqmas-input" placeholder="سبب فتح التحديث..."
+                                value="" style="width: 180px;">
+                            <button type="submit" name="decision" value="reopen_for_revision"
+                                class="aqmas-btn aqmas-btn-sky">
+                                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+                                    </path>
+                                </svg>
+                                فتح تحديث
+                            </button>
+                        </form>
+                        {% elif ps.status == 'submitted_qa' %}
+                        <span class="aqmas-badge aqmas-badge-review">قيد التدقيق الفني لدى ضابط الجودة</span>
+                        {% elif ps.status == 'submitted_hod' or ps.status == 'under_review' %}
+                        <span class="aqmas-badge aqmas-badge-review">قيد مراجعة وتأييد رئيس القسم</span>
+                        {% elif ps.status == 'returned_dean' %}
+                        <span class="aqmas-badge aqmas-badge-returned">معادة بقرار العمادة</span>
+                        {% else %}
+                        <span class="aqmas-badge aqmas-badge-draft">مسودة قيد الإعداد</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" style="text-align: center; color: #64748b; padding: 24px;">لا توجد وثائق برامج مسجلة
+                        حالياً.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="aqmas-card">
+    <div class="aqmas-card-header">
+        <div class="aqmas-card-title">اعتماد وثائق توصيف وخطط المقررات الدراسية</div>
+    </div>
+    <div class="aqmas-table-wrap">
+        <table class="aqmas-table">
+            <thead>
+                <tr>
+                    <th>المقرر الدراسي</th>
+                    <th>أستاذ المقرر</th>
+                    <th>الحالة</th>
+                    <th>التحقق الآلي</th>
+                    <th>القرار</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cs in course_specs %}
+                <tr>
+                    <td>
+                        <strong>{{ cs.course_id.course_code }} — {{ cs.course_id.english_name }}</strong><br>
+                        <a href="{% url 'print_course_specification' cs.pk %}?mode=spec" target="_blank"
+                            style="font-size: 11px;">التوصيف</a> |
+                        <a href="{% url 'print_course_specification' cs.pk %}?mode=plan" target="_blank"
+                            style="font-size: 11px;">خطة المقرر</a>
+                    </td>
+                    <td>{{ cs.instructor.full_name|default:cs.course_id.prepared_by }}</td>
+                    <td><span
+                            class="aqmas-badge {% if cs.status == 'approved' %}aqmas-badge-approved{% else %}aqmas-badge-draft{% endif %}">{{
+                            cs.get_status_display }}</span></td>
+                    <td>
+                        {% if cs.validation_errors %}
+                        <span class="aqmas-badge aqmas-badge-returned">{{ cs.validation_errors|length }} ملاحظات</span>
+                        {% else %}
+                        <span class="aqmas-badge aqmas-badge-approved">مستوفٍ</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if cs.status == 'submitted_dean' %}
+                        <form method="post" style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                            {% csrf_token %}
+                            <input type="hidden" name="doc_type" value="course">
+                            <input type="hidden" name="doc_id" value="{{ cs.pk }}">
+                            <input type="text" name="review_notes" class="aqmas-input" placeholder="ملاحظات الاعتماد..."
+                                value="{{ cs.review_notes|default:'' }}" style="width: 200px;">
+                            <button type="submit" name="decision" value="final_approve"
+                                class="aqmas-btn aqmas-btn-emerald">
+                                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                </svg>
+                                اعتماد نهائي
+                            </button>
+                            <button type="submit" name="decision" value="return_by_dean"
+                                class="aqmas-btn aqmas-btn-amber">
+                                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path>
+                                </svg>
+                                إرجاع
+                            </button>
+                        </form>
+                        {% elif cs.status == 'approved' %}
+                        <form method="post" style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                            {% csrf_token %}
+                            <input type="hidden" name="doc_type" value="course">
+                            <input type="hidden" name="doc_id" value="{{ cs.pk }}">
+                            <input type="text" name="review_notes" class="aqmas-input" placeholder="سبب فتح التحديث..."
+                                value="" style="width: 180px;">
+                            <button type="submit" name="decision" value="reopen_for_revision"
+                                class="aqmas-btn aqmas-btn-sky">
+                                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
+                                    </path>
+                                </svg>
+                                فتح تحديث
+                            </button>
+                        </form>
+                        {% elif cs.status == 'submitted_qa' %}
+                        <span class="aqmas-badge aqmas-badge-review">قيد التدقيق الفني لدى ضابط الجودة</span>
+                        {% elif cs.status == 'submitted_hod' or cs.status == 'under_review' %}
+                        <span class="aqmas-badge aqmas-badge-review">قيد مراجعة وتأييد رئيس القسم</span>
+                        {% elif cs.status == 'returned_dean' %}
+                        <span class="aqmas-badge aqmas-badge-returned">معادة بقرار العمادة</span>
+                        {% else %}
+                        <span class="aqmas-badge aqmas-badge-draft">مسودة قيد الإعداد</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" style="text-align: center; color: #64748b; padding: 24px;">لا توجد وثائق مقررات
+                        مسجلة حالياً.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% if active_tab == 'staff_requests' %}
+<div class="aqmas-card">
+    <div class="aqmas-card-header">
+        <div class="aqmas-card-title">طلبات تسجيل واعتماد القيادات الأكاديمية (رؤساء الأقسام / ضباط الجودة)</div>
+    </div>
+
+    {% if pending_staff_requests %}
+    <div class="aqmas-table-wrap">
+        <table class="aqmas-table">
+            <thead>
+                <tr>
+                    <th>الاسم الكامل</th>
+                    <th>اسم المستخدم</th>
+                    <th>نوع الحساب</th>
+                    <th>القسم / الكلية</th>
+                    <th>تاريخ الطلب</th>
+                    <th style="text-align: center;">الإجراء</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for req in pending_staff_requests %}
+                <tr>
+                    <td><strong>{{ req.full_name }}</strong></td>
+                    <td><code>{{ req.user.username }}</code></td>
+                    <td><span class="aqmas-badge aqmas-badge-draft">{{ req.get_role_display }}</span></td>
+                    <td>{{ req.academic_unit.name|default:"-" }}</td>
+                    <td>{{ req.created|date:"Y-m-d H:i" }}</td>
+                    <td style="text-align: center;">
+                        <div style="display: flex; gap: 8px; justify-content: center; align-items: center;">
+                            <form method="post" style="margin: 0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="approve_staff_registration">
+                                <input type="hidden" name="target_staff_id" value="{{ req.pk }}">
+                                <button type="submit" class="aqmas-btn aqmas-btn-emerald"
+                                    style="padding: 6px 14px; font-size: 12.5px;">
+                                    قبول الحساب
+                                </button>
+                            </form>
+                            <form method="post" style="margin: 0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="reject_staff_registration">
+                                <input type="hidden" name="target_staff_id" value="{{ req.pk }}">
+                                <button type="submit" class="aqmas-btn aqmas-btn-amber"
+                                    style="padding: 6px 14px; font-size: 12.5px;">
+                                    رفض
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div style="text-align: center; padding: 36px 20px; color: #64748b;">
+        لا توجد طلبات معلقة حالياً.
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if active_tab == 'accredited' %}
+<div class="aqmas-card">
+    <div class="aqmas-card-header">
+        <div class="aqmas-card-title">سجل الوثائق والملاحق والتقارير المعتمدة</div>
+        <a href="{% url 'quality_portal' %}" class="aqmas-btn aqmas-btn-primary">دليل الملاحق والتقارير الشامل</a>
+    </div>
+    <div class="aqmas-table-wrap">
+        <table class="aqmas-table">
+            <thead>
+                <tr>
+                    <th>الوثيقة</th>
+                    <th>الإصدار والعام</th>
+                    <th>الحالة</th>
+                    <th>التقارير الرسمية (PDF)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ps in program_specs %}
+                <tr>
+                    <td><strong>وثيقة توصيف برنامج {{ ps.academic_program_id.program_name }}</strong></td>
+                    <td>v{{ ps.version_number }} ({{ ps.academic_year }})</td>
+                    <td><span class="aqmas-badge aqmas-badge-approved">{{ ps.get_status_display }}</span></td>
+                    <td style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <a href="{% url 'print_program_specification' ps.pk %}" target="_blank"
+                            class="aqmas-btn aqmas-btn-primary">وثيقة البرنامج</a>
+                        <a href="{% url 'print_program_annexes' ps.pk %}?annex=all" target="_blank"
+                            class="aqmas-btn aqmas-btn-amber">الملاحق (1–19)</a>
+                    </td>
+                </tr>
+                {% endfor %}
+                {% for cs in course_specs %}
+                <tr>
+                    <td><strong>توصيف وخطة مقرر {{ cs.course_id.course_code }} — {{ cs.course_id.english_name
+                            }}</strong></td>
+                    <td>v{{ cs.version_number }} ({{ cs.academic_year }})</td>
+                    <td><span class="aqmas-badge aqmas-badge-approved">{{ cs.get_status_display }}</span></td>
+                    <td style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <a href="{% url 'print_course_specification' cs.pk %}?mode=spec" target="_blank"
+                            class="aqmas-btn aqmas-btn-emerald">توصيف المقرر</a>
+                        <a href="{% url 'print_course_specification' cs.pk %}?mode=plan" target="_blank"
+                            class="aqmas-btn aqmas-btn-sky">خطة المقرر</a>
+                        <a href="{% url 'attainment_report_course' cs.course_id_id %}" target="_blank"
+                            class="aqmas-btn aqmas-btn-purple">تقرير قياس المخرجات</a>
+                    </td>
+                </tr>
+                {% endfor %}
+                {% if not program_specs and not course_specs %}
+                <tr>
+                    <td colspan="4" style="text-align: center; color: #64748b; padding: 24px;">لا توجد وثائق معتمدة
+                        مسجلة حالياً.</td>
+                </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+{% if active_tab == 'audit_log' %}
+<div class="aqmas-card">
+    <div class="aqmas-card-header">
+        <div class="aqmas-card-title">سجل الرقابة والتتبع</div>
+    </div>
+    <div class="aqmas-table-wrap">
+        <table class="aqmas-table">
+            <thead>
+                <tr>
+                    <th>التاريخ والوقت</th>
+                    <th>الوثيقة</th>
+                    <th>المختص</th>
+                    <th>الإجراء</th>
+                    <th>الحالة</th>
+                    <th>الملاحظات</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in audit_logs %}
+                <tr>
+                    <td>{{ log.created|date:"Y-m-d H:i" }}</td>
+                    <td><strong>{{ log.document_title }}</strong></td>
+                    <td>{{ log.actor.full_name|default:"النظام" }}</td>
+                    <td><span class="aqmas-badge aqmas-badge-approved">{{ log.action_label }}</span></td>
+                    <td><span class="aqmas-badge aqmas-badge-code">{{ log.from_status }} ➔ {{ log.to_status }}</span>
+                    </td>
+                    <td>{{ log.notes|default:"—" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" style="text-align: center; color: #64748b;">لا توجد سجلات.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,59 @@
+<div class="aqmas-card no-print" style="padding: 14px 20px; margin-bottom: 16px; border-right: 4px solid {% if doc.status == 'approved' %}#059669{% elif doc.is_editable_by_author %}#1e3a8a{% else %}#d97706{% endif %};">
+    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px;">
+        <div>
+            <span style="font-family: var(--font-display); font-weight: 900; font-size: 14px; color: #0f2942;">
+                حالة الاعتماد:
+            </span>
+            <span class="aqmas-badge {% if doc.status == 'approved' %}aqmas-badge-approved{% elif doc.is_editable_by_author %}aqmas-badge-draft{% else %}aqmas-badge-returned{% endif %}" style="margin-right: 6px; font-size: 12px;">
+                {{ doc.get_status_display }}
+            </span>
+        </div>
+        <div>
+            {% if doc.is_editable_by_author %}
+                <span class="aqmas-badge aqmas-badge-approved" style="background: #eff6ff; color: #1d4ed8; border-color: #93c5fd;">
+                    التحرير متاح
+                </span>
+            {% else %}
+                <span class="aqmas-badge aqmas-badge-returned" style="background: #fef2f2; color: #991b1b; border-color: #fca5a5;">
+                    مقفلة للمراجعة والاعتماد
+                </span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;">
+        <div style="padding: 8px 12px; border-radius: 6px; border: 1px solid {% if doc.workflow_stage == 1 %}#1e3a8a{% elif doc.workflow_stage > 1 %}#10b981{% else %}#cbd5e1{% endif %}; background: {% if doc.workflow_stage == 1 %}#eff6ff{% elif doc.workflow_stage > 1 %}#ecfdf5{% else %}#f8fafc{% endif %};">
+            <div style="font-weight: 800; font-size: 11.5px; color: #0f2942;">1. الإعداد والتوصيف</div>
+            <div style="font-size: 10.5px; font-weight: 700; margin-top: 3px; color: {% if doc.workflow_stage == 1 %}#1d4ed8{% else %}#059669{% endif %};">
+                {% if doc.workflow_stage == 1 %}قيد الإعداد{% else %}مكتمل{% endif %}
+            </div>
+        </div>
+
+        <div style="padding: 8px 12px; border-radius: 6px; border: 1px solid {% if doc.workflow_stage == 2 %}#1e3a8a{% elif doc.workflow_stage > 2 %}#10b981{% else %}#cbd5e1{% endif %}; background: {% if doc.workflow_stage == 2 %}#eff6ff{% elif doc.workflow_stage > 2 %}#ecfdf5{% else %}#f8fafc{% endif %};">
+            <div style="font-weight: 800; font-size: 11.5px; color: #0f2942;">2. رئاسة القسم العلمي</div>
+            <div style="font-size: 10.5px; font-weight: 700; margin-top: 3px; color: {% if doc.workflow_stage == 2 %}#1d4ed8{% elif doc.workflow_stage > 2 %}#059669{% else %}#64748b{% endif %};">
+                {% if doc.workflow_stage == 2 %}قيد المراجعة{% elif doc.workflow_stage > 2 %}مؤيد{% else %}—{% endif %}
+            </div>
+        </div>
+
+        <div style="padding: 8px 12px; border-radius: 6px; border: 1px solid {% if doc.workflow_stage == 3 %}#1e3a8a{% elif doc.workflow_stage > 3 %}#10b981{% else %}#cbd5e1{% endif %}; background: {% if doc.workflow_stage == 3 %}#eff6ff{% elif doc.workflow_stage > 3 %}#ecfdf5{% else %}#f8fafc{% endif %};">
+            <div style="font-weight: 800; font-size: 11.5px; color: #0f2942;">3. وحدة الجودة بالكلية</div>
+            <div style="font-size: 10.5px; font-weight: 700; margin-top: 3px; color: {% if doc.workflow_stage == 3 %}#1d4ed8{% elif doc.workflow_stage > 3 %}#059669{% else %}#64748b{% endif %};">
+                {% if doc.workflow_stage == 3 %}قيد التدقيق{% elif doc.workflow_stage > 3 %}مجاز فنياً{% else %}—{% endif %}
+            </div>
+        </div>
+
+        <div style="padding: 8px 12px; border-radius: 6px; border: 1px solid {% if doc.workflow_stage == 4 %}#1e3a8a{% elif doc.workflow_stage == 5 %}#10b981{% else %}#cbd5e1{% endif %}; background: {% if doc.workflow_stage == 4 %}#eff6ff{% elif doc.workflow_stage == 5 %}#ecfdf5{% else %}#f8fafc{% endif %};">
+            <div style="font-weight: 800; font-size: 11.5px; color: #0f2942;">4. عمادة مركز الجودة</div>
+            <div style="font-size: 10.5px; font-weight: 700; margin-top: 3px; color: {% if doc.workflow_stage == 4 %}#1d4ed8{% elif doc.workflow_stage == 5 %}#059669{% else %}#64748b{% endif %};">
+                {% if doc.workflow_stage == 4 %}بانتظار الاعتماد{% elif doc.workflow_stage == 5 %}معتمد نهائياً{% else %}—{% endif %}
+            </div>
+        </div>
+    </div>
+
+    {% if doc.review_notes %}
+    <div style="margin-top: 10px; padding: 8px 12px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; font-size: 12px; color: #92400e;">
+        <strong>ملاحظات المراجعة:</strong> {{ doc.review_notes }}
+    </div>
+    {% endif %}
+</div>

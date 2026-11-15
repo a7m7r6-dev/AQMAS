@@ -1,9 +1,8 @@
 from django.core.validators import MinValueValidator
 from django.db import models
 
-from app1.models import AcademicProgram
-from app2.models import Course
-from core.models import BaseModel
+from app1.models import AcademicLevel, AcademicProgram, Course
+from core.models import AcademicStaff, BaseModel
 
 
 class AcademicYear(BaseModel):
@@ -23,7 +22,7 @@ class AcademicTerm(BaseModel):
     term_name = models.CharField(max_length=150)
     term_type = models.CharField(max_length=20, choices=TermType.choices)
 
-    class Meta:
+    class Meta(BaseModel.Meta):
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
                 fields=["term_code", "term_type"], name="unique_term_per_year"
@@ -34,30 +33,18 @@ class AcademicTerm(BaseModel):
         return f"{self.term_code} - {self.term_name}"
 
 
-class Professor(BaseModel):
-    user = models.OneToOneField(
-        "auth.User",
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="professor_profile",
-    )
-    professor_name = models.CharField(max_length=150)
-    professor_phone = models.CharField(max_length=20, null=True, blank=True)
-    specialization = models.CharField(max_length=150, null=True, blank=True)
-
-    def __str__(self):
-        return self.professor_name
-
-
 class SingleAssessment(BaseModel):
     course_id = models.ForeignKey(
-        Course, on_delete=models.PROTECT, related_name="single_assessment_course"
+        Course,
+        on_delete=models.PROTECT,
+        related_name="single_assessment_course",
+        verbose_name="المقرر المعتمد (app1.Course)",
     )
     assessment_id = models.ForeignKey(
         "app3.ActivitiesAndAssessmentMethod",
         on_delete=models.PROTECT,
         related_name="single_assessment_assessment",
+        verbose_name="نشاط التقييم في توصيف المقرر",
     )
     academic_term_id = models.ForeignKey(
         AcademicTerm,
@@ -75,18 +62,25 @@ class SingleAssessment(BaseModel):
         related_name="single_assessment_academic_program",
     )
     professor_id = models.ForeignKey(
-        Professor,
-        on_delete=models.PROTECT,
+        AcademicStaff,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
         related_name="single_assessment_professor",
+        verbose_name="أستاذ المقرر",
     )
 
     theoretical_topic_id = models.ManyToManyField(
         "app3.TheoreticalTopic",
+        blank=True,
         related_name="theoretical_topic_mapping_single_assessment",
     )
 
     exam_name = models.CharField(max_length=150)
     exam_type = models.CharField(max_length=50, null=True, blank=True)
+    section_number = models.CharField(
+        max_length=30, null=True, blank=True, verbose_name="رقم الشعبة"
+    )
     knowledge_and_understanding = models.DecimalField(
         max_digits=6, decimal_places=2, null=True, blank=True
     )
@@ -107,32 +101,68 @@ class SingleAssessment(BaseModel):
     number_of_questions = models.PositiveIntegerField(default=0)
 
     def __str__(self):
-        return self.exam_name
+        return f"{self.course_id.course_code} - {self.exam_name}"
 
 
 class Question(BaseModel):
+    class BloomLevel(models.TextChoices):
+        REMEMBER = "remember", "تذكر (Remember)"
+        UNDERSTAND = "understand", "فهم (Understand)"
+        APPLY = "apply", "تطبيق (Apply)"
+        ANALYZE = "analyze", "تحليل (Analyze)"
+        EVALUATE = "evaluate", "تقييم (Evaluate)"
+        CREATE = "create", "ابتكار (Create)"
+
     single_assessment_id = models.ForeignKey(
         SingleAssessment,
         on_delete=models.PROTECT,
         related_name="question_single_assessment",
     )
+    course_outcome = models.ForeignKey(
+        "app3.CourseOutcomes",
+        on_delete=models.PROTECT,
+        related_name="questions",
+        verbose_name="مخرج تعلم المقرر (CILO)",
+    )
+    theoretical_topic = models.ForeignKey(
+        "app3.TheoreticalTopic",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="questions",
+        verbose_name="الموضوع النظري المرتبط",
+    )
+    practical_task = models.ForeignKey(
+        "app3.PracticalTask",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="questions",
+        verbose_name="المهمة العملية المرتبطة",
+    )
+    bloom_level = models.CharField(
+        max_length=20,
+        choices=BloomLevel.choices,
+        default=BloomLevel.UNDERSTAND,
+        verbose_name="مستوى بلوم المعرفي",
+    )
 
     question_name = models.CharField(max_length=100)
-    question_number = models.PositiveIntegerField(default=0)
+    question_number = models.PositiveIntegerField(default=1)
     maximum_mark = models.DecimalField(
         max_digits=6, decimal_places=2, validators=[MinValueValidator(0)]
     )
 
-    class Meta:
+    class Meta(BaseModel.Meta):
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
-                fields=["question_name", "question_number"],
-                name="unique_question_name_question_number",
+                fields=["single_assessment_id", "question_number"],
+                name="unique_question_per_assessment",
             )
         ]
 
     def __str__(self):
-        return self.question_name
+        return f"{self.single_assessment_id.exam_name} - Q{self.question_number} ({self.course_outcome.learning_outcome_code})"
 
 
 class Student(BaseModel):
@@ -144,11 +174,12 @@ class Student(BaseModel):
         AcademicProgram, on_delete=models.PROTECT, related_name="program_student"
     )
     academic_level = models.ForeignKey(
-        AcademicProgram,
+        AcademicLevel,
         null=True,
         blank=True,
         on_delete=models.PROTECT,
         related_name="academic_level_student",
+        verbose_name="المستوى الدراسي (AcademicLevel)",
     )
 
     def __str__(self):
@@ -166,7 +197,7 @@ class QuestionMark(BaseModel):
         max_digits=6, decimal_places=2, validators=[MinValueValidator(0)]
     )
 
-    class Meta:
+    class Meta(BaseModel.Meta):
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
                 fields=["question_id", "student_id"],
@@ -175,4 +206,4 @@ class QuestionMark(BaseModel):
         ]
 
     def __str__(self):
-        return self.question_mark
+        return f"{self.student_id.university_number} - {self.question_id}: {self.question_mark}"

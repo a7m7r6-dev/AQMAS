@@ -1,0 +1,496 @@
+{% extends "actors/specifier/base_specifier.html" %}
+{% load static %}
+
+{% block title %}وثيقة توصيف البرنامج — {{ program.program_name }}{% endblock %}
+{% block page_heading %}وثيقة توصيف برنامج: {{ program.program_name }} ({{ program.program_code }}) — الإصدار v{{ spec.version_number }}{% endblock %}
+
+{% block topbar_actions %}
+    <a href="{% url 'print_program_specification' spec.pk %}" target="_blank" class="aqmas-btn aqmas-btn-primary">معاينة وثيقة البرنامج (PDF)</a>
+    <a href="{% url 'export_program_specification' spec.pk %}" class="aqmas-btn" style="background:#0f766e;color:#fff;">تحميل وثيقة البرنامج Word (.docx)</a>
+    <a href="{% url 'print_program_annexes' spec.pk %}?annex=all" target="_blank" class="aqmas-btn aqmas-btn-amber">معاينة الملحقات (1–19)</a>
+    <a href="{% url 'export_program_annexes' spec.pk %}" class="aqmas-btn" style="background:#1e40af;color:#fff;">تحميل الملحقات كاملة Word (.docx)</a>
+    {% if not spec.is_editable_by_author and spec.status == 'approved' %}
+        <form method="post" style="display:inline;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="reopen_draft">
+            <input type="hidden" name="next_step" value="{{ current_step }}">
+            <button type="submit" class="aqmas-btn aqmas-btn-sky">فتح دورة تحديث</button>
+        </form>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+    {% include "components/workflow_stepper.html" with doc=spec %}
+
+    {% if spec.review_notes and spec.status in 'returned,returned_by_hod,returned_by_qa_officer,returned_by_qa_dean' %}
+    <div class="aqmas-card no-print" style="border: 2px solid #ef4444; background: #fff5f5; border-right: 8px solid #dc2626; margin-bottom: 22px; padding: 20px 24px; border-radius: 8px; box-shadow: 0 4px 14px rgba(220,38,38,0.12);">
+        <div style="display: flex; align-items: flex-start; gap: 14px;">
+            <span style="font-size: 28px; line-height: 1;">⚠️</span>
+            <div style="flex: 1;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                    <div style="font-size: 15px; font-weight: 800; color: #991b1b;">
+                        ملاحظات وتوجيهات الإرجاع الأكاديمية ({{ spec.get_status_display }}):
+                    </div>
+                    <span class="aqmas-badge aqmas-badge-draft" style="background: #dc2626; color: #fff;">مطلوب تعديلات وإعادة رفع</span>
+                </div>
+                <div style="font-size: 13.5px; color: #7f1d1d; line-height: 1.75; background: #ffffff; padding: 14px 18px; border-radius: 6px; border: 1px dashed #fca5a5; font-family: 'Thmanyah Serif Text', serif;">
+                    {{ spec.review_notes|linebreaksbr }}
+                </div>
+                <div style="margin-top: 10px; font-size: 12px; color: #b91c1c; font-weight: 600;">
+                    💡 يرجى معالجة الملاحظات أعلاه عبر خطوات مساحة عمل البرنامج، ثم الانتقال إلى الخطوة 6 (التحقق والرفع للاعتماد) لإعادة إرسال الوثيقة لرئيس القسم.
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="aqmas-stepper no-print" style="margin-bottom: 20px;">
+        <a href="?step=1" class="aqmas-step-btn {% if current_step == '1' %}active{% endif %}" style="text-decoration: none;">
+            <span class="step-num">1</span> الهوية والأهداف
+        </a>
+        <a href="?step=2" class="aqmas-step-btn {% if current_step == '2' %}active{% endif %}" style="text-decoration: none;">
+            <span class="step-num">2</span> مخرجات التعلم والمواءمة
+        </a>
+        <a href="?step=3" class="aqmas-step-btn {% if current_step == '3' %}active{% endif %}" style="text-decoration: none;">
+            <span class="step-num">3</span> المرجعيات الأكاديمية
+        </a>
+        <a href="?step=4" class="aqmas-step-btn {% if current_step == '4' %}active{% endif %}" style="text-decoration: none;">
+            <span class="step-num">4</span> الخطة وخريطة المنهج
+        </a>
+        <a href="?step=5" class="aqmas-step-btn {% if current_step == '5' %}active{% endif %}" style="text-decoration: none;">
+            <span class="step-num">5</span> الملاحق المرجعية (1–19)
+        </a>
+        <a href="?step=6" class="aqmas-step-btn {% if current_step == '6' %}active{% endif %}" style="text-decoration: none;">
+            <span class="step-num">6</span> التحقق والرفع للاعتماد
+        </a>
+    </div>
+
+    {% if current_step == '1' %}
+    <div class="aqmas-card">
+        <div class="aqmas-card-header">
+            <div class="aqmas-card-title">1. الهوية الأكاديمية، رسالة البرنامج، ومتطلبات القبول والتخرج</div>
+        </div>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_general">
+            <input type="hidden" name="next_step" value="2">
+            <fieldset {% if not spec.is_editable_by_author %}disabled{% endif %} style="border: none;">
+                <div class="aqmas-form-grid">
+                    <div class="aqmas-field">
+                        <label>مقدمة البرنامج</label>
+                        <textarea name="introduction" class="aqmas-textarea">{{ spec.introduction|default:"" }}</textarea>
+                    </div>
+                    <div class="aqmas-field">
+                        <label>رسالة البرنامج الأكاديمي</label>
+                        <textarea name="mission" class="aqmas-textarea">{{ spec.mission|default:program.mission }}</textarea>
+                    </div>
+                    <div class="aqmas-field">
+                        <label>شروط القبول والتسجيل</label>
+                        <textarea name="admission_qualifications" class="aqmas-textarea">{{ spec.admission_qualifications|default:"" }}</textarea>
+                    </div>
+                    <div class="aqmas-field">
+                        <label>متطلبات التخرج</label>
+                        <textarea name="graduation_requirements" class="aqmas-textarea">{{ spec.graduation_requirements|default:"" }}</textarea>
+                    </div>
+                    <div class="aqmas-field" style="grid-column: span 2;">
+                        <label>فرص العمل والمهن المرتبطة بالبرنامج</label>
+                        <textarea name="promising_jobs" class="aqmas-textarea">{{ spec.promising_jobs|default:"" }}</textarea>
+                    </div>
+                </div>
+                {% if spec.is_editable_by_author %}
+                <div style="margin-top: 16px; display: flex; justify-content: flex-end; gap: 10px;">
+                    <button type="submit" class="aqmas-btn aqmas-btn-emerald">حفظ ومتابعة</button>
+                </div>
+                {% endif %}
+            </fieldset>
+        </form>
+    </div>
+
+    <div class="aqmas-card">
+        <div class="aqmas-card-header">
+            <div class="aqmas-card-title">أهداف البرنامج الأكاديمي (POs)</div>
+        </div>
+        {% if spec.is_editable_by_author %}
+        <form method="post" style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 16px; padding: 14px; background: #f8fafc; border-radius: 8px; border: 1px solid #cbd5e1;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_program_objective">
+            <input type="hidden" name="next_step" value="1">
+            <div class="aqmas-field" style="width: 130px;">
+                <label>رمز الهدف</label>
+                <input type="text" name="objective_id" class="aqmas-input" required>
+            </div>
+            <div class="aqmas-field" style="flex: 1; min-width: 260px;">
+                <label>نص هدف البرنامج</label>
+                <input type="text" name="objective_text" class="aqmas-input" required>
+            </div>
+            <button type="submit" class="aqmas-btn aqmas-btn-primary">حفظ الهدف</button>
+        </form>
+        {% endif %}
+        <div class="aqmas-table-wrap">
+            <table class="aqmas-table">
+                <thead>
+                    <tr>
+                        <th style="width: 14%;">رمز الهدف</th>
+                        <th>نص هدف البرنامج</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for po in prog_objectives %}
+                    <tr>
+                        <td><span class="aqmas-badge aqmas-badge-code">{{ po.objective_id }}</span></td>
+                        <td style="direction: ltr; text-align: left;">{{ po.objective_text }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if current_step == '2' %}
+    <div class="aqmas-card">
+        <div class="aqmas-card-header">
+            <div class="aqmas-card-title">2. مخرجات تعلم البرنامج (PILOs) ومصفوفة مواءمتها مع الأهداف (POs)</div>
+        </div>
+
+        {% if spec.is_editable_by_author %}
+        <form method="post" style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 16px; padding: 14px; background: #f8fafc; border-radius: 8px; border: 1px solid #cbd5e1;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_pilo">
+            <input type="hidden" name="next_step" value="2">
+            <div class="aqmas-field" style="width: 110px;">
+                <label>رمز المخرج</label>
+                <input type="text" name="plo_code" class="aqmas-input" required>
+            </div>
+            <div class="aqmas-field" style="width: 220px;">
+                <label>المجال</label>
+                <select name="plo_category" class="aqmas-select">
+                    {% for c_val, c_lbl in plo_categories %}
+                        <option value="{{ c_val }}">{{ c_lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="aqmas-field" style="flex: 1; min-width: 240px;">
+                <label>نص مخرج التعلم</label>
+                <input type="text" name="plo_text" class="aqmas-input" required>
+            </div>
+            <button type="submit" class="aqmas-btn aqmas-btn-primary">حفظ المخرج</button>
+        </form>
+        {% endif %}
+
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_pilo_po_matrix">
+            <input type="hidden" name="next_step" value="2">
+            <div class="aqmas-table-wrap">
+                <table class="aqmas-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 8%;">الرمز</th>
+                            <th style="width: 16%;">المجال</th>
+                            <th>نص مخرج التعلم</th>
+                            {% for po in prog_objectives %}
+                                <th class="th-navy" style="width: 9%;">{{ po.objective_id }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in pilo_po_interactive %}
+                        <tr>
+                            <td style="text-align: center;"><span class="aqmas-badge aqmas-badge-code">{{ row.pilo.plo_code }}</span></td>
+                            <td><strong>{{ row.pilo.get_pilos_type_display }}</strong></td>
+                            <td style="direction: ltr; text-align: left;">{{ row.pilo.pilos_text }}</td>
+                            {% for cell in row.cells %}
+                            <td class="matrix-toggle-cell {% if cell.mapped %}is-checked{% endif %}" role="button" tabindex="0" aria-checked="{% if cell.mapped %}true{% else %}false{% endif %}" data-matrix-type="pilo_po" data-row-id="{{ row.pilo.pk }}" data-col-id="{{ cell.po.pk }}" data-spec-id="{{ spec.pk }}" {% if spec.is_editable_by_author %}onclick="toggleMatrixCell(this)"{% endif %}>
+                                <input type="hidden" name="pilo_po_{{ row.pilo.pk }}_{{ cell.po.pk }}" value="{% if cell.mapped %}1{% else %}0{% endif %}">
+                                <span class="toggle-icon">{% if cell.mapped %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="color: #059669; vertical-align: middle;"><polyline points="20 6 9 17 4 12"></polyline></svg>{% else %}<span style="color: #94a3b8; font-weight: 700;">—</span>{% endif %}</span>
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% if spec.is_editable_by_author %}
+            <div style="text-align: left; margin-top: 12px;">
+                <button type="submit" class="aqmas-btn aqmas-btn-emerald">حفظ مصفوفة (PILOs × POs)</button>
+            </div>
+            {% endif %}
+        </form>
+    </div>
+
+    <div class="aqmas-card">
+        <div class="aqmas-card-header">
+            <div class="aqmas-card-title">مصفوفة مواءمة سمات الخريج (G1–G10) مع مخرجات البرنامج</div>
+        </div>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_ga_pilo_matrix">
+            <input type="hidden" name="next_step" value="3">
+            <div class="aqmas-table-wrap">
+                <table class="aqmas-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 8%;">الرمز</th>
+                            <th>سمة الخريج</th>
+                            {% for p in pilos %}
+                                <th class="th-navy" style="width: 6.5%;">{{ p.plo_code }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in ga_pilo_interactive %}
+                        <tr>
+                            <td style="text-align: center;"><span class="aqmas-badge aqmas-badge-code">{{ row.ga.attribute_code }}</span></td>
+                            <td>{{ row.ga.description }}</td>
+                            {% for cell in row.cells %}
+                            <td class="matrix-toggle-cell {% if cell.mapped %}is-checked{% endif %}" role="button" tabindex="0" aria-checked="{% if cell.mapped %}true{% else %}false{% endif %}" data-matrix-type="ga_pilo" data-row-id="{{ row.ga.pk }}" data-col-id="{{ cell.pilo.pk }}" data-spec-id="{{ spec.pk }}" {% if spec.is_editable_by_author %}onclick="toggleMatrixCell(this)"{% endif %}>
+                                <input type="hidden" name="ga_pilo_{{ row.ga.pk }}_{{ cell.pilo.pk }}" value="{% if cell.mapped %}1{% else %}0{% endif %}">
+                                <span class="toggle-icon">{% if cell.mapped %}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="color: #059669; vertical-align: middle;"><polyline points="20 6 9 17 4 12"></polyline></svg>{% else %}<span style="color: #94a3b8; font-weight: 700;">—</span>{% endif %}</span>
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <div style="margin-top: 14px; display: flex; justify-content: space-between;">
+                <a href="?step=1" class="aqmas-btn aqmas-btn-outline">السابق</a>
+                {% if spec.is_editable_by_author %}
+                    <button type="submit" class="aqmas-btn aqmas-btn-emerald">حفظ ومتابعة</button>
+                {% else %}
+                    <a href="?step=3" class="aqmas-btn aqmas-btn-primary">التالي</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+    {% endif %}
+
+    {% if current_step == '3' %}
+    <div class="aqmas-card">
+        <div class="aqmas-card-header">
+            <div class="aqmas-card-title">3. البرامج والهيئات المرجعية المقارنة</div>
+        </div>
+        <div class="aqmas-table-wrap">
+            <table class="aqmas-table">
+                <thead>
+                    <tr>
+                        <th>م.</th>
+                        <th>الجامعة / الهيئة المرجعية</th>
+                        <th>الكلية / القسم</th>
+                        <th>الدولة</th>
+                        <th>جهة الاعتماد</th>
+                        <th>نوع المرجعية</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for rp in ref_programs %}
+                    <tr>
+                        <td>{{ forloop.counter }}</td>
+                        <td style="direction: ltr; text-align: left; font-weight: 800;">{{ rp.university_name }}</td>
+                        <td style="direction: ltr; text-align: left;">{{ rp.faculty }} / {{ rp.department }}</td>
+                        <td>{{ rp.country }}</td>
+                        <td><span class="aqmas-badge aqmas-badge-code">{{ rp.program_accrediting_body }}</span></td>
+                        <td>{{ rp.get_reference_type_display }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div style="margin-top: 16px; display: flex; justify-content: space-between;">
+            <a href="?step=2" class="aqmas-btn aqmas-btn-outline">السابق</a>
+            <a href="?step=4" class="aqmas-btn aqmas-btn-primary">التالي</a>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if current_step == '4' %}
+    <div class="aqmas-card">
+        <div class="aqmas-card-header">
+            <div class="aqmas-card-title">4. الخطة الدراسية وخريطة المنهج (Curriculum Map)</div>
+        </div>
+
+        {% if spec.is_editable_by_author %}
+        <form method="post" style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 16px; padding: 14px; background: #f8fafc; border-radius: 8px; border: 1px solid #cbd5e1;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_curriculum_cell">
+            <input type="hidden" name="next_step" value="4">
+            <div class="aqmas-field" style="flex: 1; min-width: 220px;">
+                <label>المقرر الدراسي</label>
+                <select name="course_id" class="aqmas-select" required>
+                    {% for row in curriculum_matrix %}
+                        <option value="{{ row.course.pk }}">{{ row.course.course_code }} — {{ row.course.english_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="aqmas-field" style="width: 140px;">
+                <label>مخرج البرنامج</label>
+                <select name="pilo_id" class="aqmas-select" required>
+                    {% for p in pilos %}
+                        <option value="{{ p.pk }}">{{ p.plo_code }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="aqmas-field" style="width: 140px;">
+                <label>مستوى التغطية</label>
+                <select name="level" class="aqmas-select">
+                    <option value="I">I — تمهيدي</option>
+                    <option value="P">P — ممارس</option>
+                    <option value="M">M — متقن</option>
+                </select>
+            </div>
+            <div class="aqmas-field" style="width: 120px;">
+                <label>الوزن النسبي (%)</label>
+                <input type="number" step="0.5" min="1" max="100" name="weight" value="10" class="aqmas-input" required>
+            </div>
+            <button type="submit" class="aqmas-btn aqmas-btn-emerald">حفظ التسكين</button>
+        </form>
+        {% endif %}
+
+        <div class="aqmas-table-wrap">
+            <table class="aqmas-table">
+                <thead>
+                    <tr>
+                        <th>م.</th>
+                        <th>رمز المقرر</th>
+                        <th>اسم المقرر الدراسي</th>
+                        <th style="text-align: center;">الساعات</th>
+                        <th style="text-align: center;">المستوى/الفصل</th>
+                        {% for p in pilos %}
+                            <th class="th-navy" style="width: 6.5%;">{{ p.plo_code }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in curriculum_matrix %}
+                    <tr>
+                        <td style="text-align: center;">{{ forloop.counter }}</td>
+                        <td><span class="aqmas-badge aqmas-badge-code">{{ row.course.course_code }}</span></td>
+                        <td><strong>{{ row.course.english_name }}</strong> — {{ row.course.arabic_name }}</td>
+                        <td style="text-align: center; font-weight: 800;">{{ row.course.credit_hours }}</td>
+                        <td style="text-align: center;">م{{ row.offering.academic_level_id.level_number }} / ف{{ row.offering.academic_level_id.semester_number }}</td>
+                        {% for cell in row.cells %}
+                        <td style="text-align: center; {% if cell %}background: #ecfdf5; font-weight: 800; color: #065f46;{% endif %}">
+                            {% if cell %}{{ cell.level }} <small>({{ cell.weight }}%)</small>{% else %}—{% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div style="margin-top: 16px; display: flex; justify-content: space-between;">
+            <a href="?step=3" class="aqmas-btn aqmas-btn-outline">السابق</a>
+            <a href="?step=5" class="aqmas-btn aqmas-btn-primary">التالي</a>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if current_step == '5' %}
+    <div class="aqmas-card">
+        <div class="aqmas-card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+            <div class="aqmas-card-title">5. الملاحق المرجعية لوثيقة توصيف البرنامج (ملحق 1 – ملحق 19)</div>
+            <div style="display: flex; gap: 8px;">
+                <a href="{% url 'export_program_annexes' spec.pk %}" class="aqmas-btn" style="background:#0f766e; color:#fff;">تحميل كامل الملحقات Word (.docx)</a>
+                <a href="{% url 'print_program_annexes' spec.pk %}?annex=all" target="_blank" class="aqmas-btn aqmas-btn-amber">طباعة جميع الملحقات (PDF)</a>
+            </div>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 10px;">
+            {% for a in annex_cards %}
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #f8fafc; border: 1px solid #cbd5e1; border-right: 4px solid #1e3a8a; border-radius: 8px; padding: 11px 14px;">
+                <div style="display: flex; flex-direction: column;">
+                    <span style="font-weight: 700; font-size: 12px; color: #0f172a;">{{ a.title }}</span>
+                    <span style="font-size: 11px; color: #64748b;">{{ a.code }}</span>
+                </div>
+                <div style="display: flex; gap: 6px;">
+                    <a href="{% url 'export_single_annex' spec.pk a.id %}" title="تحميل ملف Word مستقل" style="background: #0f766e; color: #fff; padding: 4px 9px; border-radius: 4px; font-size: 11px; font-weight: 700; text-decoration: none;">Word</a>
+                    <a href="{% url 'print_program_annexes' spec.pk %}?annex={{ a.id }}" target="_blank" title="معاينة وطباعة PDF" style="background: #1e3a8a; color: #fff; padding: 4px 9px; border-radius: 4px; font-size: 11px; font-weight: 700; text-decoration: none;">PDF</a>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        <div style="margin-top: 18px; display: flex; justify-content: space-between;">
+            <a href="?step=4" class="aqmas-btn aqmas-btn-outline">السابق</a>
+            <a href="?step=6" class="aqmas-btn aqmas-btn-emerald">التالي</a>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if current_step == '6' %}
+    <div class="aqmas-card">
+        <div class="aqmas-card-header">
+            <div class="aqmas-card-title">6. التحقق من استيفاء المعايير والرفع إلى رئاسة القسم العلمي</div>
+        </div>
+
+        <div class="validation-gate-card {% if validation_errors %}has-errors{% endif %}" style="margin-bottom: 18px;">
+            {% if validation_errors %}
+                <div style="font-weight: 900; color: #991b1b; margin-bottom: 6px;">
+                    يوجد {{ validation_errors|length }} متطلبات غير مستوفاة:
+                </div>
+                <ul style="margin-right: 18px; font-size: 12.5px; color: #7f1d1d;">
+                    {% for err in validation_errors %}
+                        <li>{{ err }}</li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <div style="font-weight: 900; color: #065f46; font-size: 13.5px;">
+                    جميع معايير توصيف البرنامج مستوفاة (0 أخطاء).
+                </div>
+            {% endif %}
+        </div>
+
+        {% if spec.is_editable_by_author and not validation_errors %}
+        <form method="post" style="padding: 16px; background: #f8fafc; border-radius: 8px; border: 1px solid #cbd5e1;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="submit_to_hod">
+            <input type="hidden" name="next_step" value="6">
+            <div class="aqmas-field" style="margin-bottom: 12px;">
+                <label>ملاحظات الإحالة لرئاسة القسم</label>
+                <input type="text" name="submit_notes" class="aqmas-input">
+            </div>
+            <button type="submit" class="aqmas-btn aqmas-btn-primary">
+                رفع الوثيقة إلى رئيس القسم العلمي
+            </button>
+        </form>
+        {% elif not spec.is_editable_by_author %}
+        <div style="padding: 14px; background: #eff6ff; border: 1px solid #93c5fd; border-radius: 8px; color: #1e3a8a; font-weight: 700;">
+            الحالة الحالية للوثيقة: {{ spec.get_status_display }}
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="aqmas-card">
+        <div class="aqmas-card-header">
+            <div class="aqmas-card-title">سجل إجراءات ومراجعات الوثيقة</div>
+        </div>
+        <div class="aqmas-table-wrap">
+            <table class="aqmas-table">
+                <thead>
+                    <tr>
+                        <th>التاريخ والوقت</th>
+                        <th>المختص</th>
+                        <th>الإجراء</th>
+                        <th>الحالة</th>
+                        <th>الملاحظات</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for log in audit_logs %}
+                    <tr>
+                        <td>{{ log.created|date:"Y-m-d H:i" }}</td>
+                        <td><strong>{{ log.actor.full_name|default:"النظام" }}</strong></td>
+                        <td><span class="aqmas-badge aqmas-badge-approved">{{ log.action_label }}</span></td>
+                        <td><span class="aqmas-badge aqmas-badge-code">{{ log.from_status }} ➔ {{ log.to_status }}</span></td>
+                        <td>{{ log.notes|default:"—" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" style="text-align: center; color: #64748b;">لا توجد سجلات.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+{% endblock %}

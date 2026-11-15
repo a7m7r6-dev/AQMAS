@@ -1,14 +1,79 @@
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
-from app1.models import AssessmentStrategy, Course, TeachingStrategy
-from app2.models import MappingPILOsWithCourse
-from core.models import BaseModel
+from app1.models import (
+    AssessmentStrategy,
+    Course,
+    CurriculumMap,
+    ProgramPILOs,
+    TeachingStrategy,
+)
+from core.models import AcademicStaff, BaseModel, VersionedDocument
+
+
+class CourseSpecification(VersionedDocument):
+    """
+    وثيقة توصيف المقرر الدراسي (Course Specification):
+    تحمل رقم الإصدار والعام الجامعي وحالة الاعتماد وملاحظات ضابط الجودة.
+    تُقفل الوثيقة عند اعتمادها وتُفتح صلاحية إنشاء الاختبارات في app4.
+    """
+
+    course_id = models.ForeignKey(
+        Course,
+        on_delete=models.PROTECT,
+        related_name="course_specifications",
+        verbose_name="المقرر الدراسي",
+    )
+    instructor = models.ForeignKey(
+        AcademicStaff,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="authored_course_specifications",
+        verbose_name="موصّف / أستاذ المقرر",
+    )
+    general_description = models.TextField(
+        null=True, blank=True, verbose_name="وصف عام للمقرر"
+    )
+    course_aims = models.TextField(
+        null=True, blank=True, verbose_name="أهداف المقرر (Course Aims)"
+    )
+    office_hours = models.CharField(
+        max_length=255,
+        null=True,
+        blank=True,
+        verbose_name="الساعات المكتبية ومكان المكتب (Office Hours & Location)",
+    )
+
+    class Meta(VersionedDocument.Meta):
+        verbose_name = "وثيقة توصيف مقرر"
+        verbose_name_plural = "وثائق توصيف المقررات"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["course_id", "version_number"],
+                name="unique_course_spec_version",
+            ),
+            models.UniqueConstraint(
+                fields=["course_id"],
+                condition=models.Q(is_active=True),
+                name="one_active_spec_per_course",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.course_id.course_code} - v{self.version_number} ({self.get_status_display()})"
 
 
 class PracticalTask(BaseModel):
     course_id = models.ForeignKey(
         Course, on_delete=models.PROTECT, related_name="practical_task"
+    )
+    course_specification = models.ForeignKey(
+        CourseSpecification,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="practical_tasks",
     )
     task_order = models.PositiveIntegerField()
     task_description = models.TextField(null=True, blank=True)
@@ -16,7 +81,7 @@ class PracticalTask(BaseModel):
     contact_hours = models.PositiveSmallIntegerField(default=0)
     cilos = models.TextField(null=True, blank=True)
 
-    class Meta:
+    class Meta(BaseModel.Meta):
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
                 fields=["course_id", "task_order"], name="unique_practical_task_order"
@@ -31,12 +96,19 @@ class TheoreticalTopic(BaseModel):
     course_id = models.ForeignKey(
         Course, on_delete=models.PROTECT, related_name="theoretical_topic"
     )
+    course_specification = models.ForeignKey(
+        CourseSpecification,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="theoretical_topics",
+    )
     topic_order = models.PositiveIntegerField()
     topic_units = models.TextField(null=True, blank=True)
     number_of_weeks = models.PositiveSmallIntegerField(default=0)
     contact_hours = models.PositiveSmallIntegerField(default=0)
 
-    class Meta:
+    class Meta(BaseModel.Meta):
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
                 fields=["course_id", "topic_order"],
@@ -52,11 +124,26 @@ class ActivitiesAndAssessmentMethod(BaseModel):
     course_id = models.ForeignKey(
         Course, on_delete=models.PROTECT, related_name="activities_assessment"
     )
+    course_specification = models.ForeignKey(
+        CourseSpecification,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="assessment_methods",
+    )
 
     assessment_method_name = models.CharField(max_length=150)
     week_due = models.PositiveIntegerField(default=1)
     mark = models.DecimalField(
         max_digits=7, decimal_places=2, validators=[MinValueValidator(0)]
+    )
+    percentage = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="النسبة المئوية من إجمالي المقرر (%)",
     )
 
     def __str__(self):
@@ -72,49 +159,65 @@ class CourseOutcomes(BaseModel):
     course_id = models.ForeignKey(
         Course, on_delete=models.PROTECT, related_name="course_outcomes_course"
     )
-    mapping_pilos_with_course_id = models.ForeignKey(
-        MappingPILOsWithCourse,
+    course_specification = models.ForeignKey(
+        CourseSpecification,
+        null=True,
+        blank=True,
         on_delete=models.PROTECT,
-        related_name="mapping_pilos_with_course",
+        related_name="course_outcomes",
+    )
+    curriculum_map = models.ForeignKey(
+        CurriculumMap,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="course_outcomes",
+        verbose_name="مخرج البرنامج المرتبط في خارطة المنهاج (Course × PILO)",
     )
 
     teaching_strategy_id = models.ManyToManyField(
         TeachingStrategy,
+        blank=True,
         related_name="teaching_strategy_mapping",
     )
 
     assessment_strategy_id = models.ManyToManyField(
         AssessmentStrategy,
+        blank=True,
         related_name="assessment_strategy_mapping",
     )
 
     practical_task_id = models.ManyToManyField(
         PracticalTask,
+        blank=True,
         related_name="practical_task_mapping",
     )
 
     theoretical_topic_id = models.ManyToManyField(
         TheoreticalTopic,
+        blank=True,
         related_name="theoretical_topic_mapping_course_outcomes",
     )
 
     activities_assessment_id = models.ManyToManyField(
         ActivitiesAndAssessmentMethod,
+        blank=True,
         related_name="activities_assessment_mapping",
     )
 
-    question_id = models.ManyToManyField(
-        "app4.Question",
-        related_name="question_mapping",
+    cilo_domain = models.CharField(
+        max_length=40,
+        choices=ProgramPILOs.PILOsType.choices,
+        default=ProgramPILOs.PILOsType.A,
+        verbose_name="مجال مخرج التعلم (A/B/C/D)",
     )
-
     learning_outcome_code = models.CharField(max_length=30)
     learning_outcome_text = models.TextField()
     link_type = models.CharField(
         max_length=20, choices=LinkType.choices, default=LinkType.INTRODUCTORY
     )
 
-    class Meta:
+    class Meta(BaseModel.Meta):
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
                 fields=["course_id", "learning_outcome_code"],
@@ -129,6 +232,13 @@ class CourseOutcomes(BaseModel):
 class CoursePolicy(BaseModel):
     course_id = models.ForeignKey(
         Course, on_delete=models.PROTECT, related_name="course_policy"
+    )
+    course_specification = models.ForeignKey(
+        CourseSpecification,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="policies",
     )
 
     course_policy_title = models.CharField(max_length=150, null=True, blank=True)
@@ -145,7 +255,7 @@ class SubTopic(BaseModel):
     sub_title = models.CharField(max_length=150)
     sub_text = models.TextField(null=True, blank=True)
 
-    class Meta:
+    class Meta(BaseModel.Meta):
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
                 fields=["theoretical_topic_id", "sub_title"],
@@ -169,6 +279,13 @@ class LearningResource(BaseModel):
     course_id = models.ForeignKey(
         Course, on_delete=models.PROTECT, related_name="learning_resource"
     )
+    course_specification = models.ForeignKey(
+        CourseSpecification,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="learning_resources",
+    )
     resource_title = models.CharField(max_length=150)
     resource_details = models.TextField(null=True, blank=True)
     resource_type = models.CharField(max_length=80, null=True, blank=True)
@@ -187,14 +304,15 @@ class TargetLevel(BaseModel):
         max_digits=6,
         decimal_places=2,
         validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="نسبة الطلاب المستهدف تحقيقهم للعتبة (%)",
     )
     grade_percentage = models.DecimalField(
         max_digits=6,
         decimal_places=2,
-        null=True,
-        blank=True,
+        default=50,
         validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="درجة الاجتياز المستهدفة للطالب الواحد (%)",
     )
 
     def __str__(self):
-        return f"{self.student_percentage}:{self.grade_percentage}"
+        return f"Students>={self.student_percentage}% @ Grade>={self.grade_percentage}%"

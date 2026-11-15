@@ -1,0 +1,19 @@
+{% extends "layouts/base_app.html" %}
+{% block actor_badge %}QA{% endblock %}
+{% block actor_badge_class %}badge-qa-officer{% endblock %}
+{% block portal_name %}بوابة ضابط الجودة بالكلية{% endblock %}
+{% block portal_subtitle %}الجامعة اليمنية — مركز التطوير وضمان الجودة{% endblock %}
+{% block actor_navigation %}
+    <a href="{% url 'actor_qa_officer_home' %}?tab=inbox" class="actor-nav-link {% if active_tab == 'inbox' or not active_tab %}active{% endif %}">
+        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
+        التدقيق الفني للوثائق
+    </a>
+    <a href="{% url 'actor_qa_officer_home' %}?tab=gates" class="actor-nav-link {% if active_tab == 'gates' %}active{% endif %}">
+        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+        معايير التحقق والجودة
+    </a>
+    <a href="{% url 'actor_qa_officer_home' %}?tab=history" class="actor-nav-link {% if active_tab == 'history' %}active{% endif %}">
+        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+        سجل التدقيق
+    </a>
+{% endblock %}

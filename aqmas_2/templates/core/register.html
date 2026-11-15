@@ -1,0 +1,143 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>إنشاء حساب جديد — AQMAS</title>
+    <link rel="stylesheet" href="{% static 'css/thmanyah-fonts.css' %}">
+    <link rel="stylesheet" href="{% static 'css/aqmas-design-system.css' %}">
+    <style>
+        .register-page {
+            min-height: 100vh;
+            background: linear-gradient(135deg, #06152d 0%, #0f2942 60%, #1e3a8a 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+        .register-card {
+            max-width: 500px;
+            width: 100%;
+            background: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.3);
+            border-top: 5px solid #1e3a8a;
+            padding: 34px 28px;
+        }
+        .inst-header {
+            text-align: center;
+            margin-bottom: 22px;
+        }
+        .inst-badge {
+            width: 48px;
+            height: 48px;
+            margin: 0 auto 10px;
+            border-radius: 10px;
+            background: #0f2942;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: var(--font-display);
+            font-size: 19px;
+            font-weight: 900;
+        }
+        .inst-header h1 {
+            font-family: var(--font-display);
+            font-size: 19px;
+            font-weight: 800;
+            color: #0f2942;
+            margin: 0;
+        }
+        .msg-error {
+            padding: 10px 14px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 18px;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+        }
+    </style>
+</head>
+<body>
+    <div class="register-page">
+        <div class="register-card">
+            <div class="inst-header">
+                <div class="inst-badge">AQ</div>
+                <h1>إنشاء حساب جديد</h1>
+            </div>
+
+            {% if error_message %}
+            <div class="msg-error">{{ error_message }}</div>
+            {% endif %}
+
+            <form method="post">
+                {% csrf_token %}
+
+                <div class="aqmas-field" style="margin-bottom: 12px;">
+                    <label>الاسم الكامل</label>
+                    <input type="text" name="full_name" class="aqmas-input" placeholder="الاسم الرباعي واللقب" required value="{{ request.POST.full_name|default:'' }}">
+                </div>
+
+                <div class="aqmas-field" style="margin-bottom: 12px;">
+                    <label>اسم المستخدم</label>
+                    <input type="text" name="username" class="aqmas-input" placeholder="اسم الدخول بالإنجليزية" required value="{{ request.POST.username|default:'' }}">
+                </div>
+
+                <div class="aqmas-field" style="margin-bottom: 12px;">
+                    <label>نوع الحساب / الدور</label>
+                    <select name="role" class="aqmas-select" required>
+                        <option value="">-- اختر نوع الحساب --</option>
+                        {% for code, label in roles %}
+                        <option value="{{ code }}" {% if request.POST.role == code %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="aqmas-field" style="margin-bottom: 12px;">
+                    <label>القسم الأكاديمي أو الكلية</label>
+                    <select name="academic_unit" class="aqmas-select" required>
+                        <option value="">-- اختر القسم أو الكلية --</option>
+                        {% for unit in all_units %}
+                        <option value="{{ unit.pk }}" {% if request.POST.academic_unit == unit.pk|stringformat:"s" %}selected{% endif %}>
+                            {{ unit.name }}
+                        </option>
+                        {% empty %}
+                        <option value="">لا توجد أقسام مسجلة حالياً</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="aqmas-field" style="margin-bottom: 12px;">
+                    <label>البريد الإلكتروني</label>
+                    <input type="email" name="email" class="aqmas-input" placeholder="اختياري" value="{{ request.POST.email|default:'' }}">
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px;">
+                    <div class="aqmas-field">
+                        <label>كلمة المرور</label>
+                        <input type="password" name="password" class="aqmas-input" required placeholder="••••••••">
+                    </div>
+                    <div class="aqmas-field">
+                        <label>تأكيد كلمة المرور</label>
+                        <input type="password" name="password_confirm" class="aqmas-input" required placeholder="••••••••">
+                    </div>
+                </div>
+
+                <button type="submit" class="aqmas-btn aqmas-btn-primary" style="width: 100%; justify-content: center; padding: 11px; font-size: 14px;">
+                    إرسال طلب إنشاء الحساب
+                </button>
+
+                <div style="margin-top: 18px; text-align: center; font-size: 13px;">
+                    <a href="{% url 'aqmas_login' %}" style="color: #1e3a8a; text-decoration: none; font-weight: 600;">
+                        لديك حساب بالفعل؟ تسجيل الدخول
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</body>
+</html>

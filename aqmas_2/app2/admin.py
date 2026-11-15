@@ -23,26 +23,36 @@ from .models import (
 class ProgramSpecificationAdmin(BaseModelAdmin):
     list_display = (
         "academic_program_id",
+        "version_number",
+        "academic_year",
+        "status",
+        "is_active",
         "degree_type",
         "study_system",
-        "attendance_system",
         "print_pdf_button",
     )
+    list_filter = ("status", "is_active", "degree_type", "study_system")
     search_fields = (
-        "academic_program_id",
+        "academic_program_id__program_name",
+        "academic_program_id__program_code",
+        "academic_year",
         "degree_type",
-        "study_system",
-        "attendance_system",
     )
+    filter_horizontal = ("preparation_team",)
 
     def print_pdf_button(self, obj):
-        url = reverse("print_program_specification", args=[obj.pk])
+        spec_url = reverse("print_program_specification", args=[obj.pk])
+        annex_url = reverse("print_program_annexes", args=[obj.pk])
         return format_html(
-            '<a class="button" style="background: linear-gradient(135deg, #1e3a8a, #2563eb); color: white; padding: 6px 14px; border-radius: 6px; font-weight: bold; text-decoration: none; display: inline-block; box-shadow: 0 2px 4px rgba(0,0,0,0.15);" href="{}" target="_blank">📄 طباعة PDF</a>',
-            url,
+            '<div style="display:flex; gap:6px; flex-wrap:wrap;">'
+            '<a class="button" style="background: linear-gradient(135deg, #1e3a8a, #2563eb); color: white; padding: 5px 10px; border-radius: 6px; font-weight: bold; text-decoration: none; display: inline-block;" href="{}" target="_blank">📄 توصيف البرنامج</a>'
+            '<a class="button" style="background: linear-gradient(135deg, #b45309, #d97706); color: white; padding: 5px 10px; border-radius: 6px; font-weight: bold; text-decoration: none; display: inline-block;" href="{}" target="_blank">📚 الملاحق (1–19)</a>'
+            '</div>',
+            spec_url,
+            annex_url,
         )
 
-    print_pdf_button.short_description = "طباعة التوصيف (PDF)"
+    print_pdf_button.short_description = "طباعة الوثائق والملاحق"
 
 
 @admin.register(ReferenceProgram)

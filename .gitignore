@@ -24,3 +24,27 @@ venv.bak/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# ========================================================
+# Documents & Specifications (مستثناة بالكامل - الكود فقط)
+# ========================================================
+docs/
+*.docx
+*.pdf
+*.xlsx
+*.xls
+*.pptx
+*.ppt
+*.doc
+
+# ========================================================
+# Database & Local State
+# ========================================================
+*.sqlite3
+db.sqlite3
+*.log
+.env
+.env.local
+
+# Temporary files
+.git_test_tmp.txt

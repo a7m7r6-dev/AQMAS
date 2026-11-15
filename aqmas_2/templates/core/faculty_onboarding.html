@@ -1,0 +1,184 @@
+{% extends "actors/qa_dean/base_qa_dean.html" %}
+{% load static %}
+
+{% block title %}تسكين الكوادر الأكاديمية — AQMAS{% endblock %}
+{% block page_heading %}بوابة تسكين وتعيين الكوادر الأكاديمية (Faculty Onboarding){% endblock %}
+
+{% block topbar_actions %}
+    <a href="{% url 'actor_qa_dean_home' %}" class="aqmas-btn aqmas-btn-outline">العودة لبوابة عميد الجودة</a>
+{% endblock %}
+
+{% block content %}
+    <!-- نموذج إضافة عضو أكاديمي جديد وتسكينه -->
+    <div class="aqmas-card" style="border-right: 5px solid #1e3a8a;">
+        <div class="aqmas-card-header">
+            <div class="aqmas-card-title">إضافة وتسكين عضو هيئة تدريس / مسؤول جودة جديد</div>
+            <span class="aqmas-badge aqmas-badge-approved">إنشاء فوري لحساب الدخول وتعيين الدور والمقررات</span>
+        </div>
+
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_faculty">
+
+            <div style="font-weight: 800; color: #0f2942; font-size: 13px; margin-bottom: 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">
+                1. بيانات الحساب والدخول (Account Credentials)
+            </div>
+            <div class="aqmas-form-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));">
+                <div class="aqmas-field">
+                    <label>اسم المستخدم (Username) *</label>
+                    <input type="text" name="username" class="aqmas-input" placeholder="مثال: dr_khalid" required>
+                </div>
+                <div class="aqmas-field">
+                    <label>كلمة المرور (Password) *</label>
+                    <input type="password" name="password" class="aqmas-input" value="123456" required>
+                    <small style="color: #64748b; font-size: 11px;">الافتراضية: 123456</small>
+                </div>
+                <div class="aqmas-field">
+                    <label>الاسم الرباعي واللقب (Full Name) *</label>
+                    <input type="text" name="full_name" class="aqmas-input" placeholder="د. خالد محمد أحمد" required>
+                </div>
+                <div class="aqmas-field">
+                    <label>البريد الإلكتروني المؤسسي</label>
+                    <input type="email" name="email" class="aqmas-input" placeholder="khalid@aqmas.edu.ye">
+                </div>
+            </div>
+
+            <div style="font-weight: 800; color: #0f2942; font-size: 13px; margin: 16px 0 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">
+                2. الرتبة الأكاديمية والتخصص
+            </div>
+            <div class="aqmas-form-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));">
+                <div class="aqmas-field">
+                    <label>الرتبة العلمية (Academic Rank)</label>
+                    <select name="academic_rank" class="aqmas-select">
+                        <option value="أستاذ دكتور (Professor)">أستاذ دكتور (Professor)</option>
+                        <option value="أستاذ مشارك (Associate Professor)">أستاذ مشارك (Associate Professor)</option>
+                        <option value="أستاذ مساعد (Assistant Professor)" selected>أستاذ مساعد (Assistant Professor)</option>
+                        <option value="مدرس (Lecturer)">مدرس (Lecturer)</option>
+                        <option value="معيد (Teaching Assistant)">معيد (Teaching Assistant)</option>
+                    </select>
+                </div>
+                <div class="aqmas-field">
+                    <label>المؤهل الأكاديمي (Qualification)</label>
+                    <input type="text" name="qualification" class="aqmas-input" value="دكتوراه / PhD">
+                </div>
+                <div class="aqmas-field">
+                    <label>التخصص العلمي الدقيق (Specialization)</label>
+                    <input type="text" name="specialization" class="aqmas-input" placeholder="مثال: هندسة البرمجيات وتكامل الأنظمة">
+                </div>
+                <div class="aqmas-field">
+                    <label>رقم الهاتف / التواصل</label>
+                    <input type="text" name="phone" class="aqmas-input" placeholder="777000111">
+                </div>
+            </div>
+
+            <div style="font-weight: 800; color: #0f2942; font-size: 13px; margin: 16px 0 10px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px;">
+                3. الدور الأكاديمي والنطاق والمسؤوليات (Role & Assignments)
+            </div>
+            <div class="aqmas-form-grid" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));">
+                <div class="aqmas-field">
+                    <label>الدور الأكاديمي (Academic Role) *</label>
+                    <select name="role" class="aqmas-select" required>
+                        {% for r_val, r_lbl in roles %}
+                            <option value="{{ r_val }}" {% if r_val == 'course_instructor' %}selected{% endif %}>{{ r_lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="aqmas-field">
+                    <label>الوحدة الأكاديمية (القسم / الكلية / المركز)</label>
+                    <select name="academic_unit" class="aqmas-select">
+                        <option value="">— اختر الوحدة الأكاديمية —</option>
+                        {% for u in all_units %}
+                            <option value="{{ u.pk }}">{{ u.arabic_name }} ({{ u.english_name }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="aqmas-form-grid" style="grid-template-columns: 1fr 1fr; margin-top: 10px;">
+                <div class="aqmas-field">
+                    <label>البرامج المسندة (للموصّف أو رئيس القسم):</label>
+                    <select name="assigned_programs" class="aqmas-select" multiple style="height: 90px;">
+                        {% for p in all_programs %}
+                            <option value="{{ p.pk }}">{{ p.program_code }} — {{ p.program_name }}</option>
+                        {% endfor %}
+                    </select>
+                    <small style="color: #64748b; font-size: 11px;">يمكنك اختيار أكثر من برنامج باستخدام Ctrl</small>
+                </div>
+                <div class="aqmas-field">
+                    <label>المقررات المسندة (للأستاذ وموصّف المقرر):</label>
+                    <select name="assigned_courses" class="aqmas-select" multiple style="height: 90px;">
+                        {% for c in all_courses %}
+                            <option value="{{ c.pk }}">{{ c.course_code }} — {{ c.english_name }} ({{ c.arabic_name }})</option>
+                        {% endfor %}
+                    </select>
+                    <small style="color: #64748b; font-size: 11px;">يمكنك اختيار أكثر من مقرر باستخدام Ctrl</small>
+                </div>
+            </div>
+
+            <div style="margin-top: 18px; text-align: left;">
+                <button type="submit" class="aqmas-btn aqmas-btn-primary" style="padding: 10px 22px;">
+                    تسكين وتثبيت العضو الأكاديمي
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- جدول الكادر الأكاديمي الحالي المسجل في النظام -->
+    <div class="aqmas-card">
+        <div class="aqmas-card-header">
+            <div class="aqmas-card-title">الكادر الأكاديمي وأعضاء هيئة التدريس المسكنون حالياً ({{ existing_staff|length }})</div>
+            <a href="/admin/core/academicstaff/" target="_blank" class="aqmas-btn aqmas-btn-outline">لوحة إدارة Django Admin</a>
+        </div>
+
+        <div class="aqmas-table-wrap">
+            <table class="aqmas-table">
+                <thead>
+                    <tr>
+                        <th style="width: 5%;">م.</th>
+                        <th>الاسم الكامل واللقب</th>
+                        <th>اسم الدخول (Username)</th>
+                        <th>الدور الأكاديمي (Role)</th>
+                        <th>الوحدة التابع لها</th>
+                        <th>المقررات المسندة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in existing_staff %}
+                    <tr>
+                        <td style="text-align: center; font-weight: 800;">{{ forloop.counter }}</td>
+                        <td>
+                            <strong>{{ s.full_name }}</strong><br>
+                            <small style="color: #475569;">{{ s.academic_rank|default:"—" }} | {{ s.qualification|default:"—" }}</small>
+                        </td>
+                        <td>
+                            {% if s.user %}
+                                <span class="aqmas-badge aqmas-badge-code">{{ s.user.username }}</span>
+                            {% else %}
+                                <span class="aqmas-badge aqmas-badge-returned">غير مربوط بمستخدم</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="aqmas-badge aqmas-badge-approved">{{ s.get_role_display }}</span>
+                        </td>
+                        <td>{{ s.academic_unit.arabic_name|default:"—" }}</td>
+                        <td>
+                            {% for c in s.assigned_courses.all %}
+                                <span class="aqmas-badge aqmas-badge-code" style="margin: 2px;">{{ c.course_code }}</span>
+                            {% empty %}
+                                <span style="color: #94a3b8;">—</span>
+                            {% endfor %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" style="text-align: center; padding: 24px; color: #64748b;">
+                            لا توجد كوادر مسجلة حالياً. يمكنك استخدام النموذج أعلاه لإضافة أول عضو أكاديمي.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+{% endblock %}
+

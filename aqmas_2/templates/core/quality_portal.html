@@ -1,0 +1,304 @@
+{% extends "layouts/base_app.html" %}
+{% load static %}
+
+{% block title %}بوابة وثائق وتقارير الجودة — AQMAS Quality Hub{% endblock %}
+{% block page_heading %}البوابة المركزية لوثائق وتقارير الجودة والاعتماد الأكاديمي{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ actor_home_url }}" class="aqmas-btn aqmas-btn-primary" style="font-weight: 800; display: inline-flex; align-items: center; gap: 8px;">
+    <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+    العودة لمساحة عملك الأكاديمية
+</a>
+{% if request.user.is_superuser %}
+<a href="{% url 'admin:index' %}" class="aqmas-btn aqmas-btn-outline">لوحة إدارة النظام</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<!-- مؤشرات قاعدة البيانات الحية -->
+<div class="kpi-grid">
+    <div class="kpi-stat-card">
+        <div class="kpi-stat-value">{{ stats.programs_count }}</div>
+        <div class="kpi-stat-label">البرامج الأكاديمية</div>
+    </div>
+    <div class="kpi-stat-card emerald">
+        <div class="kpi-stat-value">{{ stats.pilos_count }}</div>
+        <div class="kpi-stat-label">مخرجات البرنامج (PILOs)</div>
+    </div>
+    <div class="kpi-stat-card sky">
+        <div class="kpi-stat-value">{{ stats.courses_count }}</div>
+        <div class="kpi-stat-label">المقررات الدراسية المعتمدة</div>
+    </div>
+    <div class="kpi-stat-card amber">
+        <div class="kpi-stat-value">{{ stats.cmap_count }}</div>
+        <div class="kpi-stat-label">خلايا خريطة المنهج</div>
+    </div>
+    <div class="kpi-stat-card purple">
+        <div class="kpi-stat-value">{{ stats.cilos_count }}</div>
+        <div class="kpi-stat-label">مخرجات المقرر (CILOs)</div>
+    </div>
+    <div class="kpi-stat-card">
+        <div class="kpi-stat-value">{{ stats.questions_count }}</div>
+        <div class="kpi-stat-label">أسئلة جدول المواصفات</div>
+    </div>
+    <div class="kpi-stat-card emerald">
+        <div class="kpi-stat-value">{{ stats.students_count }}</div>
+        <div class="kpi-stat-label">الطلاب المقيمون</div>
+    </div>
+    <div class="kpi-stat-card sky">
+        <div class="kpi-stat-value">{{ stats.marks_count }}</div>
+        <div class="kpi-stat-label">درجات الأسئلة المرصودة</div>
+    </div>
+</div>
+
+<!-- 1. وثائق توصيف البرامج الأكاديمية -->
+<div class="aqmas-card">
+    <div class="aqmas-card-header">
+        <div class="aqmas-card-title">
+            <span class="step-num-circle">1</span>
+            <span>وثائق توصيف البرامج الأكاديمية ومجلد الملاحق الشامل (CAQA-T3 Program Specification & 19
+                Annexes)</span>
+        </div>
+    </div>
+    <div class="aqmas-table-wrap">
+        <table class="aqmas-table">
+            <thead>
+                <tr>
+                    <th>البرنامج الأكاديمي</th>
+                    <th>القسم العلمي</th>
+                    <th>الإصدار والعام الجامعي</th>
+                    <th>حالة الاعتماد</th>
+                    <th>مساحة العمل وإصدار الوثائق الرسمية</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ps in program_specs %}
+                <tr>
+                    <td><strong>{{ ps.academic_program_id.program_name }}</strong> ({{
+                        ps.academic_program_id.program_code }})</td>
+                    <td>{{ ps.academic_program_id.academic_unit_id.arabic_name }}</td>
+                    <td>v{{ ps.version_number }} ({{ ps.academic_year }})</td>
+                    <td><span class="aqmas-badge aqmas-badge-approved">{{ ps.get_status_display }}</span></td>
+                    <td style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <a href="{% url 'program_workspace' ps.pk %}" class="aqmas-btn aqmas-btn-sky">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                    d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z">
+                                </path>
+                            </svg>
+                            مساحة عمل التوصيف والمصفوفات
+                        </a>
+                        <a href="{% url 'print_program_specification' ps.pk %}" class="aqmas-btn aqmas-btn-primary"
+                            target="_blank">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                                </path>
+                            </svg>
+                            وثيقة توصيف البرنامج (21 قسماً)
+                        </a>
+                        <a href="{% url 'print_program_annexes' ps.pk %}?annex=all" class="aqmas-btn aqmas-btn-amber"
+                            target="_blank">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                    d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253">
+                                </path>
+                            </svg>
+                            مجلد الملاحق الكامل (ملحق 1–19)
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" style="text-align: center; padding: 24px; color: #64748b;">لا توجد وثائق برامج مسجلة
+                        حالياً.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 2. الوصول المباشر للملاحق الـ 19 الفردية -->
+{% if default_prog_spec %}
+<div class="aqmas-card">
+    <div class="aqmas-card-header">
+        <div class="aqmas-card-title">
+            <span class="step-num-circle">2</span>
+            <span>فهرس الملاحق المرجعية للبرنامج (ملحق 1 إلى ملحق 19 — فتح وطباعة أي ملحق منفرداً أو مجتمعة)</span>
+        </div>
+        <a href="{% url 'print_program_annexes' default_prog_spec.pk %}?annex=all" class="aqmas-btn aqmas-btn-amber"
+            target="_blank">
+            <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+                </path>
+            </svg>
+            طباعة جميع الملاحق معاً
+        </a>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px;">
+        {% for a in annex_cards %}
+        <a href="{% url 'print_program_annexes' default_prog_spec.pk %}?annex={{ a.id }}" target="_blank"
+            style="display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #f8fafc; border: 1px solid #cbd5e1; border-right: 4px solid #1e3a8a; border-radius: 6px; padding: 10px 12px; text-decoration: none; color: #0f172a; transition: all 0.15s ease;">
+            <span style="font-weight: 800; font-size: 11.5px;">{{ a.title }}</span>
+            <span class="aqmas-badge aqmas-badge-code" style="background: #1e3a8a; color: #fff; white-space: nowrap;">{{
+                a.code }}</span>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- 3. وثائق توصيف المقررات وخطط المقررات للطلاب -->
+<div class="aqmas-card">
+    <div class="aqmas-card-header">
+        <div class="aqmas-card-title">
+            <span class="step-num-circle">3</span>
+            <span>وثائق توصيف المقررات الدراسية وخطط المقرر للطالب (Course Specification & Student Syllabus)</span>
+        </div>
+    </div>
+    <div class="aqmas-table-wrap">
+        <table class="aqmas-table">
+            <thead>
+                <tr>
+                    <th>رمز المقرر</th>
+                    <th>اسم المقرر (EN / AR)</th>
+                    <th>أستاذ المقرر</th>
+                    <th>الإصدار</th>
+                    <th>مساحة العمل وخيارات الطباعة</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for cs in course_specs %}
+                <tr>
+                    <td><span class="aqmas-badge aqmas-badge-code">{{ cs.course_id.course_code }}</span></td>
+                    <td><strong>{{ cs.course_id.english_name }}</strong> — {{ cs.course_id.arabic_name }}</td>
+                    <td>{{ cs.instructor.full_name|default:cs.course_id.prepared_by }}</td>
+                    <td>v{{ cs.version_number }} ({{ cs.academic_year }})</td>
+                    <td style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        <a href="{% url 'course_workspace' cs.pk %}" class="aqmas-btn aqmas-btn-outline">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                    d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z">
+                                </path>
+                            </svg>
+                            مساحة عمل المقرر
+                        </a>
+                        <a href="{% url 'print_course_specification' cs.pk %}?mode=all"
+                            class="aqmas-btn aqmas-btn-primary" target="_blank">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                    d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253">
+                                </path>
+                            </svg>
+                            التوصيف + الخطة
+                        </a>
+                        <a href="{% url 'print_course_specification' cs.pk %}?mode=spec"
+                            class="aqmas-btn aqmas-btn-emerald" target="_blank">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                                </path>
+                            </svg>
+                            الجزء (1): التوصيف فقط
+                        </a>
+                        <a href="{% url 'print_course_specification' cs.pk %}?mode=plan" class="aqmas-btn aqmas-btn-sky"
+                            target="_blank">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                    d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z">
+                                </path>
+                            </svg>
+                            الجزء (2): خطة الطالب (Syllabus)
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" style="text-align: center; padding: 24px; color: #64748b;">لا توجد توصيفات مقررات
+                        مسجلة حالياً.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 4. منظومة الاختبارات وجدول المواصفات ورصد الدرجات وقياس المخرجات -->
+<div class="aqmas-card">
+    <div class="aqmas-card-header">
+        <div class="aqmas-card-title">
+            <span class="step-num-circle">4</span>
+            <span>منظومة الاختبارات وجدول المواصفات ورصد الدرجات الشبكي وقياس المخرجات (بديل ملفات Excel
+                الخارجية)</span>
+        </div>
+    </div>
+    <div class="aqmas-table-wrap">
+        <table class="aqmas-table">
+            <thead>
+                <tr>
+                    <th>الاختبار / التقييم</th>
+                    <th>المقرر الدراسي</th>
+                    <th>العام والفصل</th>
+                    <th>الأسئلة والدرجات</th>
+                    <th>الأدوات التفاعلية والتقارير الرسمية للقياس</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for asmt in assessments %}
+                <tr>
+                    <td><strong>{{ asmt.exam_name }}</strong></td>
+                    <td><span class="aqmas-badge aqmas-badge-code">{{ asmt.course_id.course_code }}</span> {{
+                        asmt.course_id.english_name }}</td>
+                    <td>{{ asmt.academic_year_id.year_title }} ({{ asmt.academic_term_id.term_name }})</td>
+                    <td>{{ asmt.total_of_questions }} أسئلة / {{ asmt.total_of_marks }} درجة</td>
+                    <td style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        <a href="{% url 'exam_blueprint' asmt.pk %}" class="aqmas-btn aqmas-btn-sky">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                    d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                                </path>
+                            </svg>
+                            جدول مواصفات الاختبار (Blueprint)
+                        </a>
+                        <a href="{% url 'assessment_grading' asmt.pk %}" class="aqmas-btn aqmas-btn-emerald">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                    d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z">
+                                </path>
+                            </svg>
+                            مصفوفة رصد الدرجات الشبكية (Grid)
+                        </a>
+                        <a href="{% url 'attainment_report_course' asmt.course_id_id %}"
+                            class="aqmas-btn aqmas-btn-purple" target="_blank">
+                            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+                                viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                    d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z">
+                                </path>
+                            </svg>
+                            تقرير قياس مخرجات المقرر والبرنامج (PDF)
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" style="text-align: center; padding: 24px; color: #64748b;">لا توجد تقييمات مسجلة
+                        حالياً.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

@@ -7,7 +7,7 @@ from core.models import BaseModel
 class AcademicUnit(BaseModel):
     class UnitType1(models.TextChoices):
         ACADEMIC = "academic", "Academic"
-        ADMINSTRATION = "adminstration", "Adminstration"
+        ADMINSTRATION = "adminstration", "Administration"
 
     class UnitType2(models.TextChoices):
         UNIVERSITY = "university", "University"
@@ -26,7 +26,7 @@ class AcademicUnit(BaseModel):
 
     vision = models.TextField(null=True, blank=True)
     mission = models.TextField(null=True, blank=True)
-    values = models.JSONField(default=list, null=True, blank=True)
+    values = models.TextField(null=True, blank=True)
 
     unit_type_1 = models.CharField(
         max_length=20, choices=UnitType1.choices, null=True, blank=True
@@ -97,7 +97,17 @@ class ProgramObjective(BaseModel):
     objective_id = models.CharField(max_length=30)
     objective_text = models.TextField()
 
-    class Meta:
+    # Traceability: the app2 derivation record this approved objective was promoted from.
+    derived_from = models.ForeignKey(
+        "app2.ObjectivesLinkingMapping",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="promoted_objectives",
+        verbose_name="مُشتق من (app2)",
+    )
+
+    class Meta(BaseModel.Meta):
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
                 fields=["academic_program_id", "objective_id"],
@@ -110,6 +120,8 @@ class ProgramObjective(BaseModel):
 
 
 class ProgramPILOs(BaseModel):
+    """مخرج تعلم واحد للبرنامج (مثل A1) كسجل مستقل."""
+
     class PILOsType(models.TextChoices):
         A = "knowledge and understanding", "Knowledge and Understanding"
         B = "cognitive/intellectual skills", "Cognitive/Intellectual Skills"
@@ -120,15 +132,47 @@ class ProgramPILOs(BaseModel):
         AcademicProgram, on_delete=models.PROTECT, related_name="program_pilos"
     )
 
-    plo_code = models.JSONField(default=list, null=True, blank=True)
+    plo_code = models.CharField(max_length=20, help_text='مثال: "A1"')
     pilos_type = models.CharField(max_length=40, choices=PILOsType.choices)
     pilos_text = models.TextField()
 
-    class Meta:
+    # PILOs × POs alignment matrix (CAQA-T3 Table 9 / Annex 7).
+    objectives = models.ManyToManyField(
+        ProgramObjective,
+        blank=True,
+        related_name="pilos",
+        verbose_name="أهداف البرنامج المرتبطة (PILOs × POs)",
+    )
+
+    # PILOs × Teaching & Assessment Strategies alignment (CAQA-T3 Section 12 Tables 12–15).
+    teaching_strategies = models.ManyToManyField(
+        "TeachingStrategy",
+        blank=True,
+        related_name="pilos",
+        verbose_name="استراتيجيات التدريس المرتبطة (القسم 12)",
+    )
+    assessment_strategies = models.ManyToManyField(
+        "AssessmentStrategy",
+        blank=True,
+        related_name="pilos",
+        verbose_name="استراتيجيات التقييم المرتبطة (القسم 12)",
+    )
+
+    # Traceability: the app2 derivation record this approved PILO was promoted from.
+    derived_from = models.ForeignKey(
+        "app2.LearningOutcomesLinkingMapping",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="promoted_pilos",
+        verbose_name="مُشتق من (app2)",
+    )
+
+    class Meta(BaseModel.Meta):
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
-                fields=["academic_program_id", "pilos_type"],
-                name="unique_program_outcome_code",
+                fields=["academic_program_id", "plo_code"],
+                name="unique_program_plo_code",
             )
         ]
 
@@ -153,7 +197,7 @@ class AssessmentStrategy(BaseModel):
         AcademicProgram, on_delete=models.PROTECT, related_name="assessment_strategy"
     )
 
-    assessment_strategy_name = models.JSONField(default=list, null=True, blank=True)
+    assessment_strategy_name = models.CharField(max_length=150)
     assessment_strategy_description = models.TextField(null=True, blank=True)
 
     def __str__(self):
@@ -180,6 +224,14 @@ class GraduateAttribute(BaseModel):
     attribute_name = models.CharField(max_length=150)
     description = models.TextField(null=True, blank=True)
 
+    # Graduate Attributes × PILOs alignment matrix (CAQA-T3 Annex 9).
+    pilos = models.ManyToManyField(
+        ProgramPILOs,
+        blank=True,
+        related_name="graduate_attributes",
+        verbose_name="مخرجات التعلم المرتبطة (ملحق 9)",
+    )
+
     class Meta:
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
@@ -196,7 +248,7 @@ class ProgramAssessment(BaseModel):
     academic_program_id = models.ForeignKey(
         AcademicProgram, on_delete=models.PROTECT, related_name="program_assessment"
     )
-    assessment_type = models.JSONField(default=list, null=True, blank=True)
+    assessment_type = models.CharField(max_length=150)
     instruments_used = models.TextField(null=True, blank=True)
     sample = models.TextField(null=True, blank=True)
 
@@ -227,12 +279,28 @@ class StudyPlan(BaseModel):
     )
     course_hours = models.IntegerField(null=True, blank=True)
 
-    class Meta:
+    # The specification version this study plan belongs to (version/status live there).
+    program_specification = models.ForeignKey(
+        "app2.ProgramSpecification",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="study_plans",
+        verbose_name="إصدار توصيف البرنامج",
+    )
+    is_active = models.BooleanField(default=False, verbose_name="الخطة النشطة")
+
+    class Meta(BaseModel.Meta):
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
                 fields=["academic_program_id", "study_name", "start_year"],
                 name="unique_study_plan_version",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["academic_program_id"],
+                condition=models.Q(is_active=True),
+                name="one_active_study_plan_per_program",
+            ),
         ]
 
     def __str__(self):
@@ -261,13 +329,14 @@ class Course(BaseModel):
     english_name = models.CharField(max_length=150, blank=True)
     description = models.TextField(blank=True)
 
-    prepared_by = models.JSONField(default=list, null=True, blank=True)
-    approved_by = models.JSONField(default=list, null=True, blank=True)
+    prepared_by = models.CharField(max_length=255, null=True, blank=True)
+    approved_by = models.CharField(max_length=255, null=True, blank=True)
 
     lecture_hours = models.PositiveSmallIntegerField(default=0)
     lab_hours = models.PositiveSmallIntegerField(default=0)
     practical_hours = models.PositiveSmallIntegerField(default=0)
     tutorial_hours = models.PositiveSmallIntegerField(default=0)
+    training_hours = models.PositiveSmallIntegerField(default=0)
 
     credit_hours = models.DecimalField(
         max_digits=5, decimal_places=2, validators=[MinValueValidator(0)]
@@ -298,6 +367,16 @@ class Course(BaseModel):
         verbose_name="المتطلب المصاحب (Co-requisite)",
     )
 
+    # Traceability: the app2 derivation record this approved course was promoted from.
+    derived_from = models.ForeignKey(
+        "app2.CoursesLinking",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="promoted_courses",
+        verbose_name="مُشتق من (app2)",
+    )
+
     def __str__(self):
         return f"{self.course_code} - {self.course_name}"
 
@@ -315,10 +394,20 @@ class AcademicLevel(BaseModel):
 
 
 class Domain(BaseModel):
+    theme_code = models.CharField(
+        max_length=20, null=True, blank=True, verbose_name="رمز المجال (ملحق 12)"
+    )
     domain_name = models.CharField(max_length=150)
+    weight_percentage = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="الوزن النسبي من الساعات (%)",
+    )
 
     def __str__(self):
-        return self.domain_name
+        return f"{self.theme_code} - {self.domain_name}" if self.theme_code else self.domain_name
 
 
 class CourseOffering(BaseModel):
@@ -338,9 +427,86 @@ class CourseOffering(BaseModel):
     semester_number = models.PositiveSmallIntegerField(null=True, blank=True)
     is_elective = models.BooleanField(default=False)
 
-    class Meta:
+    class Meta(BaseModel.Meta):
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
                 fields=["course", "study_plan"], name="unique_course_in_study_plan"
             )
         ]
+
+
+class CurriculumMap(BaseModel):
+    """
+    خارطة المنهاج المعتمدة: مصفوفة تسكين المقررات × مخرجات البرنامج (Courses × PILOs)
+    مع مستوى التغطية I / M / A. ترتبط بها مخرجات المقرر (CILOs) في app3،
+    ويُستخدم مستوى التغطية كوزن في حساب تحقق PILO (I=1, M=2, A=3).
+    """
+
+    class CoverageLevel(models.TextChoices):
+        INTRODUCTORY = "introductory", "I - Introductory (تمهيدي)"
+        INTERMEDIATE = "intermediate", "M - Intermediate (متوسط)"
+        ADVANCED = "advanced", "A - Advanced (متقدم)"
+
+    WEIGHTS = {  # noqa: RUF012
+        CoverageLevel.INTRODUCTORY: 1,
+        CoverageLevel.INTERMEDIATE: 2,
+        CoverageLevel.ADVANCED: 3,
+        "introductory": 1,
+        "intermediate": 2,
+        "advanced": 3,
+        "1": 1,
+        "2": 2,
+        "3": 3,
+        1: 1,
+        2: 2,
+        3: 3,
+        "I": 1,
+        "M": 2,
+        "A": 3,
+        "P": 2,
+    }
+
+    course = models.ForeignKey(
+        Course, on_delete=models.PROTECT, related_name="curriculum_map"
+    )
+    pilo = models.ForeignKey(
+        ProgramPILOs, on_delete=models.PROTECT, related_name="curriculum_map"
+    )
+    coverage_level = models.CharField(
+        max_length=20,
+        choices=CoverageLevel.choices,
+        default=CoverageLevel.INTRODUCTORY,
+    )
+
+    # Traceability: the app2 draft matrix cell this approved cell was promoted from.
+    derived_from = models.ForeignKey(
+        "app2.MappingPILOsWithCourse",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="promoted_cells",
+        verbose_name="مُشتق من (app2)",
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "خارطة المنهاج (Course × PILO)"
+        verbose_name_plural = "خارطة المنهاج (Courses × PILOs)"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["course", "pilo"], name="unique_curriculum_map_cell"
+            )
+        ]
+
+    @property
+    def weight(self):
+        val = str(self.coverage_level).strip()
+        if val in self.WEIGHTS:
+            return self.WEIGHTS[val]
+        low = val.lower()
+        if low in self.WEIGHTS:
+            return self.WEIGHTS[low]
+        return 1
+
+    def __str__(self):
+        code = str(self.coverage_level or "I")[:1].upper()
+        return f"{self.course.course_code} × {self.pilo.plo_code} ({code})"

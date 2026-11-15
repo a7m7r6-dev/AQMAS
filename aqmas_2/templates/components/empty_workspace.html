@@ -1,0 +1,46 @@
+{% extends "layouts/base_app.html" %}
+
+{% block title %}{{ portal_title|default:"بوابة العمل — AQMAS" }}{% endblock %}
+{% block actor_badge %}{{ actor_badge|default:"AQ" }}{% endblock %}
+{% block portal_name %}{{ portal_name|default:"نظام إدارة وضمان الجودة الأكاديمية" }}{% endblock %}
+{% block portal_subtitle %}الجامعة اليمنية — مركز التطوير وضمان الجودة{% endblock %}
+
+{% block page_heading %}{{ empty_title|default:"لا توجد بيانات مسجلة حالياً" }}{% endblock %}
+{% block page_subheading_wrapper %}
+<p style="color: #64748b; font-size: 13px; margin: 4px 0 0 0;">قاعدة البيانات جاهزة للإدخال اليدوي للأقسام والبرامج
+    والمقررات والكوادر الأكاديمية.</p>
+{% endblock %}
+
+{% block content %}
+<div class="workspace-card" style="text-align: center; padding: 48px 24px; max-width: 680px; margin: 20px auto;">
+    <div
+        style="width: 64px; height: 64px; margin: 0 auto 16px; border-radius: 50%; background: #f1f5f9; display: flex; align-items: center; justify-content: center; color: #475569;">
+        <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round"
+                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+            </path>
+        </svg>
+    </div>
+    <h3 style="font-size: 18px; font-weight: 700; color: #0f172a; margin-bottom: 8px;">
+        {{ empty_title|default:"لا توجد بيانات مسجلة حالياً" }}
+    </h3>
+    <p style="color: #64748b; font-size: 14px; line-height: 1.6; margin-bottom: 24px;">
+        {{ empty_message|default:"يمكنك البدء بإدخال البيانات يدوياً عبر لوحة الإدارة الأكاديمية أو استخدام معالج تسكين
+        الكوادر الأكاديمية." }}
+    </p>
+
+    <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+        {% if action_url %}
+        <a href="{{ action_url }}" class="aqmas-btn aqmas-btn-primary">
+            {{ action_label|default:"إضافة سجل جديد" }}
+        </a>
+        {% endif %}
+        <a href="{% url 'admin:index' %}" class="aqmas-btn aqmas-btn-outline">
+            لوحة الإدارة الأكاديمية الشاملة (Django Admin)
+        </a>
+        <a href="{% url 'faculty_onboarding' %}" class="aqmas-btn aqmas-btn-outline">
+            تسكين الكوادر الأكاديمية
+        </a>
+    </div>
+</div>
+{% endblock %}

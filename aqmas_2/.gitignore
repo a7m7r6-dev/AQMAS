@@ -1,0 +1,47 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Virtual environment
+.venv/
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Editor directories and files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ========================================================
+# Documents & Specifications (مستثناة بالكامل - الكود فقط)
+# ========================================================
+docs/
+*.docx
+*.pdf
+*.xlsx
+*.xls
+*.pptx
+*.ppt
+*.doc
+
+# ========================================================
+# Database & Local State
+# ========================================================
+*.sqlite3
+db.sqlite3
+*.log
+.env
+.env.local

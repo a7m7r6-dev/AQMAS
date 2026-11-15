@@ -12,6 +12,7 @@ from .models import (
     AssessmentStrategy,
     Course,
     CourseOffering,
+    CurriculumMap,
     Domain,
     FacilityRequired,
     GraduateAttribute,
@@ -88,12 +89,36 @@ class CourseAdmin(BaseModelAdmin):
     autocomplete_fields = ("pre_request", "course_request")
 
 
+@admin.register(ProgramObjective)
+class ProgramObjectiveAdmin(BaseModelAdmin):
+    list_display = ("objective_id", "academic_program_id", "objective_text")
+    search_fields = ("objective_id", "objective_text", "academic_program_id__program_code")
+    list_filter = ("academic_program_id",)
+
+
 @admin.register(ProgramPILOs)
 class ProgramPILOsAdmin(BaseModelAdmin):
-    list_display = ("plo_code", "pilos_type")
+    list_display = ("plo_code", "pilos_type", "academic_program_id", "pilos_text")
     search_fields = ("plo_code", "pilos_type", "pilos_text")
-    list_filter = ("pilos_type", "plo_code")
+    list_filter = ("academic_program_id", "pilos_type")
     autocomplete_fields = ("academic_program_id",)
+    filter_horizontal = ("objectives", "teaching_strategies", "assessment_strategies")
+
+
+@admin.register(GraduateAttribute)
+class GraduateAttributeAdmin(BaseModelAdmin):
+    list_display = ("attribute_code", "attribute_name", "academic_program_id")
+    search_fields = ("attribute_code", "attribute_name", "description")
+    list_filter = ("academic_program_id",)
+    filter_horizontal = ("pilos",)
+
+
+@admin.register(CurriculumMap)
+class CurriculumMapAdmin(BaseModelAdmin):
+    list_display = ("course", "pilo", "coverage_level")
+    list_filter = ("coverage_level", "pilo__pilos_type", "pilo__academic_program_id")
+    search_fields = ("course__course_code", "course__english_name", "pilo__plo_code")
+    autocomplete_fields = ("course", "pilo")
 
 
 @admin.register(AcademicLevel)

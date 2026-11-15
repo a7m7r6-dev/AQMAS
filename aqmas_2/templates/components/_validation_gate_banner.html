@@ -1,0 +1,26 @@
+<div class="validation-gate-card {% if validation_errors %}has-errors{% endif %}">
+    <div>
+        {% if validation_errors %}
+            <div style="font-weight: 900; color: #991b1b; font-size: 13.5px;">
+                ⚠️ بوابة فحص الجودة (Validation Gate): يوجد ({{ validation_errors|length }}) ملاحظة يجب استكمالها قبل الاعتماد النهائي:
+            </div>
+            <ul style="margin-top: 6px; padding-right: 20px; font-size: 12px; color: #7f1d1d;">
+                {% for err in validation_errors %}
+                    <li>{{ err }}</li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <div style="font-weight: 900; color: #065f46; font-size: 13.5px;">
+                ✅ بوابة فحص الجودة (Quality Validation Gate): جميع الشروط والأوزان والمصفوفات مكتملة بنسبة 100% (0 أخطاء) وجاهزة للاعتماد!
+            </div>
+        {% endif %}
+    </div>
+    <div>
+        {% if validation_errors %}
+            <span class="aqmas-badge aqmas-badge-returned">غير مكتمل ({{ validation_errors|length }})</span>
+        {% else %}
+            <span class="aqmas-badge aqmas-badge-approved">مستوفٍ لمعايير CAQA (100%)</span>
+        {% endif %}
+    </div>
+</div>
+

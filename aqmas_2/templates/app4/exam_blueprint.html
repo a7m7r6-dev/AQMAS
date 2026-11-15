@@ -1,0 +1,306 @@
+{% extends "actors/instructor/base_instructor.html" %}
+{% load static %}
+
+{% block title %}جدول مواصفات الاختبار (Table of Specifications) — {{ course.english_name }}{% endblock %}
+{% block page_heading %}جدول مواصفات الاختبار (Table of Specifications) — {{ assessment.exam_name }} ({{
+course.course_code }}){% endblock %}
+
+{% block topbar_actions %}
+<button type="button" class="aqmas-btn aqmas-btn-emerald" onclick="window.print()">
+    <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round"
+            d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z">
+        </path>
+    </svg>
+    طباعة جدول المواصفات (PDF)
+</button>
+<a href="{% url 'assessment_grading' assessment.pk %}" class="aqmas-btn aqmas-btn-sky">
+    <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round"
+            d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z">
+        </path>
+    </svg>
+    مصفوفة رصد الدرجات الشبكية
+</a>
+<a href="{% url 'attainment_report_course' course.pk %}" target="_blank" class="aqmas-btn aqmas-btn-purple">
+    <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round"
+            d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"></path>
+    </svg>
+    تقرير قياس المخرجات
+</a>
+{% endblock %}
+
+{% block content %}
+{% if is_governance_locked %}
+<div class="validation-gate-card has-errors no-print" style="margin-bottom: 16px;">
+    <div>
+        <div
+            style="font-weight: 900; color: #991b1b; font-size: 13.5px; margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
+            <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z">
+                </path>
+            </svg>
+            تنبيه الحوكمة الأكاديمية الصارمة (Strict Governance Lock)
+        </div>
+        <div style="font-size: 12.5px; color: #7f1d1d;">
+            توصيف هذا المقرر ({{ course.course_code }} — {{ course.english_name }}) ما زال في مرحلة <strong>{{
+                course_spec.get_status_display|default:"المسودة" }}</strong>.
+            لا يُتاح تعديل جدول مواصفات الاختبار إلا بعد رفع التوصيف وتأييده من القسم الأكاديمي أو اعتماده نهائياً لضمان
+            اعتماد مخرجات التعلم المقاسة (CILOs).
+        </div>
+    </div>
+    <div>
+        {% if course_spec %}
+        <a href="{% url 'course_workspace' course_spec.pk %}?step=6" class="aqmas-btn aqmas-btn-primary"
+            style="font-size: 12px; display: inline-flex; align-items: center; gap: 6px;">
+            متابعة توصيف المقرر ورفعه للاعتماد
+            <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+            </svg>
+        </a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+<!-- ترويسة رسمية للطباعة والعرض -->
+<div class="aqmas-card">
+    <table class="aqmas-table" style="margin-bottom: 0; border: 2px solid #0f2942;">
+        <tr>
+            <td style="width: 35%; font-weight: 800;">
+                <div>الجمهورية اليمنية — وزارة التعليم العالي والبحث العلمي</div>
+                <div>الجامعة اليمنية — وحدة ضمان الجودة والاعتماد الأكاديمي</div>
+            </td>
+            <td style="width: 30%; background: #0f2942; color: white; text-align: center;">
+                <div style="font-size: 14px; font-weight: 900;">جدول مواصفات الاختبار</div>
+                <div style="font-size: 11px;">Exam Blueprint / Table of Specifications</div>
+                <div style="font-size: 11px; color: #38bdf8;">{{ assessment.academic_year_id.year_title }} — {{
+                    assessment.academic_term_id.term_name }}</div>
+            </td>
+            <td style="width: 35%; font-weight: 700; direction: ltr; text-align: left;">
+                <div><strong>Course:</strong> {{ course.english_name }} ({{ course.course_code }})</div>
+                <div><strong>Assessment:</strong> {{ assessment.exam_name }}</div>
+                <div><strong>Professor:</strong> {{ assessment.professor_id.full_name|default:"—" }}</div>
+            </td>
+        </tr>
+    </table>
+</div>
+
+<!-- نموذج تفاعلي لإضافة أو تحديث سؤال في جدول المواصفات (لا يظهر عند الطباعة) -->
+<div class="aqmas-card no-print" style="border-right: 4px solid #0284c7;">
+    <div
+        style="font-weight: 900; color: #0f2942; font-size: 13.5px; margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+        <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path>
+        </svg>
+        إضافة / تحديث سؤال في جدول مواصفات الاختبار (ينعكس فوراً على الأوزان والمصفوفة):
+    </div>
+    <form method="post" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_question">
+        <div class="aqmas-field">
+            <label>رقم السؤال (Q#)</label>
+            <input type="number" name="question_number" min="1" value="{{ blueprint.total_questions|add:1 }}"
+                class="aqmas-input" style="width: 80px;" required>
+        </div>
+        <div class="aqmas-field" style="flex: 1; min-width: 190px;">
+            <label>عنوان / بيان السؤال (Question Label)</label>
+            <input type="text" name="question_name" class="aqmas-input" placeholder="مثال: Q1 - REST API Architecture"
+                required>
+        </div>
+        <div class="aqmas-field">
+            <label>مخرج تعلم المقرر (CILO)</label>
+            <select name="course_outcome" class="aqmas-select" required>
+                {% for c in cilos %}
+                <option value="{{ c.pk }}">{{ c.learning_outcome_code }} ({{ c.get_cilo_domain_display }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="aqmas-field">
+            <label>مستوى بلوم المعرفي (Bloom Taxonomy)</label>
+            <select name="bloom_level" class="aqmas-select" required>
+                {% for b_val, b_lbl in bloom_choices %}
+                <option value="{{ b_val }}">{{ b_lbl }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="aqmas-field">
+            <label>الدرجة القصوى (Max Mark)</label>
+            <input type="number" step="0.5" min="0.5" name="maximum_mark" value="5" class="aqmas-input"
+                style="width: 95px;" required>
+        </div>
+        <button type="submit" class="aqmas-btn aqmas-btn-emerald" style="height: 36px;" {% if is_governance_locked %}disabled{% endif %}>
+            <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4">
+                </path>
+            </svg>
+            حفظ السؤال في الجدول
+        </button>
+    </form>
+</div>
+
+<!-- 1. مصفوفة مواصفات المحاضرات والمواضيع النظرية -->
+<div class="aqmas-card">
+    <div class="aqmas-card-header">
+        <div class="aqmas-card-title">1. جدول مواصفات مواضيع المقرر والأوزان النسبية لساعات الاتصال (Topics Relative
+            Weight vs Exam Allocation)</div>
+        <span class="aqmas-badge aqmas-badge-approved">إجمالي الساعات: {{ blueprint.total_contact_hours }} ساعة | إجمالي
+            الدرجات: {{ blueprint.total_marks }} درجة ({{ blueprint.total_questions }} أسئلة)</span>
+    </div>
+    <div class="aqmas-table-wrap">
+        <table class="aqmas-table">
+            <thead>
+                <tr>
+                    <th style="text-align: center; width: 5%;">م.</th>
+                    <th style="width: 26%;">عنوان الموضوع / المحاضرة (Topic Title)</th>
+                    <th style="text-align: center; width: 7%;">الأسابيع</th>
+                    <th style="text-align: center; width: 8%;">ساعات الاتصال</th>
+                    <th style="text-align: center; width: 9%;">الوزن النسبي (%)</th>
+                    <th style="text-align: center; width: 11%;">مخرجات CILO</th>
+                    <th style="text-align: center; width: 9%;">الأسئلة المتوقعة</th>
+                    <th style="text-align: center; width: 9%;">الدرجة المتوقعة</th>
+                    <th style="text-align: center; width: 8%;">الأسئلة الفعلية</th>
+                    <th style="text-align: center; width: 8%;">الدرجة الفعلية</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for t in blueprint.topics %}
+                <tr>
+                    <td style="text-align: center; font-weight: 800;">{{ t.order }}</td>
+                    <td style="direction: ltr; text-align: left; font-weight: 800;">{{ t.title }}</td>
+                    <td style="text-align: center;">{{ t.weeks }}</td>
+                    <td style="text-align: center; font-weight: 800;">{{ t.contact_hours }}</td>
+                    <td style="text-align: center; font-weight: 800; background: #f0f9ff;">{{ t.relative_weight_pct }} %
+                    </td>
+                    <td style="text-align: center;">
+                        {% for code in t.cilo_codes %}
+                        <span class="aqmas-badge aqmas-badge-code">{{ code }}</span>
+                        {% empty %}—{% endfor %}
+                    </td>
+                    <td style="text-align: center;">{{ t.expected_questions }}</td>
+                    <td style="text-align: center; font-weight: 800;">{{ t.expected_marks }}</td>
+                    <td style="text-align: center; font-weight: 800; background: #ecfdf5;">{{ t.actual_questions }}</td>
+                    <td style="text-align: center; font-weight: 800; background: #ecfdf5;">{{ t.actual_marks }}</td>
+                </tr>
+                {% endfor %}
+                <tr style="background: #0f2942; color: white; font-weight: 800;">
+                    <td colspan="3" style="text-align: center;">الإجمالي العام لجدول المواصفات (Total Blueprint Summary)
+                    </td>
+                    <td style="text-align: center;">{{ blueprint.total_contact_hours }}</td>
+                    <td style="text-align: center;">100.0 %</td>
+                    <td style="text-align: center;">—</td>
+                    <td style="text-align: center;">{{ blueprint.total_questions }}</td>
+                    <td style="text-align: center;">{{ blueprint.total_marks }}</td>
+                    <td style="text-align: center;">{{ blueprint.total_questions }}</td>
+                    <td style="text-align: center;">{{ blueprint.total_marks }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 2. توزيع أسئلة ودرجات الاختبار حسب مجالات التعلم الأربعة ومستويات بلوم -->
+<div class="aqmas-card">
+    <div class="aqmas-card-header">
+        <div class="aqmas-card-title">
+            <span class="step-num-circle">2</span>
+            <span>توزيع الأسئلة والدرجات حسب مجالات التعلم (Domains A–D) ومستويات هرم بلوم المعرفي (Bloom's
+                Taxonomy)</span>
+        </div>
+    </div>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+        <table class="aqmas-table">
+            <thead>
+                <tr>
+                    <th colspan="4" class="th-navy">توزيع الاختبار حسب مجالات مخرجات التعلم (CILO Domains)</th>
+                </tr>
+                <tr>
+                    <th>مجال التعلم (Domain)</th>
+                    <th style="text-align: center;">عدد الأسئلة</th>
+                    <th style="text-align: center;">مجموع الدرجات</th>
+                    <th style="text-align: center;">الوزن (%)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in blueprint.domain_breakdown %}
+                <tr>
+                    <td style="font-weight: 800;">{{ d.domain_label }}</td>
+                    <td style="text-align: center; font-weight: 800;">{{ d.questions_count }}</td>
+                    <td style="text-align: center; font-weight: 800;">{{ d.marks }}</td>
+                    <td style="text-align: center; font-weight: 800;">{{ d.percentage }} %</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+
+        <table class="aqmas-table">
+            <thead>
+                <tr>
+                    <th colspan="4" class="th-navy">توزيع الاختبار حسب مستويات بلوم المعرفية (Bloom's Taxonomy)</th>
+                </tr>
+                <tr>
+                    <th>مستوى بلوم (Bloom Level)</th>
+                    <th style="text-align: center;">عدد الأسئلة</th>
+                    <th style="text-align: center;">مجموع الدرجات</th>
+                    <th style="text-align: center;">الوزن (%)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for b in blueprint.bloom_breakdown %}
+                <tr>
+                    <td style="font-weight: 800;">{{ b.bloom_label }}</td>
+                    <td style="text-align: center; font-weight: 800;">{{ b.questions_count }}</td>
+                    <td style="text-align: center; font-weight: 800;">{{ b.marks }}</td>
+                    <td style="text-align: center; font-weight: 800;">{{ b.percentage }} %</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 3. جدول مفردات أسئلة الاختبار ومواءمتها -->
+<div class="aqmas-card">
+    <div class="aqmas-card-header">
+        <div class="aqmas-card-title">
+            <span class="step-num-circle">3</span>
+            <span>القائمة التفصيلية لأسئلة الاختبار ومواءمتها (Questions × CILOs × PILOs × Bloom Taxonomy)</span>
+        </div>
+    </div>
+    <div class="aqmas-table-wrap">
+        <table class="aqmas-table">
+            <thead>
+                <tr>
+                    <th style="text-align: center; width: 8%;">رقم السؤال</th>
+                    <th>عنوان / موضوع السؤال (Question Title)</th>
+                    <th style="text-align: center; width: 10%;">مخرج المقرر CILO</th>
+                    <th style="width: 18%;">مجال المخرج (Domain)</th>
+                    <th style="text-align: center; width: 10%;">مخرج البرنامج PILO</th>
+                    <th style="text-align: center; width: 14%;">مستوى بلوم (Bloom)</th>
+                    <th style="text-align: center; width: 10%;">الدرجة القصوى</th>
+                    <th style="text-align: center; width: 10%;">نسبة السؤال (%)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for q in blueprint.questions %}
+                <tr>
+                    <td style="text-align: center; font-weight: 800;">Q{{ q.number }}</td>
+                    <td style="direction: ltr; text-align: left; font-weight: 800;">{{ q.name }}</td>
+                    <td style="text-align: center;"><span class="aqmas-badge aqmas-badge-code">{{ q.cilo_code }}</span>
+                    </td>
+                    <td>{{ q.domain }}</td>
+                    <td style="text-align: center;"><span class="aqmas-badge aqmas-badge-code">{{ q.pilo_code }}</span>
+                    </td>
+                    <td style="text-align: center;">{{ q.bloom_level }}</td>
+                    <td style="text-align: center; font-weight: 800;">{{ q.max_mark }}</td>
+                    <td style="text-align: center;">{{ q.weight_pct }} %</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

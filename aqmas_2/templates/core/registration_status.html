@@ -1,0 +1,515 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>متابعة حالة الطلب الأكاديمي — AQMAS</title>
+    <link rel="stylesheet" href="{% static 'css/thmanyah-fonts.css' %}">
+    <link rel="stylesheet" href="{% static 'css/aqmas-design-system.css' %}">
+    <style>
+        body {
+            background-color: #f8fafc;
+            font-family: var(--font-sans);
+            color: #0f172a;
+            margin: 0;
+            padding: 0;
+        }
+
+        .status-header {
+            background: linear-gradient(135deg, #06152d 0%, #0f2942 60%, #1e3a8a 100%);
+            color: #ffffff;
+            padding: 24px 32px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .status-header-brand {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .status-header-badge {
+            width: 48px;
+            height: 48px;
+            border-radius: 10px;
+            background: #ffffff;
+            color: #0f2942;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: var(--font-display);
+            font-size: 20px;
+            font-weight: 900;
+        }
+
+        .status-header-title h1 {
+            font-family: var(--font-display);
+            font-size: 18px;
+            margin: 0 0 4px 0;
+            font-weight: 800;
+        }
+
+        .status-header-title p {
+            font-size: 12px;
+            margin: 0;
+            opacity: 0.85;
+        }
+
+        .main-container {
+            max-width: 1000px;
+            margin: 36px auto;
+            padding: 0 20px;
+        }
+
+        .status-hero-card {
+            background: #ffffff;
+            border-radius: 12px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.05);
+            padding: 32px;
+            margin-bottom: 28px;
+        }
+
+        .stepper-container {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: relative;
+            margin: 20px 0 36px 0;
+        }
+
+        .stepper-container::before {
+            content: '';
+            position: absolute;
+            top: 22px;
+            left: 10%;
+            right: 10%;
+            height: 3px;
+            background: #e2e8f0;
+            z-index: 1;
+        }
+
+        .step-item {
+            position: relative;
+            z-index: 2;
+            text-align: center;
+            flex: 1;
+        }
+
+        .step-circle {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 3px solid #cbd5e1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 8px;
+            font-weight: 800;
+            font-size: 15px;
+            color: #64748b;
+        }
+
+        .step-item.completed .step-circle {
+            background: #16a34a;
+            border-color: #16a34a;
+            color: #ffffff;
+        }
+
+        .step-item.active .step-circle {
+            background: #1e3a8a;
+            border-color: #3b82f6;
+            color: #ffffff;
+            box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.25);
+        }
+
+        .step-item.rejected .step-circle {
+            background: #dc2626;
+            border-color: #ef4444;
+            color: #ffffff;
+            box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.25);
+        }
+
+        .step-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: #334155;
+        }
+
+        .step-sub {
+            font-size: 11px;
+            color: #64748b;
+            margin-top: 2px;
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 28px;
+        }
+
+        .info-cell label {
+            display: block;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: #64748b;
+            margin-bottom: 4px;
+        }
+
+        .info-cell div {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .audit-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12.5px;
+            margin-top: 12px;
+        }
+
+        .audit-table th {
+            background: #f1f5f9;
+            color: #334155;
+            font-weight: 700;
+            text-align: right;
+            padding: 10px 14px;
+            border-bottom: 2px solid #cbd5e1;
+        }
+
+        .audit-table td {
+            padding: 10px 14px;
+            border-bottom: 1px solid #e2e8f0;
+            color: #1e293b;
+        }
+
+        .rejection-alert {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-right: 5px solid #dc2626;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 24px;
+        }
+    </style>
+</head>
+
+<body>
+    <header class="status-header">
+        <div class="status-header-brand">
+            <div class="status-header-badge">AQ</div>
+            <div class="status-header-title">
+                <h1>نظام إدارة وضمان الجودة الأكاديمية — AQMAS</h1>
+                <p>بوابة متابعة طلبات اعتماد وتسجيل الكوادر الأكاديمية</p>
+            </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 16px;">
+            <div style="text-align: left; font-size: 12px;">
+                <span style="opacity: 0.8;">المستخدم:</span> <strong>{{ staff.full_name }}</strong>
+            </div>
+            <a href="{% url 'aqmas_logout' %}" class="aqmas-btn"
+                style="background: rgba(255,255,255,0.15); color: #ffffff; border: 1px solid rgba(255,255,255,0.25); font-size: 12px; text-decoration: none; padding: 6px 14px;">
+                تسجيل الخروج
+            </a>
+        </div>
+    </header>
+
+    <div class="main-container">
+
+        {% if messages %}
+        <div style="margin-bottom: 24px;">
+            {% for msg in messages %}
+            <div style="padding: 12px 18px; border-radius: 8px; margin-bottom: 8px; font-size: 13.5px; font-weight: 600;
+                {% if msg.tags == 'error' %}background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
+                {% elif msg.tags == 'warning' %}background: #fffbeb; border: 1px solid #fde68a; color: #92400e;
+                {% else %}background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534;{% endif %}">
+                {{ msg }}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <div class="status-hero-card">
+            <!-- مسار الإجراءات التراتبي -->
+            <div class="stepper-container">
+                <div class="step-item completed">
+                    <div class="step-circle">
+                        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="3"
+                            viewBox="0 0 24 24">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                    </div>
+                    <div class="step-title">تقديم الطلب</div>
+                    <div class="step-sub">التسجيل الذاتي مكتمل</div>
+                </div>
+                <div class="step-item {% if staff.is_rejected %}rejected{% else %}active{% endif %}">
+                    <div class="step-circle">
+                        {% if staff.is_rejected %}
+                        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="3"
+                            viewBox="0 0 24 24">
+                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                        </svg>
+                        {% else %}2{% endif %}
+                    </div>
+                    <div class="step-title">تدقيق الصلاحيات</div>
+                    <div class="step-sub">
+                        {% if staff.is_rejected %}ملاحظات معادة للتصحيح{% else %}قيد المراجعة الرسمية{% endif %}
+                    </div>
+                </div>
+                <div class="step-item">
+                    <div class="step-circle">3</div>
+                    <div class="step-title">الاعتماد والتسكين</div>
+                    <div class="step-sub">إسناد المقررات وتفعيل البوابة</div>
+                </div>
+            </div>
+
+            <!-- بطاقة التنبيه الرسمية بحالة الطلب -->
+            {% if staff.is_pending %}
+            <div
+                style="background: #eff6ff; border: 1px solid #bfdbfe; border-right: 5px solid #2563eb; border-radius: 10px; padding: 22px; margin-bottom: 28px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+                    <div
+                        style="font-family: var(--font-display); font-size: 16px; font-weight: 800; color: #1e40af; display: flex; align-items: center; gap: 8px;">
+                        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+                            viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <polyline points="12 6 12 12 16 14"></polyline>
+                        </svg>
+                        حالة الطلب: قيد المراجعة والاعتماد الأكاديمي (Pending Accreditation)
+                    </div>
+                    <span class="aqmas-badge aqmas-badge-pending" style="font-size: 12px; padding: 5px 12px;">
+                        بانتظار توقيع صاحب الصلاحية
+                    </span>
+                </div>
+                <p style="font-size: 13.5px; color: #1e3a8a; line-height: 1.7; margin: 0;">
+                    طلبكم مسجل رسمياً في النظام وموجه حالياً إلى: <strong>{{ reviewing_authority }}</strong>.<br>
+                    سيقوم المسؤول بمراجعة مؤهلاتكم ورتبتكم الأكاديمية واعتماد الحساب وإسناد المقررات/البرامج المخصصة
+                    لكم. ستتمكنون فور صدور قرار الاعتماد من الدخول إلى مساحة العمل الأكاديمية الخاصة بكم.
+                </p>
+            </div>
+            {% elif staff.is_rejected %}
+            <div class="rejection-alert">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+                    <div
+                        style="font-family: var(--font-display); font-size: 16px; font-weight: 800; color: #991b1b; display: flex; align-items: center; gap: 8px;">
+                        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
+                            </path>
+                        </svg>
+                        ملاحظات وتوجيهات صاحب الصلاحية (مُعاد للاستيفاء والتعديل)
+                    </div>
+                    <span class="aqmas-badge aqmas-badge-rejected" style="font-size: 12px; padding: 5px 12px;">
+                        إعادة للتعديل (Revision Required)
+                    </span>
+                </div>
+                <div
+                    style="background: #ffffff; border: 1px dashed #f87171; border-radius: 8px; padding: 14px 18px; margin: 12px 0; font-size: 13.5px; color: #7f1d1d; line-height: 1.6;">
+                    <strong>ملاحظات المراجع:</strong><br>
+                    {{ staff.rejection_notes|default:"يرجى استيفاء البيانات الأكاديمية وإعادة إرسال الطلب." }}
+                </div>
+                <p style="font-size: 12.5px; color: #991b1b; margin: 0;">
+                    يمكنكم مراجعة وتعديل بياناتكم عبر النموذج أدناه ثم الضغط على <strong>"تحديث البيانات وإعادة
+                        التقديم"</strong> لإعادة رفع الطلب للاعتماد مجدداً.
+                </p>
+            </div>
+            {% endif %}
+
+        <!-- ملخص بطاقة الطلب الأكاديمي -->
+        <h3
+            style="font-family: var(--font-display); font-size: 15px; font-weight: 800; color: #0f2942; margin: 0 0 12px 0;">
+            بطاقة بيانات الطلب الأكاديمي المقدم
+        </h3>
+        <div class="info-grid">
+            <div class="info-cell">
+                <label>الاسم الكامل</label>
+                <div>{{ staff.full_name }}</div>
+            </div>
+            <div class="info-cell">
+                <label>الرتبة العلمية</label>
+                <div>{{ staff.academic_rank|default:"غير محدد" }}</div>
+            </div>
+            <div class="info-cell">
+                <label>المؤهل العلمي</label>
+                <div>{{ staff.qualification|default:"غير محدد" }}</div>
+            </div>
+            <div class="info-cell">
+                <label>التخصص الدقيق</label>
+                <div>{{ staff.specialization|default:"غير محدد" }}</div>
+            </div>
+            <div class="info-cell">
+                <label>الدور المطلوب</label>
+                <div>{{ staff.get_role_display }}</div>
+            </div>
+            <div class="info-cell">
+                <label>القسم / الوحدة الأكاديمية</label>
+                <div>{{ staff.academic_unit.name|default:"غير محدد" }}</div>
+            </div>
+            <div class="info-cell">
+                <label>رقم الهاتف</label>
+                <div>{{ staff.phone|default:"-" }}</div>
+            </div>
+            <div class="info-cell">
+                <label>مرات التقديم</label>
+                <div>المحاولة رقم ({{ staff.submission_count }})</div>
+            </div>
+        </div>
+
+        <!-- نموذج تعديل البيانات وإعادة التقديم (يظهر في حال الرفض فقط) -->
+        {% if staff.is_rejected %}
+        <div
+            style="background: #ffffff; border: 2px solid #e2e8f0; border-radius: 10px; padding: 24px; margin-bottom: 28px;">
+            <h3
+                style="font-family: var(--font-display); font-size: 15px; font-weight: 800; color: #1e3a8a; margin: 0 0 16px 0; display: flex; align-items: center; gap: 8px;">
+                <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z">
+                    </path>
+                </svg>
+                نموذج تعديل البيانات وإعادة تقديم الطلب
+            </h3>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="resubmit_registration">
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px;">
+                    <div class="aqmas-field" style="grid-column: span 2;">
+                        <label>الاسم الرباعي واللقب</label>
+                        <input type="text" name="full_name" class="aqmas-input" value="{{ staff.full_name }}" required>
+                    </div>
+                    <div class="aqmas-field">
+                        <label>الرتبة العلمية</label>
+                        <select name="academic_rank" class="aqmas-select" required>
+                            {% for rk in ranks %}
+                            <option value="{{ rk }}" {% if staff.academic_rank == rk %}selected{% endif %}>{{ rk }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="aqmas-field">
+                        <label>المؤهل العلمي</label>
+                        <select name="qualification" class="aqmas-select" required>
+                            {% for q in qualifications %}
+                            <option value="{{ q }}" {% if staff.qualification == q %}selected{% endif %}>{{ q }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="aqmas-field">
+                        <label>التخصص الدقيق</label>
+                        <input type="text" name="specialization" class="aqmas-input"
+                            value="{{ staff.specialization|default:'' }}">
+                    </div>
+                    <div class="aqmas-field">
+                        <label>رقم الهاتف</label>
+                        <input type="text" name="phone" class="aqmas-input" value="{{ staff.phone|default:'' }}">
+                    </div>
+                    <div class="aqmas-field">
+                        <label>الدور المطلوب</label>
+                        <select name="role" class="aqmas-select" required>
+                            {% for code, label in roles %}
+                            <option value="{{ code }}" {% if staff.role == code %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="aqmas-field">
+                        <label>القسم الأكاديمي</label>
+                        <select name="academic_unit" class="aqmas-select" required>
+                            {% for unit in all_units %}
+                            <option value="{{ unit.pk }}" {% if staff.academic_unit_id == unit.pk %}selected{% endif %}>
+                                {{ unit.name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="aqmas-field" style="grid-column: span 2;">
+                        <label>مكتب الكلية</label>
+                        <input type="text" name="office_location" class="aqmas-input"
+                            value="{{ staff.office_location|default:'' }}">
+                    </div>
+                </div>
+
+                <button type="submit" class="aqmas-btn aqmas-btn-primary" style="padding: 11px 24px; font-weight: 700;">
+                    إعادة إرسال الطلب للاعتماد بعد استيفاء الملاحظات
+                </button>
+            </form>
+        </div>
+        {% endif %}
+
+        <!-- سجل تتبع الطلب (Audit Trail) -->
+        <div style="border-top: 1px solid #e2e8f0; padding-top: 24px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+                <h3
+                    style="font-family: var(--font-display); font-size: 15px; font-weight: 800; color: #0f2942; margin: 0; display: flex; align-items: center; gap: 8px;">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round"
+                            d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
+                        </path>
+                    </svg>
+                    سجل التتبع والتدقيق الأكاديمي الموحد للطلب (Audit Trail)
+                </h3>
+                <span style="font-size: 11.5px; color: #64748b;">موثق آلياً في سجلات النظام</span>
+            </div>
+
+            <div style="overflow-x: auto;">
+                <table class="audit-table">
+                    <thead>
+                        <tr>
+                            <th>تاريخ ووقت الحركة</th>
+                            <th>القائم بالإجراء</th>
+                            <th>الإجراء الأكاديمي</th>
+                            <th>الحالة</th>
+                            <th>الملاحظات والتوجيهات</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for log in audit_trail %}
+                        <tr>
+                            <td style="white-space: nowrap; font-family: monospace; font-size: 11px;">
+                                {{ log.created|date:"Y-m-d H:i" }}
+                            </td>
+                            <td>
+                                <strong>{{ log.actor.full_name|default:"النظام الأكاديمي" }}</strong>
+                                {% if log.actor.role %}
+                                <span style="font-size: 11px; color: #64748b;">({{ log.actor.get_role_display }})</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ log.action_label }}</td>
+                            <td>
+                                <span class="aqmas-badge" style="font-size: 11px;">
+                                    {{ log.get_to_status_display|default:log.to_status }}
+                                </span>
+                            </td>
+                            <td style="color: #475569;">
+                                {{ log.notes|default:"-" }}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" style="text-align: center; color: #94a3b8; padding: 18px;">
+                                لا توجد سجلات تتبع سابقة.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+    </div>
+</body>
+
+</html>

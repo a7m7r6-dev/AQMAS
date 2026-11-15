@@ -1,0 +1,593 @@
+@import url('/static/css/thmanyah-fonts.css');
+
+:root {
+    /* عائلة خطوط ثمانية الكاملة */
+    --font-display: "Thmanyah Serif Display", serif;
+    --font-serif: "Thmanyah Serif Text", serif;
+    --font-sans: "Thmanyah Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+    /* نظام الألوان الأكاديمي المنظم والهادئ */
+    --bg-canvas: #F8F9FA;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #F1F4F8;
+    --navy-950: #091B32;
+    --navy-900: #0F2942;
+    --navy-800: #1E3A8A;
+    --navy-700: #1D4ED8;
+    --sky-600: #0284C7;
+    --emerald-700: #047857;
+    --emerald-600: #059669;
+    --emerald-50: #ECFDF5;
+    --amber-600: #D97706;
+    --amber-50: #FFFBEB;
+    --rose-600: #E11D48;
+    --rose-50: #FFF1F2;
+    --purple-600: #6D28D9;
+    --border-light: #E2E8F0;
+    --border-medium: #CBD5E1;
+    --text-primary: #0F172A;
+    --text-secondary: #334155;
+    --text-muted: #64748B;
+
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --shadow-sm: 0 1px 4px rgba(15, 23, 42, 0.05);
+    --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.07);
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: var(--font-sans);
+    font-weight: 400;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    line-height: 1.65;
+    font-size: 14px;
+    direction: rtl;
+    text-align: right;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* ==================== هرمية خطوط ثمانية (Thmanyah Typography Hierarchy) ==================== */
+h1, .display-heading, .actor-portal-title, .kpi-stat-value {
+    font-family: var(--font-display);
+    font-weight: 700;
+    letter-spacing: -0.2px;
+    line-height: 1.35;
+}
+
+h2, h3, .aqmas-card-title, .section-subtitle {
+    font-family: var(--font-serif);
+    font-weight: 700;
+    line-height: 1.45;
+}
+
+.academic-prose, .prose-text {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-size: 14.5px;
+    line-height: 1.8;
+    color: var(--text-secondary);
+}
+
+button, input, select, textarea, table, .aqmas-btn, .aqmas-badge {
+    font-family: var(--font-sans);
+}
+
+/* ==================== الشريط العلوي الأكاديمي المنظم لكل فاعل (Clean Actor Top Header) ==================== */
+.aqmas-actor-header {
+    background: var(--navy-900);
+    color: #FFFFFF;
+    border-bottom: 3px solid var(--sky-600);
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    box-shadow: 0 3px 14px rgba(9, 27, 50, 0.14);
+}
+
+.aqmas-actor-header-inner {
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.actor-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.actor-brand-badge {
+    width: 40px;
+    height: 40px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #38BDF8, var(--navy-700));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-weight: 900;
+    font-size: 17px;
+    color: #FFFFFF;
+}
+
+.actor-brand-titles h1 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 17px;
+    color: #FFFFFF;
+    margin: 0;
+}
+
+.actor-brand-titles p {
+    font-family: var(--font-sans);
+    font-weight: 400;
+    font-size: 11.5px;
+    color: #BAE6FD;
+    margin: 0;
+}
+
+.actor-nav-pills {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.actor-nav-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 15px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-sans);
+    font-weight: 500;
+    font-size: 13px;
+    color: #E2E8F0;
+    text-decoration: none;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    transition: all 0.16s ease;
+}
+
+.actor-nav-link:hover {
+    background: rgba(255, 255, 255, 0.16);
+    color: #FFFFFF;
+}
+
+.actor-nav-link.active {
+    background: #FFFFFF;
+    color: var(--navy-900);
+    font-weight: 700;
+    border-color: #FFFFFF;
+}
+
+.actor-user-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.actor-user-chip {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #FFFFFF;
+    padding: 5px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+/* ==================== مساحة العمل المنظمة (Clean Container & Page Hero) ==================== */
+.aqmas-workspace-container {
+    max-width: 1280px;
+    margin: 26px auto 56px;
+    padding: 0 24px;
+}
+
+.actor-welcome-banner {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-light);
+    border-right: 5px solid var(--navy-800);
+    border-radius: var(--radius-md);
+    padding: 20px 24px;
+    margin-bottom: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    box-shadow: var(--shadow-sm);
+}
+
+.actor-welcome-banner h2 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 20px;
+    color: var(--navy-900);
+    margin-bottom: 4px;
+}
+
+.actor-welcome-banner p {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+}
+
+/* ==================== البطاقات والمؤشرات (Cards & KPIs) ==================== */
+.aqmas-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-md);
+    padding: 22px 26px;
+    margin-bottom: 20px;
+    box-shadow: var(--shadow-sm);
+}
+
+.aqmas-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--border-light);
+}
+
+.aqmas-card-title {
+    font-family: var(--font-serif);
+    font-size: 16.5px;
+    font-weight: 700;
+    color: var(--navy-900);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 14px;
+    margin-bottom: 22px;
+}
+
+.kpi-stat-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-light);
+    border-top: 3px solid var(--navy-800);
+    border-radius: var(--radius-md);
+    padding: 16px 18px;
+    box-shadow: var(--shadow-sm);
+}
+
+.kpi-stat-card.emerald { border-top-color: var(--emerald-600); }
+.kpi-stat-card.amber { border-top-color: var(--amber-600); }
+.kpi-stat-card.sky { border-top-color: var(--sky-600); }
+.kpi-stat-card.purple { border-top-color: var(--purple-600); }
+
+.kpi-stat-value {
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 900;
+    color: var(--navy-900);
+}
+
+.kpi-stat-label {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    margin-top: 2px;
+}
+
+/* ==================== التبويبات المتسلسلة الهادئة (Minimalist Stepper Tabs) ==================== */
+.aqmas-stepper {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: var(--bg-surface);
+    padding: 10px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-light);
+    margin-bottom: 20px;
+    box-shadow: var(--shadow-sm);
+}
+
+.aqmas-step-btn {
+    flex: 1;
+    min-width: 160px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    background: var(--bg-canvas);
+    color: var(--text-secondary);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    text-align: right;
+}
+
+.aqmas-step-btn:hover {
+    background: #EFF6FF;
+    color: var(--navy-800);
+}
+
+.aqmas-step-btn.active {
+    background: var(--navy-900);
+    color: #FFFFFF;
+    font-weight: 700;
+}
+
+.step-num-circle {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: rgba(15, 41, 66, 0.1);
+    color: var(--navy-900);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 12px;
+    flex-shrink: 0;
+}
+
+.aqmas-step-btn.active .step-num-circle {
+    background: #38BDF8;
+    color: var(--navy-950);
+}
+
+.aqmas-step-pane {
+    display: none;
+}
+
+.aqmas-step-pane.active {
+    display: block;
+}
+
+/* ==================== الجداول والمصفوفات التفاعلية (Tables & Clickable Matrices) ==================== */
+.aqmas-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.aqmas-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    margin-bottom: 12px;
+}
+
+.aqmas-table th,
+.aqmas-table td {
+    border: 1px solid var(--border-medium);
+    padding: 9px 12px;
+    vertical-align: middle;
+}
+
+.aqmas-table th {
+    background: var(--bg-subtle);
+    color: var(--navy-900);
+    font-family: var(--font-sans);
+    font-weight: 700;
+}
+
+.aqmas-table th.th-navy {
+    background: var(--navy-900);
+    color: #FFFFFF;
+    text-align: center;
+}
+
+.matrix-cell-toggle,
+.matrix-toggle-cell {
+    cursor: pointer;
+    text-align: center !important;
+    user-select: none;
+    transition: all 0.16s ease;
+    font-weight: 700;
+    font-size: 14px;
+    padding: 8px !important;
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.matrix-cell-toggle:hover,
+.matrix-toggle-cell:hover {
+    background: #E0F2FE !important;
+    box-shadow: inset 0 0 0 1.5px var(--sky-600);
+}
+
+.matrix-cell-toggle:focus-visible,
+.matrix-toggle-cell:focus-visible {
+    outline: 2px solid var(--sky-600);
+    outline-offset: -2px;
+    background: #E0F2FE !important;
+}
+
+.matrix-cell-toggle.checked,
+.matrix-toggle-cell.is-checked,
+.matrix-toggle-cell.checked {
+    background: #ECFDF5 !important;
+    color: var(--emerald-600) !important;
+    font-weight: 900;
+}
+
+.matrix-toggle-cell .toggle-icon,
+.matrix-cell-toggle .toggle-symbol {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 4px;
+    transition: transform 0.15s ease;
+}
+
+.matrix-toggle-cell.is-checked .toggle-icon {
+    transform: scale(1.15);
+}
+
+/* ==================== شارات أدوار الفاعلين (Actor Role Themed Badges) ==================== */
+.actor-brand-badge.badge-qa-dean {
+    background: linear-gradient(135deg, #7C3AED, #4338CA);
+    box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35);
+}
+.actor-brand-badge.badge-qa-officer {
+    background: linear-gradient(135deg, #0284C7, #0369A1);
+    box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
+}
+.actor-brand-badge.badge-hod {
+    background: linear-gradient(135deg, #0F2942, #1E3A8A);
+    box-shadow: 0 4px 14px rgba(15, 41, 66, 0.4);
+    border: 1px solid rgba(217, 119, 6, 0.5);
+}
+.actor-brand-badge.badge-specifier {
+    background: linear-gradient(135deg, #0D9488, #047857);
+    box-shadow: 0 4px 14px rgba(13, 148, 136, 0.35);
+}
+.actor-brand-badge.badge-instructor {
+    background: linear-gradient(135deg, #2563EB, #1D4ED8);
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+}
+
+/* ==================== الأزرار والشارات والحقول ==================== */
+.aqmas-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 16px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.15s ease;
+}
+
+.aqmas-btn-primary { background: var(--navy-900); color: #FFFFFF; }
+.aqmas-btn-primary:hover { background: var(--navy-800); }
+.aqmas-btn-emerald { background: var(--emerald-600); color: #FFFFFF; }
+.aqmas-btn-amber { background: var(--amber-600); color: #FFFFFF; }
+.aqmas-btn-sky { background: var(--sky-600); color: #FFFFFF; }
+.aqmas-btn-purple { background: var(--purple-600); color: #FFFFFF; }
+.aqmas-btn-outline {
+    background: #FFFFFF;
+    color: var(--navy-900);
+    border-color: var(--border-medium);
+}
+
+.aqmas-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 5px;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.aqmas-badge-code {
+    font-family: Consolas, monospace;
+    background: var(--bg-subtle);
+    color: var(--navy-900);
+    border: 1px solid var(--border-medium);
+}
+
+.aqmas-badge-approved { background: #DCFCE7; color: #166534; }
+.aqmas-badge-review { background: #FEF3C7; color: #92400E; }
+.aqmas-badge-draft { background: #E2E8F0; color: #334155; }
+.aqmas-badge-returned { background: #FEE2E2; color: #991B1B; }
+
+.aqmas-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.aqmas-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.aqmas-field label {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+.aqmas-input,
+.aqmas-select,
+.aqmas-textarea {
+    padding: 9px 12px;
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    background: #FFFFFF;
+    color: var(--text-primary);
+}
+
+.aqmas-input:focus,
+.aqmas-select:focus,
+.aqmas-textarea:focus {
+    outline: 2px solid var(--sky-600);
+    border-color: var(--sky-600);
+}
+
+/* ==================== بوابة فحص الجودة (Validation Gate Banner) ==================== */
+.validation-gate-card {
+    background: #F0FDF4;
+    border: 1px solid #BBF7D0;
+    border-right: 4px solid var(--emerald-600);
+    border-radius: var(--radius-md);
+    padding: 14px 18px;
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.validation-gate-card.has-errors {
+    border-right-color: var(--rose-600);
+    background: var(--rose-50);
+    border-color: #FECDD3;
+}
+
+@media print {
+    .aqmas-actor-header,
+    .aqmas-stepper,
+    .no-print {
+        display: none !important;
+    }
+    .aqmas-workspace-container {
+        margin: 0 !important;
+        padding: 0 !important;
+        max-width: 100% !important;
+    }
+}

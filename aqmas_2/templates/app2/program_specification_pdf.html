@@ -5,9 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>وثيقة توصيف {{ program.program_name }} - {{ univ.arabic_name|default:faculty.arabic_name }}</title>
+    <link rel="stylesheet" href="{% static 'css/thmanyah-fonts.css' %}">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Tajawal:wght@400;500;700;800&display=swap');
-
         * {
             box-sizing: border-box;
             margin: 0;
@@ -15,13 +14,19 @@
         }
 
         body {
-            font-family: 'Cairo', 'Tajawal', 'Segoe UI', Arial, sans-serif;
+            font-family: "Thmanyah Sans", system-ui, -apple-system, sans-serif;
             background-color: #f1f5f9;
             color: #0f172a;
-            line-height: 1.6;
+            line-height: 1.65;
             font-size: 12px;
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
+        }
+        h1, .cover-title, .section-header-box {
+            font-family: "Thmanyah Serif Display", Georgia, serif;
+        }
+        h2, h3, .panel-box p, .panel-box {
+            font-family: "Thmanyah Serif Text", Georgia, serif;
         }
 
         /* Top Action Bar (hidden in print) */
@@ -539,9 +544,21 @@
                 <span>🖨️</span>
                 <span>طباعة كـ PDF</span>
             </button>
-            <a href="/admin/" class="btn btn-admin">
+            <a href="{% url 'export_program_specification' spec.pk %}" class="btn btn-admin" style="background: #0f766e; color: #fff; border-color: #0f766e;">
+                <span>📥</span>
+                <span>تحميل Word (.docx)</span>
+            </a>
+            <a href="{% url 'print_program_annexes' spec.pk %}" class="btn btn-admin" style="background: #f59e0b; color: #0f172a; border-color: #f59e0b;">
+                <span>📚</span>
+                <span>مجلد الملاحق (1–19)</span>
+            </a>
+            <a href="{{ actor_home_url }}" class="btn btn-admin" style="background: #1e3a8a; color: #fff; border-color: #3b82f6;">
                 <span>🔙</span>
-                <span>العودة للوحة التحكم</span>
+                <span>العودة لمساحة العمل</span>
+            </a>
+            <a href="{% url 'quality_portal' %}" class="btn btn-admin">
+                <span>🏛️</span>
+                <span>دليل وثائق الجودة</span>
             </a>
         </div>
     </div>
@@ -925,8 +942,9 @@
                 <thead>
                     <tr>
                         <th class="text-center" style="width: 10%;">كود الجدارة</th>
-                        <th style="width: 25%;">سمة الخريج (Attribute Title)</th>
+                        <th style="width: 22%;">سمة الخريج (Attribute Title)</th>
                         <th>الوصف التفصيلي للجدارات والمعارف المكتسبة (Attribute Description)</th>
+                        <th class="text-center" style="width: 20%;">مخرجات البرنامج المرتبطة (PILOs - ملحق 9)</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -935,10 +953,17 @@
                         <td class="text-center"><span class="badge-code">{{ ga.attribute_code }}</span></td>
                         <td><strong>{{ ga.attribute_name }}</strong></td>
                         <td style="direction: ltr; text-align: left; font-size: 11px;">{{ ga.description }}</td>
+                        <td class="text-center">
+                            {% for p in ga.pilos.all %}
+                                <span class="badge-code" style="margin: 1px;">{{ p.plo_code }}</span>
+                            {% empty %}
+                                —
+                            {% endfor %}
+                        </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="3" class="text-center" style="padding: 10px; color: #64748b;">لا توجد مواصفات خريج مسجلة لهذا البرنامج بعد.</td>
+                        <td colspan="4" class="text-center" style="padding: 10px; color: #64748b;">لا توجد مواصفات خريج مسجلة لهذا البرنامج بعد.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -966,9 +991,7 @@
                     <tr>
                         <td><strong style="color: #0f2942;">{{ p.get_pilos_type_display }}</strong></td>
                         <td class="text-center">
-                            {% for code in p.plo_code %}
-                                <span class="badge-code">{{ code }}</span>
-                            {% endfor %}
+                            <span class="badge-code">{{ p.plo_code }}</span>
                         </td>
                         <td style="white-space: pre-line; direction: ltr; text-align: left; font-size: 11px;">{{ p.pilos_text }}</td>
                     </tr>
@@ -1070,11 +1093,7 @@
                     {% for as in assessment_strategies %}
                     <tr>
                         <td class="text-center bold">{{ forloop.counter }}</td>
-                        <td>
-                            {% for name in as.assessment_strategy_name %}
-                                <strong>{{ name }}</strong>
-                            {% endfor %}
-                        </td>
+                        <td><strong>{{ as.assessment_strategy_name }}</strong></td>
                         <td style="direction: ltr; text-align: left; font-size: 11px;">{{ as.assessment_strategy_description }}</td>
                     </tr>
                     {% empty %}
@@ -1595,11 +1614,7 @@
                             {% for a in assessments %}
                             <tr>
                                 <td class="text-center bold">{{ forloop.counter }}</td>
-                                <td>
-                                    {% for t in a.assessment_type %}
-                                        <strong>{{ t }}</strong>
-                                    {% endfor %}
-                                </td>
+                                <td><strong>{{ a.assessment_type }}</strong></td>
                                 <td>{{ a.instruments_used }}</td>
                                 <td class="text-center"><span class="badge-type">{{ a.sample }}</span></td>
                             </tr>
