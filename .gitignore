@@ -26,9 +26,10 @@ Thumbs.db
 Desktop.ini
 
 # ========================================================
-# Documents & Specifications (مستثناة بالكامل - الكود فقط)
+# Documents & Specifications (تتبع ملفات التوثيق Markdown فقط)
 # ========================================================
-docs/
+docs/*
+!docs/*.md
 *.docx
 *.pdf
 *.xlsx
