@@ -26,7 +26,6 @@ from app1.models import (
     GraduateAttribute,
     StudyPlan,
     CourseOffering,
-    CurriculumMap,
     Domain,
 )
 from app2.models import (
@@ -270,7 +269,8 @@ def _render_annex_section(doc, num, program, spec, pilos, prog_objs, grad_attrs,
             style_table_cell(r.cells[3], font_size=9, align=WD_ALIGN_PARAGRAPH.CENTER)
             r.cells[0].paragraphs[0].text = d.theme_code or "DOM"
             r.cells[1].paragraphs[0].text = d.domain_name or d.name
-            r.cells[2].paragraphs[0].text = f"{d.weight_percentage}%"
+            w_pct = getattr(d, "weight_percentage", None)
+            r.cells[2].paragraphs[0].text = f"{w_pct}%" if w_pct is not None else "—"
             r.cells[3].paragraphs[0].text = str(c_cnt)
 
     elif num == 14:

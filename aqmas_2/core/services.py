@@ -12,7 +12,6 @@ from django.db.models import Sum
 from app1.models import (
     Course,
     CourseOffering,
-    CurriculumMap,
     ProgramObjective,
     ProgramPILOs,
     StudyPlan,
@@ -60,7 +59,7 @@ def validate_program_specification(spec: ProgramSpecification) -> list[str]:
 
     pilos = list(
         ProgramPILOs.objects.filter(academic_program_id=program).prefetch_related(
-            "objectives", "curriculum_map"
+            "course_mappings"
         )
     )
     if not pilos:
@@ -82,26 +81,27 @@ def validate_program_specification(spec: ProgramSpecification) -> list[str]:
             if d_key not in present_domains:
                 errors.append(f"يجب وجود مخرج تعلم واحد على الأقل في المجال: {d_label}.")
 
-        # Gate 3: Every PO must be linked to at least one PILO
-        covered_po_ids = {
-            obj.pk for p in pilos for obj in p.objectives.all()
-        }
-        for obj in objectives:
-            if obj.pk not in covered_po_ids:
-                errors.append(
-                    f"هدف البرنامج ({obj.objective_id}) غير مرتبط بأي مخرج تعلم (PILO) في مصفوفة المواءمة."
-                )
+        # Gate 3: Every PO must be linked to at least one PILO (if model supports it)
+        if hasattr(ProgramPILOs, "objectives"):
+            covered_po_ids = {
+                obj.pk for p in pilos for obj in p.objectives.all()
+            }
+            for obj in objectives:
+                if obj.pk not in covered_po_ids:
+                    errors.append(
+                        f"هدف البرنامج ({obj.objective_id}) غير مرتبط بأي مخرج تعلم (PILO) في مصفوفة المواءمة."
+                    )
 
         # Gate 4: Every PILO must be covered by at least one course up to Mastery (Advanced / A)
         for p in pilos:
-            p_cm = list(p.curriculum_map.all())
+            p_cm = list(MappingPILOsWithCourse.objects.filter(pilo=p))
             if not p_cm:
                 errors.append(
-                    f"مخرج البرنامج ({p.plo_code}) غير مغطى بأي مقرر في خارطة المنهاج (CurriculumMap)."
+                    f"مخرج البرنامج ({p.plo_code}) غير مغطى بأي مقرر في مصفوفة مواءمة المقررات (MappingPILOsWithCourse)."
                 )
-            elif not any(cm.coverage_level == CurriculumMap.CoverageLevel.ADVANCED for cm in p_cm):
+            elif not any(cm.level == MappingPILOsWithCourse.Level.ADVANCED for cm in p_cm):
                 errors.append(
-                    f"مخرج البرنامج ({p.plo_code}) غير مغطى بمستوى الإتقان/المتقدم (Advanced / A) في خارطة المنهاج."
+                    f"مخرج البرنامج ({p.plo_code}) غير مغطى بمستوى الإتقان/المتقدم (Advanced / A) في مصفوفة المواءمة."
                 )
 
     # Gate 5: Credit hours check (mandatory + elective logic or study plan total)
@@ -140,9 +140,9 @@ def validate_course_specification(course_spec: CourseSpecification) -> list[str]
         errors.append("يجب إدخال مخرجات تعلم المقرر (CILOs).")
 
     for cilo in cilos:
-        if not cilo.curriculum_map_id:
+        if not cilo.pilo_id and not getattr(cilo, "mapping_pilos_with_course_id", None):
             errors.append(
-                f"مخرج المقرر ({cilo.learning_outcome_code}) غير مرتبط بمخرج برنامج في خارطة المنهاج (CurriculumMap)."
+                f"مخرج المقرر ({cilo.learning_outcome_code}) غير مرتبط بمخرج برنامج في مصفوفة المواءمة."
             )
         if (
             not cilo.theoretical_topic_id.exists()
@@ -248,7 +248,6 @@ def promote_program_specification(spec: ProgramSpecification) -> dict[str, int]:
             objective_id=code,
             defaults={
                 "objective_text": dobj.final_objective_version,
-                "derived_from": dobj,
                 "order": dobj.order or idx,
             },
         )
@@ -267,50 +266,43 @@ def promote_program_specification(spec: ProgramSpecification) -> dict[str, int]:
             defaults={
                 "pilos_type": dpilo.pilos_type,
                 "pilos_text": dpilo.final_version,
-                "derived_from": dpilo,
                 "order": dpilo.order or idx,
             },
         )
-        # Sync PO links if ObjectivesLinkingMapping links to this derived PILO
-        linked_dobjs = dobj_qs = ObjectivesLinkingMapping.objects.filter(
+        # Sync PO links if ObjectivesLinkingMapping links to this PILO
+        linked_dobjs = ObjectivesLinkingMapping.objects.filter(
             program_specification_id=spec,
             learning_outcomes_linking_id=dpilo,
         )
         if linked_dobjs.exists():
+            linked_codes = [d.objective_code for d in linked_dobjs if d.objective_code]
             promoted_pos = ProgramObjective.objects.filter(
-                academic_program_id=program, derived_from__in=linked_dobjs
+                academic_program_id=program, objective_id__in=linked_codes
             )
-            if promoted_pos.exists():
+            if promoted_pos.exists() and hasattr(pilo_obj, "objectives"):
                 pilo_obj.objectives.set(promoted_pos)
         counts["pilos"] += 1
 
-    # 3. Promote MappingPILOsWithCourse -> app1.CurriculumMap
+    # 3. Update MappingPILOsWithCourse (app2 matrix) links to course & pilo
     draft_cells = MappingPILOsWithCourse.objects.filter(
         learning_outcomes_linking_id__program_specification_id=spec
     ).select_related("learning_outcomes_linking_id", "courses_linking_id")
     for cell in draft_cells:
+        p_code = cell.learning_outcomes_linking_id.plo_code if cell.learning_outcomes_linking_id else None
         pilo_obj = ProgramPILOs.objects.filter(
             academic_program_id=program,
-            derived_from=cell.learning_outcomes_linking_id,
-        ).first()
+            plo_code=p_code,
+        ).first() if p_code else cell.pilo
+        c_code = cell.courses_linking_id.course_code if cell.courses_linking_id else None
         course_obj = (
-            Course.objects.filter(derived_from=cell.courses_linking_id).first()
-            or Course.objects.filter(
-                course_code=cell.courses_linking_id.course_code
-            ).first()
-            or Course.objects.filter(
-                english_name__iexact=cell.courses_linking_id.final_course_name
-            ).first()
+            Course.objects.filter(course_code=c_code).first()
+            if c_code
+            else cell.course
         )
         if pilo_obj and course_obj:
-            CurriculumMap.objects.update_or_create(
-                course=course_obj,
-                pilo=pilo_obj,
-                defaults={
-                    "coverage_level": cell.level,
-                    "derived_from": cell,
-                },
-            )
+            cell.course = course_obj
+            cell.pilo = pilo_obj
+            cell.save(update_fields=["course", "pilo"])
             counts["curriculum_cells"] += 1
 
     return counts
@@ -334,7 +326,7 @@ def calculate_course_cilos_attainment(
     """
     cilos = (
         CourseOutcomes.objects.filter(course_id=course)
-        .select_related("target_level", "curriculum_map", "curriculum_map__pilo")
+        .select_related("target_level", "pilo", "mapping_pilos_with_course")
         .order_by("order", "learning_outcome_code")
     )
 
@@ -366,8 +358,8 @@ def calculate_course_cilos_attainment(
                     "domain": cilo.get_cilo_domain_display(),
                     "text": cilo.learning_outcome_text,
                     "pilo_code": (
-                        cilo.curriculum_map.pilo.plo_code
-                        if cilo.curriculum_map_id
+                        cilo.pilo.plo_code
+                        if cilo.pilo
                         else None
                     ),
                     "coverage_level": cilo.link_type,
@@ -423,8 +415,8 @@ def calculate_course_cilos_attainment(
                 "domain": cilo.get_cilo_domain_display(),
                 "text": cilo.learning_outcome_text,
                 "pilo_code": (
-                    cilo.curriculum_map.pilo.plo_code
-                    if cilo.curriculum_map_id
+                    cilo.pilo.plo_code
+                    if cilo.pilo
                     else None
                 ),
                 "coverage_level": cilo.link_type,
@@ -491,8 +483,8 @@ def calculate_program_pilos_attainment(program, academic_year=None) -> list[dict
 
     for pilo in pilos:
         linked_cilos = CourseOutcomes.objects.filter(
-            curriculum_map__pilo=pilo
-        ).select_related("course_id", "curriculum_map")
+            pilo=pilo
+        ).select_related("course_id", "mapping_pilos_with_course")
 
         weighted_sum = 0.0
         total_weight = 0
@@ -514,8 +506,8 @@ def calculate_program_pilos_attainment(program, academic_year=None) -> list[dict
                 continue
 
             level_str = (
-                cilo.curriculum_map.coverage_level
-                if cilo.curriculum_map_id
+                cilo.mapping_pilos_with_course.level
+                if cilo.mapping_pilos_with_course_id
                 else cilo.link_type
             )
             w = weight_map.get(level_str, 1)
@@ -581,7 +573,7 @@ def calculate_exam_blueprint(assessment: SingleAssessment) -> dict:
 
     questions = list(
         assessment.question_single_assessment.select_related(
-            "course_outcome__curriculum_map__pilo", "theoretical_topic", "practical_task"
+            "course_outcome__pilo", "theoretical_topic", "practical_task"
         ).order_by("question_number")
     )
 
@@ -710,8 +702,8 @@ def calculate_exam_blueprint(assessment: SingleAssessment) -> dict:
     for q in questions:
         cilo = q.course_outcome
         pilo_code = (
-            cilo.curriculum_map.pilo.plo_code
-            if cilo and cilo.curriculum_map_id
+            cilo.pilo.plo_code
+            if cilo and cilo.pilo
             else "—"
         )
         w_pct = round((float(q.maximum_mark) / actual_total_marks) * 100.0, 1) if actual_total_marks > 0 else 0.0

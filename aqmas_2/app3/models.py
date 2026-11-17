@@ -4,7 +4,6 @@ from django.db import models
 from app1.models import (
     AssessmentStrategy,
     Course,
-    CurriculumMap,
     ProgramPILOs,
     TeachingStrategy,
 )
@@ -166,14 +165,46 @@ class CourseOutcomes(BaseModel):
         on_delete=models.PROTECT,
         related_name="course_outcomes",
     )
-    curriculum_map = models.ForeignKey(
-        CurriculumMap,
+    pilo = models.ForeignKey(
+        ProgramPILOs,
         null=True,
         blank=True,
-        on_delete=models.PROTECT,
+        on_delete=models.SET_NULL,
         related_name="course_outcomes",
-        verbose_name="مخرج البرنامج المرتبط في خارطة المنهاج (Course × PILO)",
+        verbose_name="مخرج البرنامج المرتبط (PILO)",
     )
+    mapping_pilos_with_course = models.ForeignKey(
+        "app2.MappingPILOsWithCourse",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="course_outcomes",
+        verbose_name="موائمة المقرر مع مخرج البرنامج (app2)",
+    )
+
+    @property
+    def curriculum_map(self):
+        if not self.pilo_id and not self.mapping_pilos_with_course_id:
+            return None
+
+        class _CmapWrapper:
+            def __init__(self, cilo):
+                self.pilo = cilo.pilo
+                self.course = cilo.course_id
+                self.level = (
+                    cilo.mapping_pilos_with_course.level
+                    if cilo.mapping_pilos_with_course
+                    else (cilo.link_type or "I")
+                )
+
+            def __bool__(self):
+                return bool(self.pilo)
+
+        return _CmapWrapper(self)
+
+    @property
+    def curriculum_map_id(self):
+        return self.mapping_pilos_with_course_id or self.pilo_id
 
     teaching_strategy_id = models.ManyToManyField(
         TeachingStrategy,

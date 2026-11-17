@@ -192,7 +192,7 @@ def assessment_grading_view(request, assessment_id=None):
 
     questions = list(
         Question.objects.filter(single_assessment_id=assessment)
-        .select_related("course_outcome__curriculum_map__pilo")
+        .select_related("course_outcome__pilo")
         .order_by("question_number", "pk")
     )
     students = list(

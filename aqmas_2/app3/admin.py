@@ -60,7 +60,7 @@ class CourseOutcomesAdmin(BaseModelAdmin):
         "course_id",
         "learning_outcome_code",
         "cilo_domain",
-        "curriculum_map",
+        "pilo",
         "link_type",
     )
     list_filter = ("cilo_domain", "link_type", "course_id")
@@ -69,7 +69,7 @@ class CourseOutcomesAdmin(BaseModelAdmin):
         "learning_outcome_code",
         "learning_outcome_text",
     )
-    autocomplete_fields = ("course_id", "curriculum_map")
+    autocomplete_fields = ("course_id", "pilo")
     filter_horizontal = (
         "teaching_strategy_id",
         "assessment_strategy_id",

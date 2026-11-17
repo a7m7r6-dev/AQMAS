@@ -1,3 +1,4 @@
+import types
 from django.shortcuts import render, get_object_or_404
 from django.http import Http404, HttpResponse
 from collections import defaultdict
@@ -5,7 +6,7 @@ from app1.models import (
     AcademicUnit, AcademicUnitObjective, AcademicProgram, ProgramObjective,
     ProgramPILOs, TeachingStrategy, AssessmentStrategy, ProgramPolicy,
     GraduateAttribute, ProgramAssessment, FacilityRequired, StudyPlan,
-    Course, AcademicLevel, Domain, CourseOffering, CurriculumMap
+    Course, AcademicLevel, Domain, CourseOffering, PromisingJob
 )
 from app2.models import (
     ProgramSpecification, ReferenceProgram, ReferenceObjective,
@@ -30,7 +31,6 @@ def _build_program_spec_context(spec):
     # PILOs
     pilos = (
         ProgramPILOs.objects.filter(academic_program_id=program)
-        .prefetch_related("objectives", "teaching_strategies", "assessment_strategies")
         .order_by("order", "plo_code")
     )
 
@@ -44,17 +44,25 @@ def _build_program_spec_context(spec):
             return [line.strip() for line in text.split(sep) if line.strip()]
         return [text] if text else []
 
-    # Parse Promising Jobs into title & description from TextField lines
-    cleaned_jobs = []
-    for item in split_lines_or_list(spec.promising_jobs):
-        if ":" in item:
-            title, desc = item.split(":", 1)
-            cleaned_jobs.append({"title": title.strip(), "description": desc.strip()})
-        elif " - " in item:
-            title, desc = item.split(" - ", 1)
-            cleaned_jobs.append({"title": title.strip(), "description": desc.strip()})
-        else:
-            cleaned_jobs.append({"title": item.strip(), "description": ""})
+    # الوظائف الواعدة — تُقرأ من نموذج PromisingJob أولاً، وإن لم توجد تُقرأ من الحقل القديم (TextField)
+    db_jobs = PromisingJob.objects.filter(academic_program_id=program).order_by("job_order", "job_title")
+    if db_jobs.exists():
+        cleaned_jobs = [
+            {"title": job.job_title, "description": job.job_description or ""}
+            for job in db_jobs
+        ]
+    else:
+        # fallback: الحقل القديم (نص عادي) في ProgramSpecification
+        cleaned_jobs = []
+        for item in split_lines_or_list(spec.promising_jobs):
+            if ":" in item:
+                title, desc = item.split(":", 1)
+                cleaned_jobs.append({"title": title.strip(), "description": desc.strip()})
+            elif " - " in item:
+                title, desc = item.split(" - ", 1)
+                cleaned_jobs.append({"title": title.strip(), "description": desc.strip()})
+            else:
+                cleaned_jobs.append({"title": item.strip(), "description": ""})
 
     # Convert text/char fields into display lists for template loops
     spec.language_of_instruction = [
@@ -77,7 +85,6 @@ def _build_program_spec_context(spec):
     policies = ProgramPolicy.objects.filter(academic_program_id=program)
     grad_attributes = (
         GraduateAttribute.objects.filter(academic_program_id=program)
-        .prefetch_related("pilos")
         .order_by("order", "attribute_code")
     )
     facilities = FacilityRequired.objects.filter(academic_program_id=program)
@@ -104,17 +111,20 @@ def _build_program_spec_context(spec):
         if c.course_request:
             prereqs.append(f"مصاحب: {c.course_request.course_code}")
         prereq_str = " | ".join(prereqs) if prereqs else "—"
+        cr_val = float(c.credit_hours or 0)
         return {
             "no": counter,
             "term": term_label,
             "code": c.course_code,
             "name_en": c.english_name or c.course_name,
             "name_ar": c.arabic_name or c.course_name,
-            "ch": float(c.credit_hours or 0),
+            "ch": int(cr_val) if cr_val.is_integer() else cr_val,
             "l": c.lecture_hours,
             "t": c.tutorial_hours,
             "p": c.lab_hours + c.practical_hours,
             "prereq": prereq_str,
+            "elective_group": getattr(c, "elective_group", 1) or 1,
+            "is_elective": bool(c.is_elective or c.course_type_1 == Course.CourseType1.OPTIONAL),
         }
 
     univ_req_list = []
@@ -126,16 +136,16 @@ def _build_program_spec_context(spec):
 
     for off in offerings:
         c = off.course
-        cat = c.category_type_2
-        ctype = c.course_type_1
+        cat = c.category_type_2 or ""
+        ctype = c.course_type_1 or ""
         cname_lower = (c.english_name or c.course_name or "").lower()
         carabic = c.arabic_name or ""
 
-        if cat == Course.CategoryType2.UNIVERSITY:
+        if cat == Course.CategoryType2.UNIVERSITY or "جامعة" in ctype or "university" in str(cat).lower():
             univ_req_list.append(format_course_item(off, len(univ_req_list) + 1))
-        elif cat == Course.CategoryType2.FACULTY:
+        elif cat == Course.CategoryType2.FACULTY or "كلية" in ctype or "faculty" in str(cat).lower():
             fac_req_list.append(format_course_item(off, len(fac_req_list) + 1))
-        elif off.is_elective or ctype == Course.CourseType1.OPTIONAL:
+        elif c.is_elective or ctype == Course.CourseType1.OPTIONAL or "اختياري" in ctype:
             prog_elec_list.append(format_course_item(off, len(prog_elec_list) + 1))
         elif "training" in cname_lower or "تدريب" in carabic:
             field_training_list.append(format_course_item(off, len(field_training_list) + 1))
@@ -155,7 +165,47 @@ def _build_program_spec_context(spec):
     univ_req_total = calc_totals(univ_req_list)
     fac_req_total = calc_totals(fac_req_list)
     prog_comp_total = calc_totals(prog_comp_list)
-    prog_elec_total = calc_totals(prog_elec_list)
+
+    # Group elective courses by elective_group for Table 16-4 and study plan
+    elective_groups_dict = defaultdict(list)
+    for c_item in prog_elec_list:
+        grp_num = c_item.get("elective_group") or 1
+        elective_groups_dict[grp_num].append(c_item)
+
+    elective_groups = []
+    for grp_num in sorted(elective_groups_dict.keys()):
+        courses_in_grp = elective_groups_dict[grp_num]
+        sample_cr = courses_in_grp[0]["ch"] if courses_in_grp else 3
+        sample_l = courses_in_grp[0]["l"] if courses_in_grp else 2
+        sample_t = courses_in_grp[0]["t"] if courses_in_grp else 0
+        sample_p = courses_in_grp[0]["p"] if courses_in_grp else 2
+        elective_groups.append({
+            "group_number": grp_num,
+            "title_ar": f"المجموعة الاختيارية ({grp_num}) - اختياري {grp_num}",
+            "title_en": f"Elective Group ({grp_num}) - Elective {grp_num}",
+            "instruction_ar": f"يختار الطالب مقرراً واحداً من هذه المجموعة ({sample_cr} ساعات معتمدة)",
+            "instruction_en": f"Student selects one course from this group ({sample_cr} Credit Hours)",
+            "courses": courses_in_grp,
+            "required_credits": sample_cr,
+            "required_l": sample_l,
+            "required_t": sample_t,
+            "required_p": sample_p,
+        })
+
+    if elective_groups:
+        req_ch = sum(g["required_credits"] for g in elective_groups)
+        req_l = sum(g["required_l"] for g in elective_groups)
+        req_t = sum(g["required_t"] for g in elective_groups)
+        req_p = sum(g["required_p"] for g in elective_groups)
+        prog_elec_total = {
+            "ch": int(req_ch) if float(req_ch).is_integer() else req_ch,
+            "l": req_l,
+            "t": req_t,
+            "p": req_p,
+        }
+    else:
+        prog_elec_total = calc_totals(prog_elec_list)
+
     field_training_total = calc_totals(field_training_list)
     project_courses_total = calc_totals(project_courses_list)
 
@@ -167,38 +217,132 @@ def _build_program_spec_context(spec):
         "p": field_training_total["p"] + project_courses_total["p"],
     }
 
-    # Dynamic summary rows for Program Structure Table
-    all_totals_courses = len(offerings)
-    all_totals_ch = sum(t["ch"] for t in [univ_req_total, fac_req_total, prog_comp_total, prog_elec_total, field_training_total, project_courses_total])
-    total_prog_credits = float(program.total_credit_hours or all_totals_ch or 0)
+    # Dynamic summary rows for Program Structure Table (strictly aggregated from actual DB courses)
+    req_groups = defaultdict(list)
+    for off in offerings:
+        c = off.course
+        ctype = c.course_type_1 or ""
+        cat = c.category_type_2 or ""
+        ar = c.arabic_name or ""
+        en = (c.english_name or "").lower()
 
-    def calc_weight(credits_val):
-        if total_prog_credits > 0 and credits_val > 0:
-            return f"{(credits_val / total_prog_credits * 100):.2f}%"
-        return "0.00%"
+        if c.is_elective or "اختياري" in ctype:
+            req_name = "متطلبات التخصص الاختيارية"
+            req_type = "اختياري"
+        elif "جامعة" in ctype or "جامعة" in cat or "university" in cat.lower():
+            req_name = "متطلبات الجامعة"
+            req_type = "إجباري"
+        elif "كلية" in ctype or "كلية" in cat or "faculty" in cat.lower():
+            req_name = "متطلبات الكلية"
+            req_type = "إجباري"
+        elif "تدريب" in ar or "training" in en or "تدريب" in cat:
+            req_name = "التدريب الميداني"
+            req_type = "إجباري"
+        elif "مشروع" in ar or "project" in en or "مشروع" in cat:
+            req_name = "مشاريع التخرج والبحث"
+            req_type = "إجباري"
+        else:
+            req_name = "متطلبات التخصص الإجبارية"
+            req_type = "إجباري"
 
-    program_structure_rows = [
-        {"no": 1, "req_ar": "متطلبات الجامعة", "req_en": "University Requirements", "type_ar": "إجباري", "type_en": "Compulsory", "count": len(univ_req_list), "credits": univ_req_total["ch"], "weight": calc_weight(univ_req_total["ch"])},
-        {"no": 2, "req_ar": "متطلبات الجامعة", "req_en": "University Requirements", "type_ar": "اختياري", "type_en": "Elective", "count": 0, "credits": 0, "weight": "0.00%"},
-        {"no": 3, "req_ar": "متطلبات الكلية", "req_en": "Faculty Requirements", "type_ar": "إجباري", "type_en": "Compulsory", "count": len(fac_req_list), "credits": fac_req_total["ch"], "weight": calc_weight(fac_req_total["ch"])},
-        {"no": 4, "req_ar": "متطلبات الكلية", "req_en": "Faculty Requirements", "type_ar": "اختياري", "type_en": "Elective", "count": 0, "credits": 0, "weight": "0.00%"},
-        {"no": 5, "req_ar": "متطلبات التخصص الإجبارية", "req_en": "Program Compulsory Requirements", "type_ar": "إجباري", "type_en": "Compulsory", "count": len(prog_comp_list), "credits": prog_comp_total["ch"], "weight": calc_weight(prog_comp_total["ch"])},
-        {"no": 6, "req_ar": "متطلبات التخصص الاختيارية", "req_en": "Program Elective Requirements", "type_ar": "اختياري", "type_en": "Elective", "count": len(prog_elec_list), "credits": prog_elec_total["ch"], "weight": calc_weight(prog_elec_total["ch"])},
-        {"no": 7, "req_ar": "التدريب الميداني", "req_en": "Field Training", "type_ar": "إجباري", "type_en": "Compulsory", "count": len(field_training_list), "credits": field_training_total["ch"], "weight": calc_weight(field_training_total["ch"])},
-        {"no": 8, "req_ar": "مشاريع التخرج والبحث", "req_en": "Graduation Research Projects", "type_ar": "إجباري", "type_en": "Compulsory", "count": len(project_courses_list), "credits": project_courses_total["ch"], "weight": calc_weight(project_courses_total["ch"])},
+        req_groups[(req_name, req_type)].append(c)
+
+    cat_order = [
+        "متطلبات الجامعة",
+        "متطلبات الكلية",
+        "متطلبات التخصص الإجبارية",
+        "متطلبات التخصص الاختيارية",
+        "التدريب الميداني",
+        "مشاريع التخرج والبحث",
     ]
+    sorted_cat_keys = sorted(req_groups.keys(), key=lambda k: cat_order.index(k[0]) if k[0] in cat_order else 99)
+
+    elec_req_count = len(elective_groups) if elective_groups else len(prog_elec_list)
+    program_structure_rows = []
+    for (r_name, r_type) in sorted_cat_keys:
+        c_list = req_groups[(r_name, r_type)]
+        if r_type == "اختياري":
+            c_count = elec_req_count
+            c_credits = prog_elec_total["ch"]
+        else:
+            c_count = len(c_list)
+            c_ch = sum(float(c.credit_hours or 0) for c in c_list)
+            c_credits = int(c_ch) if c_ch.is_integer() else c_ch
+        program_structure_rows.append({
+            "no": len(program_structure_rows) + 1,
+            "req_name": r_name,
+            "req_type": r_type,
+            "count": c_count,
+            "credits": c_credits,
+            # For backward compatibility if any template references old keys:
+            "req_ar": r_name,
+            "req_en": "",
+            "type_ar": r_type,
+            "type_en": "",
+        })
+
+    all_totals_courses = sum(r["count"] for r in program_structure_rows)
+    all_totals_ch = sum(r["credits"] for r in program_structure_rows)
+    total_prog_credits = float(all_totals_ch or program.total_credit_hours or 0)
+
+    for r in program_structure_rows:
+        credits_val = r["credits"]
+        if total_prog_credits > 0 and credits_val > 0:
+            r["weight"] = f"{(credits_val / total_prog_credits * 100):.2f} %"
+        else:
+            r["weight"] = "0.00 %"
 
     # Study Plan (Section 17 - Semester breakdown)
     levels_data = defaultdict(lambda: defaultdict(list))
+    seen_elective_groups = defaultdict(lambda: defaultdict(set))
     for off in offerings:
-        lvl_num = off.academic_level.level_number if off.academic_level else "1"
-        sem_num = off.academic_level.semester_number if off.academic_level else "1"
+        lvl_num = str(off.academic_level.level_number if off.academic_level else "1")
+        sem_num = str(off.academic_level.semester_number if off.academic_level else "1")
         c = off.course
-        if c.pre_request:
-            off.prerequisite = f"{c.pre_request.course_code} - {c.pre_request.english_name or c.pre_request.course_name}"
+        is_elec = bool(c.is_elective or c.course_type_1 == Course.CourseType1.OPTIONAL)
+
+        if is_elec:
+            grp_num = getattr(c, "elective_group", 1) or 1
+            if grp_num in seen_elective_groups[lvl_num][sem_num]:
+                continue
+            seen_elective_groups[lvl_num][sem_num].add(grp_num)
+            elec_ch = float(c.credit_hours or 3)
+            # Create a clean collapsed elective item representation
+            elec_item = types.SimpleNamespace(
+                pk=off.pk,
+                id=off.pk,
+                name=f"مقرر اختياري ({grp_num})",
+                academic_level=off.academic_level,
+                domain=off.domain,
+                course=types.SimpleNamespace(
+                    pk=c.pk,
+                    id=c.pk,
+                    name=f"مقرر اختياري ({grp_num})",
+                    course_code=f"IT{lvl_num}{sem_num}E{grp_num}",
+                    english_name=f"Elective Course ({grp_num})",
+                    arabic_name=f"مقرر اختياري ({grp_num})",
+                    credit_hours=int(elec_ch) if elec_ch.is_integer() else elec_ch,
+                    lecture_hours=c.lecture_hours or 2,
+                    tutorial_hours=c.tutorial_hours or 0,
+                    practical_hours=(c.practical_hours or 0) or (c.lab_hours or 0) or 2,
+                    lab_hours=0,
+                    pre_request=None,
+                    course_request=None,
+                ),
+                prerequisite="—",
+                is_elective=True,
+                elective_group=grp_num,
+            )
+            levels_data[lvl_num][sem_num].append(elec_item)
         else:
-            off.prerequisite = "—"
-        levels_data[lvl_num][sem_num].append(off)
+            if c.pre_request:
+                off.prerequisite = f"{c.pre_request.course_code} - {c.pre_request.english_name or c.pre_request.course_name}"
+            else:
+                off.prerequisite = "—"
+            # Ensure practical_hours is populated consistently
+            if not off.course.practical_hours and getattr(off.course, 'lab_hours', 0):
+                off.course.practical_hours = off.course.lab_hours
+            levels_data[lvl_num][sem_num].append(off)
 
     level_names_ar = {
         "1": "المستوى الأول (First Year)",
@@ -219,7 +363,7 @@ def _build_program_spec_context(spec):
             total_credits = sum(item.course.credit_hours for item in items)
             total_lectures = sum(item.course.lecture_hours for item in items)
             total_tutorials = sum(item.course.tutorial_hours for item in items)
-            total_practicals = sum(item.course.practical_hours + item.course.lab_hours for item in items)
+            total_practicals = sum(item.course.practical_hours for item in items)
             semesters.append({
                 "semester_number": sem_idx,
                 "semester_name": sem_names_ar.get(str(sem_idx), f"الفصل {sem_idx}"),
@@ -239,7 +383,7 @@ def _build_program_spec_context(spec):
     pilos_alignment_matrix = []
     prog_objs = list(prog_objectives)
     for p in pilos:
-        linked_obj_ids = {o.pk for o in p.objectives.all()}
+        linked_obj_ids = {o.pk for o in p.objectives.all()} if hasattr(p, "objectives") else set()
         pilos_alignment_matrix.append({
             "code": p.plo_code,
             "domain": p.get_pilos_type_display(),
@@ -250,45 +394,6 @@ def _build_program_spec_context(spec):
             "po3": (prog_objs[2].pk in linked_obj_ids) if len(prog_objs) >= 3 else False,
             "po4": (prog_objs[3].pk in linked_obj_ids) if len(prog_objs) >= 4 else False,
         })
-
-    # Official CAQA-T3 Section 13 (Table 16): Project Assessment Rubric (100 marks)
-    project_assessment_rubric = [
-        {
-            "item_ar": "تخطيط وتنظيم المشروع",
-            "item_en": "Project Planning and Organization",
-            "marks": 20,
-        },
-        {
-            "item_ar": "المهارات التقنية والتنفيذ البرمجي",
-            "item_en": "Technical Skills and Implementation",
-            "marks": 20,
-        },
-        {
-            "item_ar": "الإبداع والابتكار في الحلول",
-            "item_en": "Creativity and Innovation",
-            "marks": 10,
-        },
-        {
-            "item_ar": "العمل الجماعي والتعاون ضمن الفريق",
-            "item_en": "Team Collaboration (for group projects)",
-            "marks": 10,
-        },
-        {
-            "item_ar": "العرض التقديمي ومهارات التواصل",
-            "item_en": "Presentation and Communication",
-            "marks": 15,
-        },
-        {
-            "item_ar": "المراجعة والتقييم الذاتي",
-            "item_en": "Reflection and Evaluation",
-            "marks": 10,
-        },
-        {
-            "item_ar": "تنسيق وتنظيم التقرير النهائي للمشروع",
-            "item_en": "Proper formatting and organization of the final report",
-            "marks": 15,
-        },
-    ]
 
     # Official CAQA-T3 Section 21 (Table 51): University Grading System
     grading_scale = [
@@ -336,7 +441,7 @@ def _build_program_spec_context(spec):
     pilo_list = list(pilos)
     cmap_Lookup = {
         (cm.course_id, cm.pilo_id): cm
-        for cm in CurriculumMap.objects.filter(pilo__in=pilo_list)
+        for cm in MappingPILOsWithCourse.objects.filter(pilo__in=pilo_list)
     }
     curriculum_map_rows = []
     for idx, off in enumerate(offerings, start=1):
@@ -395,13 +500,13 @@ def _build_program_spec_context(spec):
         "prog_comp_total": prog_comp_total,
         "prog_elec_list": prog_elec_list,
         "prog_elec_total": prog_elec_total,
+        "elective_groups": elective_groups,
         "field_training_list": field_training_list,
         "field_training_total": field_training_total,
         "project_courses_list": project_courses_list,
         "project_courses_total": project_courses_total,
         "pilos_alignment_matrix": pilos_alignment_matrix,
         "curriculum_map_rows": curriculum_map_rows,
-        "project_assessment_rubric": project_assessment_rubric,
         "grading_scale": grading_scale,
         "references": references,
     }
@@ -545,7 +650,7 @@ def print_program_annexes(request, spec_id=None):
     grad_attrs = list(context["grad_attributes"])
     annex9_rows = []
     for ga in grad_attrs:
-        linked_pilo_ids = {p.pk for p in ga.pilos.all()}
+        linked_pilo_ids = {p.pk for p in ga.pilos.all()} if hasattr(ga, "pilos") else set()
         cells = [{"pilo_code": p.plo_code, "mapped": p.pk in linked_pilo_ids} for p in pilos]
         annex9_rows.append({
             "ga": ga,
@@ -592,7 +697,7 @@ def print_program_annexes(request, spec_id=None):
             "domain": dom,
             "courses_count": len(dom_offs),
             "credit_hours": dom_ch,
-            "weight_pct": dom.weight_percentage if dom.weight_percentage is not None else computed_pct,
+            "weight_pct": getattr(dom, "weight_percentage", None) if getattr(dom, "weight_percentage", None) is not None else computed_pct,
             "courses": [off.course for off in dom_offs],
         })
 
@@ -730,13 +835,11 @@ def program_workspace_view(request, spec_id=None):
     program = spec.academic_program_id
     pilos = list(
         ProgramPILOs.objects.filter(academic_program_id=program)
-        .prefetch_related("objectives")
         .order_by("order", "plo_code")
     )
     prog_objs = list(ProgramObjective.objects.filter(academic_program_id=program))
     grad_attrs = list(
         GraduateAttribute.objects.filter(academic_program_id=program)
-        .prefetch_related("pilos")
         .order_by("order", "attribute_code")
     )
 
@@ -826,7 +929,8 @@ def program_workspace_view(request, spec_id=None):
                         for po in prog_objs
                         if request.POST.get(f"pilo_po_{p.pk}_{po.pk}") == "1"
                     ]
-                    p.objectives.set(selected_po_ids)
+                    if hasattr(p, "objectives"):
+                        p.objectives.set(selected_po_ids)
                 messages.success(request, "✅ تم تحديث مصفوفة مواءمة مخرجات البرنامج مع الأهداف (PILOs × POs).")
 
             elif action == "save_ga_pilo_matrix":
@@ -836,7 +940,8 @@ def program_workspace_view(request, spec_id=None):
                         for p in pilos
                         if request.POST.get(f"ga_pilo_{ga.pk}_{p.pk}") == "1"
                     ]
-                    ga.pilos.set(selected_pilo_ids)
+                    if hasattr(ga, "pilos"):
+                        ga.pilos.set(selected_pilo_ids)
                 messages.success(request, "✅ تم تحديث مصفوفة مواءمة سمات الخريج مع المخرجات (GA × PILOs).")
 
             elif action == "update_curriculum_cell":
@@ -847,20 +952,20 @@ def program_workspace_view(request, spec_id=None):
                     course_obj = get_object_or_404(Course, pk=course_id)
                     pilo_obj = get_object_or_404(ProgramPILOs, pk=pilo_id, academic_program_id=program)
                     level_mapping = {
-                        "I": CurriculumMap.CoverageLevel.INTRODUCTORY,
-                        "introductory": CurriculumMap.CoverageLevel.INTRODUCTORY,
-                        "P": CurriculumMap.CoverageLevel.INTERMEDIATE,
-                        "intermediate": CurriculumMap.CoverageLevel.INTERMEDIATE,
-                        "M": CurriculumMap.CoverageLevel.ADVANCED,
-                        "advanced": CurriculumMap.CoverageLevel.ADVANCED,
-                        "A": CurriculumMap.CoverageLevel.ADVANCED,
+                        "I": MappingPILOsWithCourse.Level.INTRODUCTORY,
+                        "introductory": MappingPILOsWithCourse.Level.INTRODUCTORY,
+                        "P": MappingPILOsWithCourse.Level.INTERMEDIATE,
+                        "intermediate": MappingPILOsWithCourse.Level.INTERMEDIATE,
+                        "M": MappingPILOsWithCourse.Level.ADVANCED,
+                        "advanced": MappingPILOsWithCourse.Level.ADVANCED,
+                        "A": MappingPILOsWithCourse.Level.ADVANCED,
                     }
-                    cov_level = level_mapping.get(level_val, CurriculumMap.CoverageLevel.INTRODUCTORY)
-                    CurriculumMap.objects.update_or_create(
+                    cov_level = level_mapping.get(level_val, MappingPILOsWithCourse.Level.INTRODUCTORY)
+                    MappingPILOsWithCourse.objects.update_or_create(
                         course=course_obj,
                         pilo=pilo_obj,
                         defaults={
-                            "coverage_level": cov_level,
+                            "level": cov_level,
                         },
                     )
                     messages.success(request, "✅ تم تحديث تسكين المقرر في خريطة المنهج بنجاح.")
@@ -901,7 +1006,7 @@ def program_workspace_view(request, spec_id=None):
     context = _build_program_spec_context(spec)
     pilo_po_interactive = []
     for p in pilos:
-        linked_ids = {o.pk for o in p.objectives.all()}
+        linked_ids = {o.pk for o in p.objectives.all()} if hasattr(p, "objectives") else set()
         pilo_po_interactive.append({
             "pilo": p,
             "cells": [{"po": po, "mapped": po.pk in linked_ids} for po in prog_objs],
@@ -909,7 +1014,7 @@ def program_workspace_view(request, spec_id=None):
 
     ga_pilo_interactive = []
     for ga in grad_attrs:
-        linked_ids = {p.pk for p in ga.pilos.all()}
+        linked_ids = {p.pk for p in ga.pilos.all()} if hasattr(ga, "pilos") else set()
         ga_pilo_interactive.append({
             "ga": ga,
             "cells": [{"pilo": p, "mapped": p.pk in linked_ids} for p in pilos],
@@ -945,7 +1050,7 @@ def program_workspace_view(request, spec_id=None):
     ]
 
     offerings = context.get("offerings", [])
-    cmap_qs = CurriculumMap.objects.filter(pilo__in=pilos).select_related("course", "pilo")
+    cmap_qs = MappingPILOsWithCourse.objects.filter(pilo__in=pilos).select_related("course", "pilo")
     cmap_lookup = {(cm.course_id, cm.pilo_id): cm for cm in cmap_qs}
     curriculum_matrix = []
     for off in offerings:
@@ -954,8 +1059,8 @@ def program_workspace_view(request, spec_id=None):
         for p in pilos:
             cm = cmap_lookup.get((c.pk, p.pk))
             if cm:
-                lvl = "I" if cm.coverage_level == CurriculumMap.CoverageLevel.INTRODUCTORY else (
-                    "P" if cm.coverage_level == CurriculumMap.CoverageLevel.INTERMEDIATE else "M"
+                lvl = "I" if cm.level == MappingPILOsWithCourse.Level.INTRODUCTORY else (
+                    "P" if cm.level == MappingPILOsWithCourse.Level.INTERMEDIATE else "M"
                 )
                 cells.append({"level": lvl, "weight": cm.weight})
             else:

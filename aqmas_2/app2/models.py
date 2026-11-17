@@ -286,15 +286,77 @@ class MappingPILOsWithCourse(BaseModel):
         INTERMEDIATE = "intermediate", "Intermediate"
         ADVANCED = "advanced", "Advanced"
 
+    WEIGHTS = {
+        Level.INTRODUCTORY: 1,
+        Level.INTERMEDIATE: 2,
+        Level.ADVANCED: 3,
+        "introductory": 1,
+        "intermediate": 2,
+        "advanced": 3,
+        "1": 1,
+        "2": 2,
+        "3": 3,
+        1: 1,
+        2: 2,
+        3: 3,
+        "I": 1,
+        "M": 2,
+        "A": 3,
+        "P": 2,
+    }
+
     learning_outcomes_linking_id = models.ForeignKey(
         LearningOutcomesLinkingMapping,
+        null=True,
+        blank=True,
         on_delete=models.PROTECT,
         related_name="mapping_learning_outcomes_linking",
     )
     courses_linking_id = models.ForeignKey(
-        CoursesLinking, on_delete=models.PROTECT, related_name="courses_linking"
+        CoursesLinking,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="courses_linking",
+    )
+    course = models.ForeignKey(
+        "app1.Course",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="pilo_mappings",
+        verbose_name="المقرر الدراسي",
+    )
+    pilo = models.ForeignKey(
+        "app1.ProgramPILOs",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="course_mappings",
+        verbose_name="مخرج التعلم للبرنامج",
     )
 
     level = models.CharField(
         max_length=20, choices=Level.choices, default=Level.INTRODUCTORY
     )
+
+    @property
+    def coverage_level(self):
+        return self.level
+
+    @property
+    def weight(self):
+        val = str(self.level).strip()
+        if val in self.WEIGHTS:
+            return self.WEIGHTS[val]
+        low = val.lower()
+        return self.WEIGHTS.get(low, 1)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "مصفوفة مواءمة المقرر مع مخرجات البرنامج"
+        verbose_name_plural = "مصفوفة مواءمة المقررات مع مخرجات البرنامج"
+
+    def __str__(self):
+        c_code = self.course.course_code if self.course else (self.courses_linking_id.course_code if self.courses_linking_id else "")
+        p_code = self.pilo.plo_code if self.pilo else (self.learning_outcomes_linking_id.plo_code if self.learning_outcomes_linking_id else "")
+        return f"{c_code} × {p_code} ({self.level})"

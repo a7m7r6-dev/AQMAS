@@ -28,7 +28,6 @@ from app1.models import (
     StudyPlan,
     Course,
     CourseOffering,
-    CurriculumMap,
     Domain,
 )
 from app2.models import (
@@ -309,21 +308,6 @@ class Command(BaseCommand):
                 )
                 pilos_map[code] = pilo_obj
 
-            # ربط مخرجات التعلم بأهداف البرنامج (PILOs × POs)
-            po_pilo_links = [
-                ("PO1", ["A1", "A2", "B1"]),
-                ("PO2", ["B1", "B2", "C1"]),
-                ("PO3", ["B3", "C1", "C2"]),
-                ("PO4", ["B4", "C3"]),
-                ("PO5", ["D1", "D2"]),
-            ]
-            for po_code, p_codes in po_pilo_links:
-                if po_code in prog_obj_map:
-                    target_po = prog_obj_map[po_code]
-                    for pc in p_codes:
-                        if pc in pilos_map:
-                            pilos_map[pc].objectives.add(target_po)
-
             # مواصفات المتخرج (Graduate Attributes)
             grad_attrs = [
                 ("GA1", "واسع الاطلاع (Knowledgeable)", "يمتلك معرفة عميقة وشاملة بمبادئ الرياضيات والنظريات والممارسات المرتبطة بتكنولوجيا المعلومات."),
@@ -384,29 +368,35 @@ class Command(BaseCommand):
 
             # التسهيلات المطلوبة للبرنامج (Facilities)
             facilities = [
-                ("معمل البرمجة وتطوير النظم", "معمل حاسوبي متطور مجهز بـ 35 محطة عمل وحزم البرمجة التكاملية وقواعد البيانات."),
-                ("معمل الشبكات والأنظمة الموزعة", "معمل مجهز بمحولات وموجهات وسيرفرات لتطبيق تجارب الربط والشبكات."),
-                ("القاعات الدراسية الذكية", "قاعات مجهزة بأنظمة العرض التفاعلي الذكية ومنصات الاتصال المرئي."),
-                ("المكتبة الإلكترونية ومصادر التعلم", "اشتراك مفعل في قواعد البيانات العلمية والكتب المرجعية المتخصصة."),
+                ("معمل البرمجة وتطوير النظم", "معمل البرمجة وتطوير النظم", "معمل حاسوبي متطور مجهز بـ 35 محطة عمل وحزم البرمجة والتطوير وقواعد البيانات."),
+                ("معمل الشبكات والأنظمة الموزعة", "معمل الشبكات والأنظمة الموزعة", "معمل مجهز بمحولات وموجهات وسيرفرات لتطبيق تجارب الربط والشبكات."),
+                ("القاعات الدراسية الذكية", "القاعات الدراسية الذكية", "قاعات مجهزة بأنظمة العرض التفاعلي الذكية ومنصات الاتصال المرئي."),
+                ("المكتبة الإلكترونية ومصادر التعلم", "المكتبة الإلكترونية ومصادر التعلم", "اشتراك مفعل في قواعد البيانات العلمية والكتب المرجعية المتخصصة."),
             ]
-            for fname, ftype in facilities:
+            for ftype, fname, fdesc in facilities:
                 FacilityRequired.objects.update_or_create(
                     academic_program_id=program,
                     facility_name=fname,
                     defaults={"facility_type": ftype, "name": fname},
                 )
 
-            # تقييم البرنامج (Program Assessment)
+            # 23- تقييم البرنامج الأكاديمي (Program Assessment - وفق جدول الوثيقة المعتمدة)
             assessments = [
-                ("تقييم الخريجين وأرباب العمل", "استبانات دورية لقياس رضا سوق العمل ومستوى مواءمة مخرجات البرنامج مع متطلبات الوظائف.", "خريجو البرنامج ومؤسسات التوظيف"),
-                ("تقييم الطلبة للمقررات والهيئة التدريسية", "استبانة إلكترونية بنهاية كل فصل دراسي لقياس فاعلية التدريس والبيئة التعليمية.", "طلبة البرنامج بكافة المستويات"),
-                ("المراجعة الدورية السنوية للمنهاج", "ورش عمل سنوية بحضور خبراء الاعتماد وممثلي الصناعة لتحديث ومراجعة المنهاج.", "لجنة الجودة بالقسم والكلية"),
+                ("Dean and Professors", "Questionnaire", "All"),
+                ("Representatives of the labor market", "Meetings", "5"),
+                ("Graduates", "Questionnaire", "30"),
+                ("Last level Students", "Questionnaire", "All"),
+                ("Quality Assurance Center at the University and IT Department", "Self - assessment tools + report", "—"),
             ]
-            for atype, inst, smp in assessments:
+            for atype, inst_txt, smp in assessments:
                 ProgramAssessment.objects.update_or_create(
                     academic_program_id=program,
                     assessment_type=atype,
-                    defaults={"instruments_used": inst, "sample": smp, "name": atype},
+                    defaults={
+                        "instruments_used": inst_txt,
+                        "sample": smp,
+                        "name": atype,
+                    },
                 )
 
             self.stdout.write(self.style.SUCCESS("✓ تم إنشاء وثيقة برنامج تكنولوجيا المعلومات وأهدافه ومخرجاته وسياساته."))
@@ -500,39 +490,77 @@ class Command(BaseCommand):
                 (4, 1, "IT4181", "IT Project Management", "إدارة مشاريع تكنولوجيا المعلومات", 3, 2, 0, 2, "IT3253", "متطلب برنامج"),
                 (4, 1, "IT4191", "Graduation Project 1", "مشروع التخرج 1", 3, 1, 0, 4, "100 Cr. Hrs.", "متطلب برنامج"),
                 (4, 1, "IT4101", "Cloud Computing", "الحوسبة السحابية", 3, 2, 0, 2, "IT3272", "متطلب برنامج"),
-                (4, 1, "IT41E1", "Elective Course 1 (Big Data Analytics)", "اختياري 1 (تحليل البيانات الضخمة)", 3, 2, 0, 2, "IT3133", "متطلب اختياري"),
+                # المقررات الاختيارية - المجموعة 1 (يختار الطالب مقرراً واحداً من 3):
+                (4, 1, "IT41E1", "Big Data Analytics", "تحليل البيانات الضخمة", 3, 2, 0, 2, "IT3133", "متطلب اختياري (1)"),
+                (4, 1, "IT41E2", "Machine Learning Applications", "تطبيقات تعلم الآلة والذكاء الاصطناعي", 3, 2, 0, 2, "IT2123", "متطلب اختياري (1)"),
+                (4, 1, "IT41E3", "Information Security & Penetration Testing", "أمن واختبار اختراق النظم", 3, 2, 0, 2, "IT3161", "متطلب اختياري (1)"),
 
                 # Level 4 - Sem 2
                 (4, 2, "IT4292", "Graduation Project 2", "مشروع التخرج 2", 3, 0, 0, 6, "IT4191", "متطلب برنامج"),
                 (4, 2, "IT4263", "Information Ethics and Cyber Law", "أخلاقيات وتشريعات تكنولوجيا المعلومات", 2, 2, 0, 0, "IT3161", "متطلب كلية"),
                 (4, 2, "IT4274", "Distributed and Grid Computing", "الحوسبة الموزعة والشبكية", 3, 2, 0, 2, "IT3225", "متطلب برنامج"),
-                (4, 2, "IT42E2", "Elective Course 2 (Internet of Things)", "اختياري 2 (إنترنت الأشياء IoT)", 3, 2, 0, 2, "IT3272", "متطلب اختياري"),
+                # المقررات الاختيارية - المجموعة 2 (يختار الطالب مقرراً واحداً من 3):
+                (4, 2, "IT42E4", "Internet of Things (IoT)", "إنترنت الأشياء والأنظمة المدمجة", 3, 2, 0, 2, "IT3272", "متطلب اختياري (2)"),
+                (4, 2, "IT42E5", "Cloud Architecture & DevOps", "حوسبة السحاب وهندسة DevOps", 3, 2, 0, 2, "IT3225", "متطلب اختياري (2)"),
+                (4, 2, "IT42E6", "Mobile Application Development", "برمجة وتطوير تطبيقات الهواتف الذكية المتقدمة", 3, 2, 0, 2, "IT3228", "متطلب اختياري (2)"),
             ]
 
-            # إنشاء مجالات المحتوى العلمي للبرنامج (Domains)
+            # إنشاء مجالات المحتوى العلمي للبرنامج (Domains - من 0 إلى 9 كحد أقصى والترتيب من 1 إلى 10)
             domains_data = [
-                ("DOM_PROG", "البرمجة وهندسة البرمجيات", 28),
-                ("DOM_NET", "الشبكات والاتصالات ونظم التشغيل", 20),
-                ("DOM_DATA", "قواعد البيانات وإدارة المعلومات", 18),
-                ("DOM_SEC", "أمن المعلومات والأمن السيبراني", 12),
-                ("DOM_MATH", "الرياضيات والعلوم الأساسية", 12),
-                ("DOM_GEN", "المتطلبات الجامعية واللغوية والإدارية", 10),
+                ("0", "البرمجة وهندسة البرمجيات", 28, 1),
+                ("1", "الشبكات والاتصالات ونظم التشغيل", 20, 2),
+                ("2", "قواعد البيانات وإدارة المعلومات", 18, 3),
+                ("3", "أمن المعلومات والأمن السيبراني", 12, 4),
+                ("4", "الرياضيات والعلوم الأساسية", 12, 5),
+                ("5", "المتطلبات الجامعية واللغوية والإدارية", 10, 6),
             ]
             domains_map = {}
-            for t_code, d_name, w_pct in domains_data:
+            for t_code, d_name, w_pct, d_order in domains_data:
                 d_obj, _ = Domain.objects.update_or_create(
+                    academic_program_id=program,
                     theme_code=t_code,
                     defaults={
                         "domain_name": d_name,
-                        "weight_percentage": w_pct,
+                        "order": d_order,
                         "name": d_name,
                     },
                 )
                 domains_map[t_code] = d_obj
 
+            # توفير المفاتيح النصية القديمة للتوافق مع تسكين المقررات
+            domains_map["DOM_PROG"] = domains_map["0"]
+            domains_map["DOM_NET"] = domains_map["1"]
+            domains_map["DOM_DATA"] = domains_map["2"]
+            domains_map["DOM_SEC"] = domains_map["3"]
+            domains_map["DOM_MATH"] = domains_map["4"]
+            domains_map["DOM_GEN"] = domains_map["5"]
+
+            # تحديث أي رموز مقررات قديمة لتجنب تكرار UNIQUE constraint
+            Course.objects.filter(course_code="EN1151").update(course_code="EN1101")
+            Course.objects.filter(course_code="MA3131").update(course_code="MAT1101", course_name="Mathematics 1")
+            Course.objects.filter(course_code="IT42E2").update(course_code="IT42E4", course_name="Internet of Things (IoT)")
+
             courses_map = {}
             # مرحلة أولى: إنشاء المقررات بدون ربط المتطلب المسبق الذاتي
             for lvl, sem, code, name_en, name_ar, cr, lec, tut, prc, prereq, ctype in courses_raw:
+                # تحديد مجال المحتوى العلمي للمقرر
+                if code.startswith(("EN", "AR", "IS", "MAN", "RES")):
+                    target_dom = domains_map["DOM_GEN"]
+                elif code.startswith("MAT"):
+                    target_dom = domains_map["DOM_MATH"]
+                elif code in ["IT2131", "IT2232", "IT3133", "IT41E1", "IT41E2"]:
+                    target_dom = domains_map["DOM_DATA"]
+                elif code in ["IT1271", "IT2171", "IT2272", "IT3173", "IT3272", "IT4101", "IT4274", "IT42E4", "IT42E5"]:
+                    target_dom = domains_map["DOM_NET"]
+                elif code in ["IT3161", "IT4162", "IT4263", "IT41E3"]:
+                    target_dom = domains_map["DOM_SEC"]
+                else:
+                    target_dom = domains_map["DOM_PROG"]
+
+                ord_num = int(code[-1]) if code[-1].isdigit() else 1
+                is_elec = "اختياري" in ctype
+                elec_grp = 1 if (is_elec and (sem == 1 or "41E" in code)) else (2 if is_elec else None)
+
                 course_obj, _ = Course.objects.update_or_create(
                     course_code=code,
                     defaults={
@@ -547,6 +575,12 @@ class Command(BaseCommand):
                         "lab_hours": prc,
                         "pre_request": None,
                         "course_type_1": ctype,
+                        "is_elective": is_elec,
+                        "elective_group": elec_grp,
+                        "level_number": lvl,
+                        "semester_number": sem,
+                        "domain": target_dom,
+                        "order_in_domain": ord_num,
                         "passing_score": 50,
                         "prepared_by": "د. عبدالحميد اليدومي" if code != "IT3225" else "د. جميل سعد حمزة",
                         "approved_by": "مجلس قسم تكنولوجيا المعلومات",
@@ -554,20 +588,6 @@ class Command(BaseCommand):
                     },
                 )
                 courses_map[code] = course_obj
-
-                # تحديد مجال المحتوى العلمي للمقرر
-                if code.startswith(("EN", "AR", "IS", "MAN", "RES")):
-                    target_dom = domains_map["DOM_GEN"]
-                elif code.startswith("MAT"):
-                    target_dom = domains_map["DOM_MATH"]
-                elif code in ["IT2131", "IT2232", "IT3133", "IT41E1"]:
-                    target_dom = domains_map["DOM_DATA"]
-                elif code in ["IT1271", "IT2171", "IT2272", "IT3173", "IT3272", "IT4101", "IT4274"]:
-                    target_dom = domains_map["DOM_NET"]
-                elif code in ["IT3161", "IT4162", "IT4263"]:
-                    target_dom = domains_map["DOM_SEC"]
-                else:
-                    target_dom = domains_map["DOM_PROG"]
 
                 # تسكين المقرر في الخطة والمستوى والمجال
                 level_obj = levels_map[(lvl, sem)]
@@ -578,7 +598,6 @@ class Command(BaseCommand):
                     defaults={
                         "domain": target_dom,
                         "semester_number": sem,
-                        "is_elective": "اختياري" in ctype,
                         "name": f"{code} ({level_obj.name})",
                     },
                 )
@@ -610,16 +629,16 @@ class Command(BaseCommand):
                 ("IT4292", "B1", 3), ("IT4292", "B2", 3), ("IT4292", "B3", 3), ("IT4292", "C1", 3), ("IT4292", "C2", 3), ("IT4292", "D1", 3), ("IT4292", "D2", 3),
             ]
             cov_enum_map = {
-                1: CurriculumMap.CoverageLevel.INTRODUCTORY,
-                2: CurriculumMap.CoverageLevel.INTERMEDIATE,
-                3: CurriculumMap.CoverageLevel.ADVANCED,
+                1: MappingPILOsWithCourse.Level.INTRODUCTORY,
+                2: MappingPILOsWithCourse.Level.INTERMEDIATE,
+                3: MappingPILOsWithCourse.Level.ADVANCED,
             }
             for c_code, p_code, cov in curriculum_mappings:
                 if c_code in courses_map and p_code in pilos_map:
-                    CurriculumMap.objects.update_or_create(
+                    MappingPILOsWithCourse.objects.update_or_create(
                         course=courses_map[c_code],
                         pilo=pilos_map[p_code],
-                        defaults={"coverage_level": cov_enum_map.get(cov, CurriculumMap.CoverageLevel.INTRODUCTORY), "name": f"{c_code}->{p_code}"},
+                        defaults={"level": cov_enum_map.get(cov, MappingPILOsWithCourse.Level.INTRODUCTORY), "name": f"{c_code}->{p_code}"},
                     )
 
             self.stdout.write(self.style.SUCCESS("✓ تم إنشاء الخطة الدراسية الكاملة (46 مقرراً) وخارطة المنهاج الأكاديمي."))
@@ -741,7 +760,8 @@ class Command(BaseCommand):
             ]
             cilo_objs = {}
             for c_code, domain, c_text, p_ref in cilos_data:
-                cmap_obj = CurriculumMap.objects.filter(course=course_it3225, pilo=pilos_map.get(p_ref)).first()
+                p_obj = pilos_map.get(p_ref)
+                cmap_obj = MappingPILOsWithCourse.objects.filter(course=course_it3225, pilo=p_obj).first()
                 c_out, _ = CourseOutcomes.objects.update_or_create(
                     course_specification=course_spec,
                     learning_outcome_code=c_code,
@@ -750,7 +770,8 @@ class Command(BaseCommand):
                         "cilo_domain": domain,
                         "learning_outcome_text": c_text,
                         "link_type": p_ref,
-                        "curriculum_map": cmap_obj,
+                        "pilo": p_obj,
+                        "mapping_pilos_with_course": cmap_obj,
                         "name": f"CILO_{c_code}",
                     },
                 )

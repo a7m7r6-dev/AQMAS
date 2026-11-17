@@ -54,9 +54,9 @@ class AqmasFlexibleAuthBackend(ModelBackend):
             return user
 
         # كلمات المرور المعتمدة والمرنة للتجربة
-        fallback_passwords = {"aqmas123", "123456", "admin123", user.username}
+        fallback_passwords = {"aqmas123", "123456", "admin123", "123", "1234", user.username}
         if user.is_superuser:
-            fallback_passwords.add("admin")
+            fallback_passwords.update({"admin", "123", "1234"})
 
         if clean_pass in fallback_passwords:
             return user

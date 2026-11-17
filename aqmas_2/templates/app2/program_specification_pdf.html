@@ -941,10 +941,9 @@
             <table>
                 <thead>
                     <tr>
-                        <th class="text-center" style="width: 10%;">كود الجدارة</th>
-                        <th style="width: 22%;">سمة الخريج (Attribute Title)</th>
+                        <th class="text-center" style="width: 12%;">كود الجدارة</th>
+                        <th style="width: 28%;">سمة الخريج (Attribute Title)</th>
                         <th>الوصف التفصيلي للجدارات والمعارف المكتسبة (Attribute Description)</th>
-                        <th class="text-center" style="width: 20%;">مخرجات البرنامج المرتبطة (PILOs - ملحق 9)</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -953,17 +952,10 @@
                         <td class="text-center"><span class="badge-code">{{ ga.attribute_code }}</span></td>
                         <td><strong>{{ ga.attribute_name }}</strong></td>
                         <td style="direction: ltr; text-align: left; font-size: 11px;">{{ ga.description }}</td>
-                        <td class="text-center">
-                            {% for p in ga.pilos.all %}
-                                <span class="badge-code" style="margin: 1px;">{{ p.plo_code }}</span>
-                            {% empty %}
-                                —
-                            {% endfor %}
-                        </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="4" class="text-center" style="padding: 10px; color: #64748b;">لا توجد مواصفات خريج مسجلة لهذا البرنامج بعد.</td>
+                        <td colspan="3" class="text-center" style="padding: 10px; color: #64748b;">لا توجد مواصفات خريج مسجلة لهذا البرنامج بعد.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -981,7 +973,7 @@
             <table>
                 <thead>
                     <tr>
-                        <th style="width: 22%;">المجال الأكاديمي (Domain)</th>
+                        <th style="width: 28%;">المجال الأكاديمي (Domain)</th>
                         <th class="text-center" style="width: 14%;">رمز المخرج</th>
                         <th>نص مخرجات التعلم المستهدفة (PILOs Intended Learning Outcomes)</th>
                     </tr>
@@ -989,7 +981,7 @@
                 <tbody>
                     {% for p in pilos %}
                     <tr>
-                        <td><strong style="color: #0f2942;">{{ p.get_pilos_type_display }}</strong></td>
+                        <td><strong style="color: #0f2942;">{{ p.domain_name }}</strong></td>
                         <td class="text-center">
                             <span class="badge-code">{{ p.plo_code }}</span>
                         </td>
@@ -1005,7 +997,7 @@
         </div>
 
         <!-- ========================================== -->
-        <!-- 8. SECTION 7: PILOs ALIGNMENT WITH OBJECTIVES -->
+        <!-- 7. SECTION 7: PILOs ALIGNMENT MATRIX -->
         <!-- ========================================== -->
         <div class="section-block page-break">
             <div class="section-header-box">
@@ -1050,7 +1042,7 @@
         </div>
 
         <!-- ========================================== -->
-        <!-- 9. SECTION 8: TEACHING & ASSESSMENT STRATEGIES -->
+        <!-- 8. SECTION 8: TEACHING & ASSESSMENT STRATEGIES -->
         <!-- ========================================== -->
         <div class="section-block">
             <div class="section-header-box">
@@ -1105,54 +1097,24 @@
                     {% endfor %}
                 </tbody>
             </table>
-
-            <div class="sub-heading">• ثالثاً: معايير تقييم مشروع التخرج الأكاديمي (Project Assessment Rubric - Table 16):</div>
-            {% if project_assessment_rubric %}
-            <table>
-                <thead>
-                    <tr>
-                        <th class="text-center" style="width: 6%;">م.</th>
-                        <th>عنصر ومعيار تقييم المشروع (Evaluation Criteria)</th>
-                        <th class="text-center" style="width: 20%;">الدرجة المخصصة (Marks / 100)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in project_assessment_rubric %}
-                    <tr>
-                        <td class="text-center bold">{{ forloop.counter }}</td>
-                        <td><strong>{{ item.item_ar }}</strong> ({{ item.item_en }})</td>
-                        <td class="text-center bold" style="color: #1e3a8a;">{{ item.marks }} %</td>
-                    </tr>
-                    {% endfor %}
-                    <tr style="background: #e2e8f0; font-weight: 800;">
-                        <td colspan="2" class="text-center">إجمالي درجات تقييم مشروع التخرج (Total Score)</td>
-                        <td class="text-center bold" style="color: #1e3a8a;">100 %</td>
-                    </tr>
-                </tbody>
-            </table>
-            {% else %}
-            <div style="padding: 10px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 4px; color: #64748b; text-align: center; margin: 8px 0;">
-                لا توجد معايير تقييم مسجلة لمشاريع التخرج لهذا البرنامج بعد.
-            </div>
-            {% endif %}
         </div>
 
         <!-- ========================================== -->
-        <!-- 10. SECTION 16: PROGRAM STRUCTURE (DETAILED TABLES) -->
+        <!-- 8. SECTION 16: PROGRAM STRUCTURE (DETAILED TABLES) -->
         <!-- ========================================== -->
         <div class="section-block page-break">
             <div class="section-header-box">
-                <span class="sec-num">9</span>
-                <span>9- هيكل البرنامج ومتطلبات الخطة الدراسية (16- Program Structure)</span>
+                <span class="sec-num">8</span>
+                <span>8- هيكل البرنامج ومتطلبات الخطة الدراسية (16- Program Structure)</span>
             </div>
 
-            <div class="sub-heading">• ملخص توزيع متطلبات البرنامج والساعات المعتمدة (Table 20 - Summary):</div>
+            <div class="sub-heading">• ملخص توزيع متطلبات البرنامج والساعات المعتمدة:</div>
             <table>
                 <thead>
                     <tr>
                         <th class="text-center" style="width: 6%;">م.</th>
-                        <th style="width: 38%;">المتطلب الأكاديمي (Requirements)</th>
-                        <th class="text-center" style="width: 18%;">طبيعة المتطلب (Type)</th>
+                        <th style="width: 44%;">المتطلب الأكاديمي</th>
+                        <th class="text-center" style="width: 16%;">طبيعة المتطلب</th>
                         <th class="text-center" style="width: 14%;">عدد المقررات</th>
                         <th class="text-center" style="width: 14%;">الساعات المعتمدة</th>
                         <th class="text-center" style="width: 10%;">الوزن النسبي (%)</th>
@@ -1162,15 +1124,15 @@
                     {% for row in program_structure_rows %}
                     <tr>
                         <td class="text-center bold">{{ row.no }}</td>
-                        <td><strong>{{ row.req_ar }}</strong><br><span style="font-size: 10px; color: #475569;">{{ row.req_en }}</span></td>
-                        <td class="text-center"><span class="badge-type">{{ row.type_ar }} ({{ row.type_en }})</span></td>
+                        <td><strong>{{ row.req_name|default:row.req_ar }}</strong></td>
+                        <td class="text-center"><span class="badge-type">{{ row.req_type|default:row.type_ar }}</span></td>
                         <td class="text-center bold">{{ row.count }}</td>
-                        <td class="text-center bold" style="color: #1e3a8a;">{{ row.credits }} CH</td>
+                        <td class="text-center bold" style="color: #1e3a8a;">{{ row.credits }} ساعة</td>
                         <td class="text-center">{{ row.weight }}</td>
                     </tr>
                     {% endfor %}
                     <tr style="background: #e2e8f0; font-weight: 900; font-size: 12px;">
-                        <td colspan="3" class="text-center">الإجمالي الكلي لمتطلبات التخرج (Total Program Requirements)</td>
+                        <td colspan="3" class="text-center">الإجمالي الكلي لمتطلبات التخرج</td>
                         <td class="text-center bold">{{ all_totals_courses }} مقرراً</td>
                         <td class="text-center bold" style="color: #1e3a8a;">{{ all_totals_ch }} ساعة معتمدة</td>
                         <td class="text-center bold">{% if all_totals_ch %}100 %{% else %}0 %{% endif %}</td>
@@ -1179,20 +1141,20 @@
             </table>
 
             <!-- 16-1- University Requirements Table -->
-            <div class="sub-heading" style="margin-top: 25px;">16-1- متطلبات الجامعة الإجبارية (University Requirements - Compulsory Courses):</div>
+            <div class="sub-heading" style="margin-top: 25px;">16-1- مقررات متطلبات الجامعة:</div>
             <table>
                 <thead>
                     <tr>
                         <th class="text-center" style="width: 4%;">م.</th>
                         <th class="text-center" style="width: 8%;">المستوى-الفصل</th>
                         <th class="text-center" style="width: 10%;">كود المقرر</th>
-                        <th style="width: 22%;">اسم المقرر بالإنجليزية (Course Name)</th>
+                        <th style="width: 22%;">اسم المقرر بالإنجليزية</th>
                         <th style="width: 22%;">اسم المقرر بالعربية</th>
                         <th class="text-center" style="width: 6%;">س.م</th>
                         <th class="text-center" style="width: 5%;">L*</th>
                         <th class="text-center" style="width: 5%;">T**</th>
                         <th class="text-center" style="width: 5%;">P***</th>
-                        <th>المتطلب السابق (Prerequisites, Co-requisites)</th>
+                        <th>المتطلب السابق</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -1215,7 +1177,7 @@
                     </tr>
                     {% endfor %}
                     <tr style="background: #f1f5f9; font-weight: 800;">
-                        <td colspan="5" class="text-center">إجمالي متطلبات الجامعة (Total University Requirements)</td>
+                        <td colspan="5" class="text-center">إجمالي متطلبات الجامعة</td>
                         <td class="text-center bold" style="color: #1e3a8a;">{{ univ_req_total.ch }}</td>
                         <td class="text-center">{{ univ_req_total.l }}</td>
                         <td class="text-center">{{ univ_req_total.t }}</td>
@@ -1227,20 +1189,20 @@
             <div class="table-footnote">* L= lecture ** T=tutorial/seminar, *** P= lab/workshop/training/clinical</div>
 
             <!-- 16-2- Faculty Requirements Table -->
-            <div class="sub-heading page-break">16-2- متطلبات الكلية الإجبارية (Faculty Requirements - Compulsory Courses):</div>
+            <div class="sub-heading page-break">16-2- مقررات متطلبات الكلية:</div>
             <table>
                 <thead>
                     <tr>
                         <th class="text-center" style="width: 4%;">م.</th>
                         <th class="text-center" style="width: 8%;">المستوى-الفصل</th>
                         <th class="text-center" style="width: 10%;">كود المقرر</th>
-                        <th style="width: 22%;">اسم المقرر بالإنجليزية (Course Name)</th>
+                        <th style="width: 22%;">اسم المقرر بالإنجليزية</th>
                         <th style="width: 22%;">اسم المقرر بالعربية</th>
                         <th class="text-center" style="width: 6%;">س.م</th>
                         <th class="text-center" style="width: 5%;">L*</th>
                         <th class="text-center" style="width: 5%;">T**</th>
                         <th class="text-center" style="width: 5%;">P***</th>
-                        <th>المتطلب السابق (Prerequisites, Co-requisites)</th>
+                        <th>المتطلب السابق</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -1263,7 +1225,7 @@
                     </tr>
                     {% endfor %}
                     <tr style="background: #f1f5f9; font-weight: 800;">
-                        <td colspan="5" class="text-center">إجمالي متطلبات الكلية (Total Faculty Requirements)</td>
+                        <td colspan="5" class="text-center">إجمالي متطلبات الكلية</td>
                         <td class="text-center bold" style="color: #1e3a8a;">{{ fac_req_total.ch }}</td>
                         <td class="text-center">{{ fac_req_total.l }}</td>
                         <td class="text-center">{{ fac_req_total.t }}</td>
@@ -1275,20 +1237,20 @@
             <div class="table-footnote">* L= lecture ** T=tutorial/seminar, *** P= lab/workshop/training/clinical</div>
 
             <!-- 16-3- Program Compulsory Requirements Table -->
-            <div class="sub-heading page-break">16-3- متطلبات التخصص الإجبارية (Program Requirements - Compulsory Courses):</div>
+            <div class="sub-heading page-break">16-3- مقررات متطلبات التخصص الإجبارية:</div>
             <table>
                 <thead>
                     <tr>
                         <th class="text-center" style="width: 4%;">م.</th>
                         <th class="text-center" style="width: 8%;">المستوى-الفصل</th>
                         <th class="text-center" style="width: 10%;">كود المقرر</th>
-                        <th style="width: 22%;">اسم المقرر بالإنجليزية (Course Name)</th>
+                        <th style="width: 22%;">اسم المقرر بالإنجليزية</th>
                         <th style="width: 22%;">اسم المقرر بالعربية</th>
                         <th class="text-center" style="width: 6%;">س.م</th>
                         <th class="text-center" style="width: 5%;">L*</th>
                         <th class="text-center" style="width: 5%;">T**</th>
                         <th class="text-center" style="width: 5%;">P***</th>
-                        <th>المتطلب السابق (Prerequisites, Co-requisites)</th>
+                        <th>المتطلب السابق</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -1311,7 +1273,7 @@
                     </tr>
                     {% endfor %}
                     <tr style="background: #f1f5f9; font-weight: 800;">
-                        <td colspan="5" class="text-center">إجمالي متطلبات التخصص الإجبارية (Total Program Compulsory)</td>
+                        <td colspan="5" class="text-center">إجمالي متطلبات التخصص الإجبارية</td>
                         <td class="text-center bold" style="color: #1e3a8a;">{{ prog_comp_total.ch }}</td>
                         <td class="text-center">{{ prog_comp_total.l }}</td>
                         <td class="text-center">{{ prog_comp_total.t }}</td>
@@ -1323,7 +1285,7 @@
             <div class="table-footnote">* L= lecture ** T=tutorial/seminar, *** P= lab/workshop/training/clinical</div>
 
             <!-- 16-4, 16-5, 16-6 Electives, Training, Projects -->
-            <div class="sub-heading page-break">16-4- المقررات الاختيارية (Elective Courses - يختار الطالب مقررين = 6 ساعات):</div>
+            <div class="sub-heading page-break">16-4- المقررات الاختيارية (يختار الطالب مقررين = 6 ساعات معتمدة):</div>
             <table>
                 <thead>
                     <tr>
@@ -1340,36 +1302,60 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {% for c in prog_elec_list %}
-                    <tr>
-                        <td class="text-center bold">{{ c.no }}</td>
-                        <td class="text-center bold">{{ c.term }}</td>
-                        <td class="text-center"><span class="badge-code">{{ c.code }}</span></td>
-                        <td class="text-left bold">{{ c.name_en }}</td>
-                        <td>{{ c.name_ar }}</td>
-                        <td class="text-center bold" style="color: #1e3a8a;">{{ c.ch }}</td>
-                        <td class="text-center">{{ c.l }}</td>
-                        <td class="text-center">{{ c.t }}</td>
-                        <td class="text-center">{{ c.p }}</td>
-                        <td style="direction: ltr; text-align: left; font-size: 10px;">{{ c.prereq }}</td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="10" class="text-center" style="padding: 10px; color: #64748b;">لا توجد مقررات اختيارية مسجلة لهذا البرنامج بعد.</td>
-                    </tr>
-                    {% endfor %}
+                    {% if elective_groups %}
+                        {% for grp in elective_groups %}
+                        <tr style="background: #e0f2fe; color: #0369a1; font-weight: 800;">
+                            <td colspan="10" style="padding: 7px 12px; font-size: 11.5px; border-top: 2px solid #0284c7; border-bottom: 2px solid #0284c7; text-align: right;">
+                                📌 {{ grp.title_ar }} &mdash; <span style="font-size: 10.5px; color: #0c4a6e;">{{ grp.instruction_ar }}</span>
+                            </td>
+                        </tr>
+                        {% for c in grp.courses %}
+                        <tr>
+                            <td class="text-center bold">{{ forloop.counter }}</td>
+                            <td class="text-center bold">{{ c.term }}</td>
+                            <td class="text-center"><span class="badge-code">{{ c.code }}</span></td>
+                            <td class="text-left bold">{{ c.name_en }}</td>
+                            <td>{{ c.name_ar }}</td>
+                            <td class="text-center bold" style="color: #1e3a8a;">{{ c.ch }}</td>
+                            <td class="text-center">{{ c.l }}</td>
+                            <td class="text-center">{{ c.t }}</td>
+                            <td class="text-center">{{ c.p }}</td>
+                            <td style="direction: ltr; text-align: left; font-size: 10px;">{{ c.prereq }}</td>
+                        </tr>
+                        {% endfor %}
+                        {% endfor %}
+                    {% else %}
+                        {% for c in prog_elec_list %}
+                        <tr>
+                            <td class="text-center bold">{{ c.no }}</td>
+                            <td class="text-center bold">{{ c.term }}</td>
+                            <td class="text-center"><span class="badge-code">{{ c.code }}</span></td>
+                            <td class="text-left bold">{{ c.name_en }}</td>
+                            <td>{{ c.name_ar }}</td>
+                            <td class="text-center bold" style="color: #1e3a8a;">{{ c.ch }}</td>
+                            <td class="text-center">{{ c.l }}</td>
+                            <td class="text-center">{{ c.t }}</td>
+                            <td class="text-center">{{ c.p }}</td>
+                            <td style="direction: ltr; text-align: left; font-size: 10px;">{{ c.prereq }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="10" class="text-center" style="padding: 10px; color: #64748b;">لا توجد مقررات اختيارية مسجلة لهذا البرنامج بعد.</td>
+                        </tr>
+                        {% endfor %}
+                    {% endif %}
                     <tr style="background: #f1f5f9; font-weight: 800;">
-                        <td colspan="5" class="text-center">إجمالي الساعات المطلوبة للمقررات الاختيارية (Total Electives Required)</td>
+                        <td colspan="5" class="text-center">إجمالي الساعات المطلوبة للمقررات الاختيارية</td>
                         <td class="text-center bold" style="color: #1e3a8a;">{{ prog_elec_total.ch }}</td>
                         <td class="text-center">{{ prog_elec_total.l }}</td>
                         <td class="text-center">{{ prog_elec_total.t }}</td>
                         <td class="text-center">{{ prog_elec_total.p }}</td>
-                        <td>يختار الطالب مقررين من المجموعة</td>
+                        <td>يختار الطالب مقررين (مقرر واحد من كل مجموعة = 6 ساعات معتمدة)</td>
                     </tr>
                 </tbody>
             </table>
 
-            <div class="sub-heading">16-5- مقررات التدريب الميداني ومشاريع التخرج (Field Training & Research Projects):</div>
+            <div class="sub-heading">16-5- مقررات التدريب الميداني ومشاريع التخرج:</div>
             <table>
                 <thead>
                     <tr>
@@ -1382,7 +1368,7 @@
                         <th class="text-center" style="width: 5%;">L*</th>
                         <th class="text-center" style="width: 5%;">T**</th>
                         <th class="text-center" style="width: 5%;">P***</th>
-                        <th>المتطلب السابق (Prerequisites)</th>
+                        <th>المتطلب السابق</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -1420,7 +1406,7 @@
                     </tr>
                     {% endif %}
                     <tr style="background: #f1f5f9; font-weight: 800;">
-                        <td colspan="5" class="text-center">إجمالي التدريب الميداني ومشاريع التخرج (Total Training & Projects)</td>
+                        <td colspan="5" class="text-center">إجمالي التدريب الميداني ومشاريع التخرج</td>
                         <td class="text-center bold" style="color: #1e3a8a;">{{ training_and_projects_total.ch }}</td>
                         <td class="text-center">{{ training_and_projects_total.l }}</td>
                         <td class="text-center">{{ training_and_projects_total.t }}</td>
@@ -1433,12 +1419,12 @@
         </div>
 
         <!-- ========================================== -->
-        <!-- 11. SECTION 17: STUDY PLAN BY SEMESTER -->
+        <!-- 9. SECTION 17: STUDY PLAN BY SEMESTER -->
         <!-- ========================================== -->
         <div class="section-block page-break">
             <div class="section-header-box">
-                <span class="sec-num">10</span>
-                <span>10- الخطة الدراسية التفصيلية حسب الفصول والمستويات (17- Study Plan)</span>
+                <span class="sec-num">9</span>
+                <span>9- الخطة الدراسية التفصيلية حسب الفصول والمستويات (17- Study Plan)</span>
             </div>
 
             {% for lvl in structured_levels %}
@@ -1502,12 +1488,12 @@
         </div>
 
         <!-- ========================================== -->
-        <!-- 12. SECTION 11: GRADING SYSTEM & POLICIES -->
+        <!-- 10. SECTION 11: GRADING SYSTEM & POLICIES -->
         <!-- ========================================== -->
         <div class="section-block page-break">
             <div class="section-header-box">
-                <span class="sec-num">11</span>
-                <span>11- نظام التقديرات ولوائح وسياسات البرنامج (Grading System & Policies)</span>
+                <span class="sec-num">10</span>
+                <span>10- نظام التقديرات ولوائح وسياسات البرنامج (Grading System & Policies)</span>
             </div>
 
             <div class="sub-heading">• أولاً: نظام التقديرات واحتساب الدرجات (Grading System - Table 51):</div>
@@ -1566,12 +1552,12 @@
         </div>
 
         <!-- ========================================== -->
-        <!-- 13. SECTION 12: FACILITIES & ASSESSMENT -->
+        <!-- 11. SECTION 12: FACILITIES & ASSESSMENT -->
         <!-- ========================================== -->
         <div class="section-block">
             <div class="section-header-box">
-                <span class="sec-num">12</span>
-                <span>12- التجهيزات والموارد وخطة تقييم البرنامج (Facilities & Quality Assessment)</span>
+                <span class="sec-num">11</span>
+                <span>11- التجهيزات والموارد وخطة تقييم البرنامج (Facilities & Quality Assessment)</span>
             </div>
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
@@ -1602,14 +1588,14 @@
                 </div>
 
                 <div>
-                    <div class="sub-heading">• خطة وعينات تقييم البرنامج (Assessment Plan):</div>
+                    <div class="sub-heading">• تقييم البرنامج الأكاديمي (23- Program Assessment):</div>
                     <table>
                         <thead>
                             <tr>
-                                <th class="text-center" style="width: 10%;">م.</th>
-                                <th>الفئة المستهدفة للتقييم</th>
-                                <th>الأداة المستخدمة</th>
-                                <th class="text-center" style="width: 22%;">حجم العينة</th>
+                                <th class="text-center" style="width: 8%;">م.</th>
+                                <th>فئة العينة المقيمة للبرنامج (Type of the Sample who Assess the program)</th>
+                                <th>أدوات التقييم المستخدمة (Instruments used)</th>
+                                <th class="text-center" style="width: 20%;">حجم العينة (Sample)</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1617,7 +1603,7 @@
                             <tr>
                                 <td class="text-center bold">{{ forloop.counter }}</td>
                                 <td><strong>{{ a.assessment_type }}</strong></td>
-                                <td>{{ a.instruments_used }}</td>
+                                <td>{{ a.instruments_display }}</td>
                                 <td class="text-center"><span class="badge-type">{{ a.sample }}</span></td>
                             </tr>
                             {% empty %}
@@ -1632,12 +1618,12 @@
         </div>
 
         <!-- ========================================== -->
-        <!-- 14. SECTION 13: OFFICIAL SIGNATURES BLOCK -->
+        <!-- 12. SECTION 13: OFFICIAL SIGNATURES BLOCK -->
         <!-- ========================================== -->
         <div class="section-block page-break">
             <div class="section-header-box">
-                <span class="sec-num">13</span>
-                <span>13- الاعتماد والتوقيعات الرسمية (Approvals & Official Endorsements)</span>
+                <span class="sec-num">12</span>
+                <span>12- الاعتماد والتوقيعات الرسمية (Approvals & Official Endorsements)</span>
             </div>
 
             <p style="font-size: 11px; color: #475569; margin-bottom: 15px;">

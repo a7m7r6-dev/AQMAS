@@ -32,9 +32,8 @@ from app1.models import (
     ProgramAssessment,
     StudyPlan,
     CourseOffering,
-    CurriculumMap,
 )
-from app2.models import ProgramSpecification, ReferenceProgram
+from app2.models import ProgramSpecification, ReferenceProgram, MappingPILOsWithCourse
 
 
 def generate_program_specification_docx(program_id=None):
@@ -237,7 +236,7 @@ def generate_program_specification_docx(program_id=None):
             style_table_cell(r.cells[1], bold=True, font_size=8.5)
             style_table_cell(r.cells[2], font_size=9)
             r.cells[0].paragraphs[0].text = p.plo_code
-            r.cells[1].paragraphs[0].text = domain_labels.get(p.pilos_type, p.pilos_type)
+            r.cells[1].paragraphs[0].text = getattr(p, "domain_name", domain_labels.get(p.pilos_type, p.pilos_type))
             r.cells[2].paragraphs[0].text = p.pilos_text
 
     # ---------------------------------------------------------
@@ -281,26 +280,47 @@ def generate_program_specification_docx(program_id=None):
             for idx, h in enumerate(headers):
                 t_plan.rows[0].cells[idx].paragraphs[0].text = h
 
+            seen_elec_docx = set()
             for off in offerings:
                 c = off.course
                 lvl = off.academic_level
-                r = t_plan.add_row()
-                for cell in r.cells:
-                    style_table_cell(cell, font_size=8.5)
-                r.cells[0].paragraphs[0].text = f"{lvl.level_number}-{lvl.semester_number}" if lvl else "—"
-                r.cells[1].paragraphs[0].text = c.course_code
-                r.cells[2].paragraphs[0].text = c.arabic_name or c.name
-                r.cells[3].paragraphs[0].text = c.english_name or c.course_name
-                r.cells[4].paragraphs[0].text = str(c.credit_hours)
-                r.cells[5].paragraphs[0].text = str(c.lecture_hours)
-                r.cells[6].paragraphs[0].text = str(c.practical_hours or c.lab_hours)
-                r.cells[7].paragraphs[0].text = c.pre_request.course_code if c.pre_request else "—"
+                term_key = (lvl.level_number if lvl else 0, lvl.semester_number if lvl else 0)
+                is_elec = bool(c.is_elective or c.course_type_1 == Course.CourseType1.OPTIONAL)
+
+                if is_elec:
+                    grp_num = getattr(c, "elective_group", 1) or 1
+                    if (term_key, grp_num) in seen_elec_docx:
+                        continue
+                    seen_elec_docx.add((term_key, grp_num))
+                    r = t_plan.add_row()
+                    for cell in r.cells:
+                        style_table_cell(cell, font_size=8.5)
+                    r.cells[0].paragraphs[0].text = f"{lvl.level_number}-{lvl.semester_number}" if lvl else "—"
+                    r.cells[1].paragraphs[0].text = f"IT{term_key[0]}{term_key[1]}E{grp_num}"
+                    r.cells[2].paragraphs[0].text = f"مقرر اختياري ({grp_num})"
+                    r.cells[3].paragraphs[0].text = f"Elective Course ({grp_num})"
+                    r.cells[4].paragraphs[0].text = str(int(c.credit_hours) if float(c.credit_hours or 3).is_integer() else c.credit_hours)
+                    r.cells[5].paragraphs[0].text = str(c.lecture_hours or 2)
+                    r.cells[6].paragraphs[0].text = str(c.practical_hours or c.lab_hours or 2)
+                    r.cells[7].paragraphs[0].text = "—"
+                else:
+                    r = t_plan.add_row()
+                    for cell in r.cells:
+                        style_table_cell(cell, font_size=8.5)
+                    r.cells[0].paragraphs[0].text = f"{lvl.level_number}-{lvl.semester_number}" if lvl else "—"
+                    r.cells[1].paragraphs[0].text = c.course_code
+                    r.cells[2].paragraphs[0].text = c.arabic_name or c.name
+                    r.cells[3].paragraphs[0].text = c.english_name or c.course_name
+                    r.cells[4].paragraphs[0].text = str(c.credit_hours)
+                    r.cells[5].paragraphs[0].text = str(c.lecture_hours)
+                    r.cells[6].paragraphs[0].text = str(c.practical_hours or c.lab_hours)
+                    r.cells[7].paragraphs[0].text = c.pre_request.course_code if c.pre_request else "—"
 
     # ---------------------------------------------------------
     # 12. خارطة المنهاج (Curriculum Map)
     # ---------------------------------------------------------
     add_section_heading(doc, "12- خارطة المنهاج ومصفوفة مواءمة المقررات مع مخرجات البرنامج (Curriculum Map)")
-    c_maps = CurriculumMap.objects.filter(course__course_offering__study_plan=study_plan).select_related("course", "pilo")
+    c_maps = MappingPILOsWithCourse.objects.filter(course__course_offering__study_plan=study_plan).select_related("course", "pilo")
     if c_maps.exists():
         pilo_codes = list(pilos.values_list("plo_code", flat=True))
         t_cmap = doc.add_table(rows=1, cols=len(pilo_codes) + 2)
@@ -340,6 +360,48 @@ def generate_program_specification_docx(program_id=None):
             r_pt = p_p.add_run(f"• {pol.policy_title}: ")
             r_pt.bold = True
             p_p.add_run(pol.policy_text)
+
+    # التجهيزات والمرافق المطلوبة (Facilities Required)
+    facilities = FacilityRequired.objects.filter(academic_program_id=program)
+    if facilities.exists():
+        p_fac_h = doc.add_paragraph()
+        set_rtl(p_fac_h)
+        p_fac_h.add_run("• التجهيزات والمرافق التعليمية المطلوبة للبرنامج (Facilities Required):").bold = True
+        t_fac = doc.add_table(rows=1, cols=3)
+        set_table_rtl(t_fac)
+        apply_header_row_style(t_fac.rows[0])
+        t_fac.rows[0].cells[0].paragraphs[0].text = "م."
+        t_fac.rows[0].cells[1].paragraphs[0].text = "اسم ومواصفات المرفق"
+        t_fac.rows[0].cells[2].paragraphs[0].text = "نوع المرفق (Facility Type)"
+        for idx, f in enumerate(facilities, start=1):
+            r = t_fac.add_row()
+            for cell in r.cells:
+                style_table_cell(cell, font_size=9)
+            r.cells[0].paragraphs[0].text = str(idx)
+            r.cells[1].paragraphs[0].text = f.facility_name
+            r.cells[2].paragraphs[0].text = f.facility_type
+
+    # ---------------------------------------------------------
+    # 14. تقييم البرنامج الأكاديمي (23- Program Assessment)
+    # ---------------------------------------------------------
+    assessments = ProgramAssessment.objects.filter(academic_program_id=program)
+    if assessments.exists():
+        add_section_heading(doc, "14- تقييم البرنامج الأكاديمي (23- Program Assessment)")
+        t_ass = doc.add_table(rows=1, cols=4)
+        set_table_rtl(t_ass)
+        apply_header_row_style(t_ass.rows[0])
+        t_ass.rows[0].cells[0].paragraphs[0].text = "م."
+        t_ass.rows[0].cells[1].paragraphs[0].text = "Type of the Sample who Assess the program"
+        t_ass.rows[0].cells[2].paragraphs[0].text = "Instruments used"
+        t_ass.rows[0].cells[3].paragraphs[0].text = "Sample"
+        for idx, a in enumerate(assessments, start=1):
+            r = t_ass.add_row()
+            for cell in r.cells:
+                style_table_cell(cell, font_size=9)
+            r.cells[0].paragraphs[0].text = str(idx)
+            r.cells[1].paragraphs[0].text = a.assessment_type
+            r.cells[2].paragraphs[0].text = a.instruments_display
+            r.cells[3].paragraphs[0].text = a.sample
 
     # حفظ الملف في ذاكرة الإخراج
     output = io.BytesIO()

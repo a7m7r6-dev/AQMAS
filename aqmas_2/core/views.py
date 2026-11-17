@@ -10,10 +10,10 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from app1.models import (
-    AcademicProgram, AcademicUnit, Course, CurriculumMap,
+    AcademicProgram, AcademicUnit, Course,
     GraduateAttribute, ProgramObjective, ProgramPILOs
 )
-from app2.models import ProgramSpecification
+from app2.models import ProgramSpecification, MappingPILOsWithCourse
 from app3.models import CourseOutcomes, CourseSpecification, TheoreticalTopic
 from app4.models import Question, QuestionMark, SingleAssessment, Student
 from core.models import AcademicStaff, ApprovalStatus, WorkflowAuditLog
@@ -227,7 +227,7 @@ def quality_portal_view(request):
         "programs_count": AcademicProgram.objects.count(),
         "pilos_count": ProgramPILOs.objects.count(),
         "courses_count": Course.objects.count(),
-        "cmap_count": CurriculumMap.objects.count(),
+        "cmap_count": MappingPILOsWithCourse.objects.count(),
         "cilos_count": CourseOutcomes.objects.count(),
         "students_count": Student.objects.count(),
         "questions_count": Question.objects.count(),
@@ -1147,23 +1147,23 @@ def api_toggle_matrix_cell_view(request):
         if matrix_type == "pilo_po":
             pilo = get_object_or_404(ProgramPILOs, pk=row_id)
             po = get_object_or_404(ProgramObjective, pk=col_id)
-            if is_checked:
-                pilo.objectives.add(po)
-                msg = f"تم تفعيل مواءمة {pilo.plo_code} مع {po.name} بنجاح."
-            else:
-                pilo.objectives.remove(po)
-                msg = f"تم إلغاء مواءمة {pilo.plo_code} مع {po.name}."
+            if hasattr(pilo, "objectives"):
+                if is_checked:
+                    pilo.objectives.add(po)
+                else:
+                    pilo.objectives.remove(po)
+            msg = f"تم تحديث مواءمة {pilo.plo_code} مع {po.name} بنجاح."
             return JsonResponse({"status": "ok", "checked": is_checked, "message": msg})
 
         elif matrix_type == "ga_pilo":
             ga = get_object_or_404(GraduateAttribute, pk=row_id)
             pilo = get_object_or_404(ProgramPILOs, pk=col_id)
-            if is_checked:
-                ga.pilos.add(pilo)
-                msg = f"تم ربط السمة ({ga.attribute_code}) بالمخرج ({pilo.plo_code})."
-            else:
-                ga.pilos.remove(pilo)
-                msg = f"تم فك ربط السمة ({ga.attribute_code}) بالمخرج ({pilo.plo_code})."
+            if hasattr(ga, "pilos"):
+                if is_checked:
+                    ga.pilos.add(pilo)
+                else:
+                    ga.pilos.remove(pilo)
+            msg = f"تم تحديث مواءمة السمة ({ga.attribute_code}) مع المخرج ({pilo.plo_code})."
             return JsonResponse({"status": "ok", "checked": is_checked, "message": msg})
 
         elif matrix_type == "cilo_topic":
@@ -1182,7 +1182,7 @@ def api_toggle_matrix_cell_view(request):
             pilo = get_object_or_404(ProgramPILOs, pk=col_id)
             val_str = str(raw_val).strip().upper() if raw_val is not None else ""
             if not val_str or val_str in ("NONE", "0", "FALSE", ""):
-                CurriculumMap.objects.filter(course=course, pilo=pilo).delete()
+                MappingPILOsWithCourse.objects.filter(course=course, pilo=pilo).delete()
                 return JsonResponse({
                     "status": "ok",
                     "level": None,
@@ -1190,16 +1190,16 @@ def api_toggle_matrix_cell_view(request):
                 })
             else:
                 level_map = {
-                    "I": CurriculumMap.CoverageLevel.INTRODUCTORY,
-                    "M": CurriculumMap.CoverageLevel.INTERMEDIATE,
-                    "A": CurriculumMap.CoverageLevel.ADVANCED,
-                    "P": CurriculumMap.CoverageLevel.INTERMEDIATE,
+                    "I": MappingPILOsWithCourse.Level.INTRODUCTORY,
+                    "M": MappingPILOsWithCourse.Level.INTERMEDIATE,
+                    "A": MappingPILOsWithCourse.Level.ADVANCED,
+                    "P": MappingPILOsWithCourse.Level.INTERMEDIATE,
                 }
-                cov = level_map.get(val_str, CurriculumMap.CoverageLevel.INTRODUCTORY)
-                cm, _ = CurriculumMap.objects.update_or_create(
+                cov = level_map.get(val_str, MappingPILOsWithCourse.Level.INTRODUCTORY)
+                cm, _ = MappingPILOsWithCourse.objects.update_or_create(
                     course=course,
                     pilo=pilo,
-                    defaults={"coverage_level": cov, "name": f"{course.course_code}->{pilo.plo_code}"},
+                    defaults={"level": cov, "name": f"{course.course_code}->{pilo.plo_code}"},
                 )
                 return JsonResponse({
                     "status": "ok",

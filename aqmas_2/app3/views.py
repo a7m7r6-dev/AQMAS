@@ -51,7 +51,7 @@ def print_course_specification(request, spec_id=None):
 
     cilos = (
         CourseOutcomes.objects.filter(course_id=course)
-        .select_related("curriculum_map__pilo", "target_level")
+        .select_related("pilo", "target_level")
         .prefetch_related(
             "theoretical_topic_id",
             "practical_task_id",
@@ -126,7 +126,8 @@ from django.contrib import messages
 from django.db import models, transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from app1.models import CurriculumMap, ProgramPILOs
+from app1.models import ProgramPILOs
+from app2.models import MappingPILOsWithCourse
 from app3.models import TargetLevel
 from app4.models import SingleAssessment
 from core.models import AcademicStaff, ApprovalStatus, WorkflowAuditLog
@@ -177,7 +178,7 @@ def course_workspace_view(request, spec_id=None):
     course = spec.course_id
     cilos = list(
         CourseOutcomes.objects.filter(course_id=course)
-        .select_related("curriculum_map__pilo", "target_level")
+        .select_related("pilo", "target_level")
         .prefetch_related("theoretical_topic_id", "practical_task_id")
         .order_by("order", "learning_outcome_code")
     )
@@ -196,7 +197,7 @@ def course_workspace_view(request, spec_id=None):
     )
     policies = list(CoursePolicy.objects.filter(course_id=course).order_by("order"))
     course_cmap_cells = list(
-        CurriculumMap.objects.filter(course=course).select_related("pilo")
+        MappingPILOsWithCourse.objects.filter(course=course).select_related("pilo")
     )
 
     if request.method == "POST":
@@ -250,7 +251,8 @@ def course_workspace_view(request, spec_id=None):
                 target_pct = request.POST.get("target_student_percentage", "70")
                 thresh_pct = request.POST.get("threshold_mark_percentage", "60")
                 if lo_code and lo_text:
-                    cmap_obj = CurriculumMap.objects.filter(pk=cmap_id).first() if cmap_id else (course_cmap_cells[0] if course_cmap_cells else None)
+                    cmap_obj = MappingPILOsWithCourse.objects.filter(pk=cmap_id).first() if cmap_id else (course_cmap_cells[0] if course_cmap_cells else None)
+                    pilo_obj = cmap_obj.pilo if cmap_obj else None
                     cilo_obj, _ = CourseOutcomes.objects.update_or_create(
                         course_id=course,
                         learning_outcome_code=lo_code,
@@ -259,7 +261,8 @@ def course_workspace_view(request, spec_id=None):
                             "course_specification": spec,
                             "cilo_domain": lo_domain,
                             "learning_outcome_text": lo_text,
-                            "curriculum_map": cmap_obj,
+                            "pilo": pilo_obj,
+                            "mapping_pilos_with_course": cmap_obj,
                         },
                     )
                     TargetLevel.objects.update_or_create(
