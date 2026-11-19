@@ -593,11 +593,7 @@ def program_workspace_view(request, spec_id=None):
                 },
             )
 
-    workspace_url = (
-        reverse("program_workspace", args=[spec.pk])
-        if spec_id
-        else f"{reverse('actor_specifier_home')}?spec_id={spec.pk}"
-    )
+    workspace_url = reverse("program_workspace", args=[spec.pk])
 
     def _step_redirect(step):
         sep = "&" if "?" in workspace_url else "?"

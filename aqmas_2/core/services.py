@@ -211,6 +211,8 @@ def audit_program_validation_gates(spec: ProgramSpecification) -> dict:
     else:
         plan_label = getattr(study_plan, "study_name", None) or getattr(study_plan, "plan_name", "الخطة الدراسية المعتمدة")
         g5_details.append(f"الخطة الدراسية المسجلة: {plan_label} ({study_plan.total_credit_hours} ساعة).")
+        if not study_plan.is_active:
+            g5_errors.append("الخطة الدراسية المرتبطة بالبرنامج غير معتمدة أو غير مفعلة (is_active=False).")
         if program.total_credit_hours:
             if study_plan.total_credit_hours != program.total_credit_hours:
                 g5_errors.append(
