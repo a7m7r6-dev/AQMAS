@@ -1,0 +1,191 @@
+{% extends actor_base_template|default:"layouts/base_app.html" %}
+{% load static %}
+
+{% block title %}مركز الإشعارات والملاحظات — AQMAS{% endblock %}
+{% block page_heading %}مركز الإشعارات والملاحظات والتواصل بين الفاعلين{% endblock %}
+
+{% block page_subheading_wrapper %}
+<p style="font-size: 13px; color: #475569; margin-top: 4px;">
+    استعراض التنبيهات الفورية لمسار اعتماد البرامج وإرسال الملاحظات المباشرة بين المدير والموصّف والمراجع وضابط الجودة.
+</p>
+{% endblock %}
+
+{% block topbar_actions %}
+    {% if unread_notifications_count %}
+    <form method="post" style="margin: 0;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="mark_all_read">
+        <button type="submit" class="aqmas-btn aqmas-btn-outline">تحديد الكل كمقروء ({{ unread_notifications_count }})</button>
+    </form>
+    {% endif %}
+    <a href="{{ actor_home_url }}" class="aqmas-btn aqmas-btn-primary">العودة إلى بوابتك الرئيسية</a>
+{% endblock %}
+
+{% block content %}
+<div style="display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 20px; align-items: start;">
+    <!-- العمود الأيمن: صندوق الإشعارات الواردة -->
+    <div>
+        <div class="aqmas-card">
+            <div class="aqmas-card-header" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+                <div class="aqmas-card-title">الإشعارات الواردة ({{ notifications_list|length }})</div>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <a href="{% url 'notifications_center' %}?filter=all" class="aqmas-btn {% if filter_mode == 'all' %}aqmas-btn-primary{% else %}aqmas-btn-outline{% endif %}" style="padding: 4px 10px; font-size: 11.5px;">الكل</a>
+                    <a href="{% url 'notifications_center' %}?filter=unread" class="aqmas-btn {% if filter_mode == 'unread' %}aqmas-btn-primary{% else %}aqmas-btn-outline{% endif %}" style="padding: 4px 10px; font-size: 11.5px;">غير المقروءة ({{ unread_notifications_count }})</a>
+                    <a href="{% url 'notifications_center' %}?filter=returned" class="aqmas-btn {% if filter_mode == 'returned' %}aqmas-btn-primary{% else %}aqmas-btn-outline{% endif %}" style="padding: 4px 10px; font-size: 11.5px;">الإرجاعات</a>
+                    <a href="{% url 'notifications_center' %}?filter=note" class="aqmas-btn {% if filter_mode == 'note' %}aqmas-btn-primary{% else %}aqmas-btn-outline{% endif %}" style="padding: 4px 10px; font-size: 11.5px;">الملاحظات المباشرة</a>
+                </div>
+            </div>
+
+            {% for n in notifications_list %}
+            <div style="padding: 14px 16px; border: 1px solid {% if not n.is_read %}#93c5fd{% else %}#e2e8f0{% endif %}; border-right: 5px solid {% if n.category == 'returned' %}#dc2626{% elif n.category == 'approved' %}#059669{% elif n.category == 'submission' or n.category == 'endorsement' %}#d97706{% else %}#1e3a8a{% endif %}; border-radius: 8px; margin-bottom: 10px; background: {% if not n.is_read %}#f0f7ff{% else %}#ffffff{% endif %};">
+                <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px;">
+                    <div>
+                        <span class="aqmas-badge {% if n.category == 'returned' %}aqmas-badge-returned{% elif n.category == 'approved' %}aqmas-badge-approved{% elif n.category == 'submission' or n.category == 'endorsement' %}aqmas-badge-review{% else %}aqmas-badge-code{% endif %}" style="font-size: 10.5px;">
+                            {{ n.get_category_display }}
+                        </span>
+                        {% if not n.is_read %}
+                        <span class="aqmas-badge" style="background: #1d4ed8; color: #fff; font-size: 10px;">جديد</span>
+                        {% endif %}
+                        <strong style="font-size: 14px; color: #0f2942; margin-right: 4px;">{{ n.title }}</strong>
+                    </div>
+                    <span style="font-size: 11.5px; color: #64748b;">{{ n.created|date:"Y-m-d H:i" }}</span>
+                </div>
+
+                <div style="font-size: 13px; color: #1e293b; line-height: 1.7; margin-bottom: 10px;">
+                    {{ n.message|linebreaksbr }}
+                </div>
+
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px dashed #e2e8f0;">
+                    <div style="font-size: 11.5px; color: #475569;">
+                        {% if n.sender %}
+                            المرسل: <strong>{{ n.sender.full_name }}</strong> ({{ n.sender.get_role_display }})
+                        {% else %}
+                            إشعار تلقائي من النظام
+                        {% endif %}
+                        {% if n.program_spec %}
+                            • البرنامج: <strong>{{ n.program_spec.academic_program_id.program_code }}</strong>
+                        {% endif %}
+                    </div>
+                    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                        {% if n.action_url %}
+                        <form method="post" style="margin: 0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="mark_read">
+                            <input type="hidden" name="notification_id" value="{{ n.pk }}">
+                            <input type="hidden" name="go_to_action" value="1">
+                            <button type="submit" class="aqmas-btn aqmas-btn-primary" style="padding: 4px 10px; font-size: 11.5px;">فتح الوثيقة / الإجراء</button>
+                        </form>
+                        {% endif %}
+                        {% if not n.is_read %}
+                        <form method="post" style="margin: 0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="mark_read">
+                            <input type="hidden" name="notification_id" value="{{ n.pk }}">
+                            <button type="submit" class="aqmas-btn aqmas-btn-outline" style="padding: 4px 10px; font-size: 11.5px;">تحديد كمقروء</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% empty %}
+            <div style="text-align: center; padding: 32px 16px; color: #64748b; font-size: 13.5px;">
+                لا توجد إشعارات مطابقة للتصفية الحالية.
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- الإشعارات المرسلة -->
+        {% if sent_notifications %}
+        <div class="aqmas-card">
+            <div class="aqmas-card-header">
+                <div class="aqmas-card-title">الإشعارات والملاحظات التي أرسلتها مؤخراً</div>
+            </div>
+            <div class="aqmas-table-wrap">
+                <table class="aqmas-table" style="font-size: 12.5px;">
+                    <thead>
+                        <tr>
+                            <th>المستلم</th>
+                            <th>العنوان والملاحظة</th>
+                            <th>الحالة</th>
+                            <th>التاريخ</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in sent_notifications %}
+                        <tr>
+                            <td>
+                                <strong>{{ s.recipient.full_name }}</strong><br>
+                                <small style="color: #64748b;">{{ s.recipient.get_role_display }}</small>
+                            </td>
+                            <td>
+                                <strong>{{ s.title }}</strong><br>
+                                <span style="color: #475569;">{{ s.message|truncatechars:100 }}</span>
+                            </td>
+                            <td>
+                                {% if s.is_read %}
+                                    <span class="aqmas-badge aqmas-badge-approved">تمت القراءة</span>
+                                {% else %}
+                                    <span class="aqmas-badge aqmas-badge-draft">بانتظار القراءة</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ s.created|date:"Y-m-d H:i" }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- العمود الأيسر: إرسال ملاحظة أو توجيه مباشر لفاعل آخر -->
+    <div class="aqmas-card" style="position: sticky; top: 84px; border-top: 4px solid #1e3a8a;">
+        <div class="aqmas-card-header">
+            <div class="aqmas-card-title">إرسال ملاحظة أو إشعار مباشر</div>
+        </div>
+        <p style="font-size: 12.5px; color: #64748b; margin-bottom: 14px; line-height: 1.6;">
+            يمكنك توجيه ملاحظة لشخص محدد أو لفريق برنامج أكاديمي كامل؛ وإذا ربطتها ببرنامج ستُسجّل أيضاً في سجل ملاحظات وثيقة البرنامج تلقائياً.
+        </p>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="send_direct_note">
+
+            <div class="aqmas-field" style="margin-bottom: 12px;">
+                <label>ربط ببرنامج أكاديمي (اختياري)</label>
+                <select name="program_spec_id" class="aqmas-select">
+                    <option value="">— رسالة عامة غير مرتبطة ببرنامج محدد —</option>
+                    {% for sp in scoped_specs %}
+                        <option value="{{ sp.pk }}">{{ sp.academic_program_id.program_code }} — {{ sp.academic_program_id.program_name }} (v{{ sp.version_number }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="aqmas-field" style="margin-bottom: 12px;">
+                <label>المستلم (اتركه فارغاً لإشعار جميع معنيي البرنامج المختار)</label>
+                <select name="recipient_id" class="aqmas-select">
+                    <option value="">— جميع معنيي البرنامج المختار —</option>
+                    {% for m in available_recipients %}
+                        <option value="{{ m.pk }}">
+                            {{ m.full_name }} — {{ m.get_role_display }}{% if m.academic_unit %} ({{ m.academic_unit.arabic_name }}){% endif %}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="aqmas-field" style="margin-bottom: 12px;">
+                <label>عنوان الإشعار (اختياري)</label>
+                <input type="text" name="title" class="aqmas-input" placeholder="مثال: ملاحظة حول مصفوفة المخرجات...">
+            </div>
+
+            <div class="aqmas-field" style="margin-bottom: 14px;">
+                <label>نص الملاحظة / التوجيه *</label>
+                <textarea name="message" rows="4" class="aqmas-textarea" required placeholder="اكتب ملاحظتك أو استفسارك بوضوح..."></textarea>
+            </div>
+
+            <button type="submit" class="aqmas-btn aqmas-btn-primary" style="width: 100%; justify-content: center;">
+                إرسال الإشعار والملاحظة الآن
+            </button>
+        </form>
+    </div>
+</div>
+{% endblock %}

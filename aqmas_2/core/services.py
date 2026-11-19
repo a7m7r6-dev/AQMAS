@@ -8,6 +8,7 @@ AQMAS Core Services:
 from decimal import Decimal
 from django.db import transaction
 from django.db.models import Sum
+from django.utils import timezone
 
 from app1.models import (
     Course,
@@ -38,32 +39,57 @@ from core.models import ApprovalStatus
 # ==============================================================================
 
 
-def validate_program_specification(spec: ProgramSpecification) -> list[str]:
+def audit_program_validation_gates(spec: ProgramSpecification) -> dict:
     """
-    بوابات التحقق الذكية قبل إرسال توصيف البرنامج للمراجعة والاعتماد:
-    1. وجود الرسالة وأهداف البرنامج (POs).
-    2. وجود مخرج تعلم واحد على الأقل في كل مجال من المجالات الأربعة (A, B, C, D).
-    3. كل هدف برنامج (PO) يرتبط بمخرج تعلم (PILO) واحد على الأقل.
-    4. كل مخرج تعلم (PILO) يغطيه مقرر واحد على الأقل في خارطة المنهاج.
-    5. تطابق مجموع الساعات المعتمدة لمقررات الخطة مع إجمالي ساعات البرنامج.
+    تدقيق هيكلي وتفصيلي لبوابات الجودة الـ 5 لتوصيف البرنامج (app1 & app2):
+    - البوابة 1: الهوية المؤسسية ورسالة وأهداف البرنامج (POs)
+    - البوابة 2: مخرجات التعلم (PILOs) وتغطية مجالات جودة التعليم (A, B, C, D)
+    - البوابة 3: مصفوفة مواءمة الأهداف مع مخرجات التعلم (POs ⟷ PILOs)
+    - البوابة 4: خارطة المنهاج وتسكيـن المقررات (I / M / A) ومستوى الإتقان (Advanced / A)
+    - البوابة 5: الخطة الدراسية وتطابق الساعات المعتمدة للتخرج
     """
-    errors: list[str] = []
     program = spec.academic_program_id
+    gates = []
 
+    # -------------------------------------------------------------
+    # GATE 1: الهوية ورسالة البرنامج وأهدافه
+    # -------------------------------------------------------------
+    g1_errors = []
+    g1_details = []
     if not (spec.mission or program.mission):
-        errors.append("يجب إدخال رسالة البرنامج الأكاديمي (Mission).")
+        g1_errors.append("يجب إدخال رسالة البرنامج الأكاديمي (Mission).")
+    else:
+        g1_details.append("رسالة البرنامج الأكاديمي محددة ومستوفاة.")
 
     objectives = list(ProgramObjective.objects.filter(academic_program_id=program))
     if not objectives:
-        errors.append("يجب إدخال أهداف البرنامج الأكاديمي (POs).")
+        g1_errors.append("يجب إدخال أهداف البرنامج الأكاديمي (POs).")
+    else:
+        g1_details.append(f"تم تحديد {len(objectives)} أهداف أكاديمية للبرنامج (POs).")
 
+    gates.append({
+        "id": 1,
+        "title": "البوابة 1: الهوية ورسالة وأهداف البرنامج",
+        "description": "التحقق من اعتماد رسالة البرنامج الأكاديمي وصياغة أهدافه التعليمية (POs).",
+        "passed": len(g1_errors) == 0,
+        "step": 1,
+        "step_link": "?step=1",
+        "errors": g1_errors,
+        "details": g1_details,
+    })
+
+    # -------------------------------------------------------------
+    # GATE 2: مخرجات التعلم وتغطية المجالات الأربعة (A, B, C, D)
+    # -------------------------------------------------------------
+    g2_errors = []
+    g2_details = []
     pilos = list(
         ProgramPILOs.objects.filter(academic_program_id=program).prefetch_related(
-            "course_mappings"
+            "course_mappings", "objectives"
         )
     )
     if not pilos:
-        errors.append("يجب إدخال مخرجات التعلم المقصودة للبرنامج (PILOs).")
+        g2_errors.append("يجب إدخال مخرجات التعلم المقصودة للبرنامج (PILOs).")
     else:
         domain_norm = {
             "a": "A", "knowledge and understanding": "A",
@@ -71,51 +97,164 @@ def validate_program_specification(spec: ProgramSpecification) -> list[str]:
             "c": "C", "practical and professional skills": "C",
             "d": "D", "general and transferable skills": "D",
         }
-        present_domains = {domain_norm.get(str(p.pilos_type).lower(), str(p.pilos_type).upper()) for p in pilos}
+        domain_counts = {"A": 0, "B": 0, "C": 0, "D": 0}
+        for p in pilos:
+            d_code = domain_norm.get(str(p.pilos_type).lower(), str(p.pilos_type).upper())
+            if d_code in domain_counts:
+                domain_counts[d_code] += 1
+
         for d_key, d_label in [
             ("A", "المعرفة والفهم (Knowledge and Understanding)"),
             ("B", "المهارات الذهنية (Cognitive/Intellectual Skills)"),
             ("C", "المهارات المهنية والعملية (Practical and Professional Skills)"),
             ("D", "المهارات العامة والقابلة للنقل (General and Transferable Skills)"),
         ]:
-            if d_key not in present_domains:
-                errors.append(f"يجب وجود مخرج تعلم واحد على الأقل في المجال: {d_label}.")
+            if domain_counts.get(d_key, 0) == 0:
+                g2_errors.append(f"يجب وجود مخرج تعلم واحد على الأقل في المجال: {d_label}.")
 
-        # Gate 3: Every PO must be linked to at least one PILO (if model supports it)
-        if hasattr(ProgramPILOs, "objectives"):
-            covered_po_ids = {
-                obj.pk for p in pilos for obj in p.objectives.all()
-            }
-            for obj in objectives:
-                if obj.pk not in covered_po_ids:
-                    errors.append(
-                        f"هدف البرنامج ({obj.objective_id}) غير مرتبط بأي مخرج تعلم (PILO) في مصفوفة المواءمة."
-                    )
-
-        # Gate 4: Every PILO must be covered by at least one course up to Mastery (Advanced / A)
-        for p in pilos:
-            p_cm = list(MappingPILOsWithCourse.objects.filter(pilo=p))
-            if not p_cm:
-                errors.append(
-                    f"مخرج البرنامج ({p.plo_code}) غير مغطى بأي مقرر في مصفوفة مواءمة المقررات (MappingPILOsWithCourse)."
-                )
-            elif not any(cm.level == MappingPILOsWithCourse.Level.ADVANCED for cm in p_cm):
-                errors.append(
-                    f"مخرج البرنامج ({p.plo_code}) غير مغطى بمستوى الإتقان/المتقدم (Advanced / A) في مصفوفة المواءمة."
-                )
-
-    # Gate 5: Credit hours check (mandatory + elective logic or study plan total)
-    study_plan = StudyPlan.objects.filter(academic_program_id=program).first()
-    if not study_plan:
-        errors.append("لا توجد خطة دراسية (StudyPlan) مرتبطة بالبرنامج.")
-    elif program.total_credit_hours:
-        # Check study_plan.total_credit_hours matches program.total_credit_hours
-        if study_plan.total_credit_hours != program.total_credit_hours:
-            errors.append(
-                f"إجمالي ساعات الخطة الدراسية ({study_plan.total_credit_hours}) لا يطابق إجمالي الساعات المقررة للتخرج في البرنامج ({program.total_credit_hours})."
+        if not g2_errors:
+            g2_details.append(
+                f"تم التحقق من تغطية المجالات الأربعة بإجمالي {len(pilos)} مخرجات "
+                f"(المعرفة A: {domain_counts['A']} | الذهنية B: {domain_counts['B']} | "
+                f"العملية C: {domain_counts['C']} | العامة D: {domain_counts['D']})."
             )
 
-    return errors
+    gates.append({
+        "id": 2,
+        "title": "البوابة 2: تغطية مجالات مخرجات التعلم الأربعة (A, B, C, D)",
+        "description": "التأكد من توزيع مخرجات التعلم المعتمدة على كافة المجالات الأربعة وفق معايير الاعتماد.",
+        "passed": len(g2_errors) == 0,
+        "step": 2,
+        "step_link": "?step=2",
+        "errors": g2_errors,
+        "details": g2_details,
+    })
+
+    # -------------------------------------------------------------
+    # GATE 3: مصفوفة مواءمة الأهداف مع المخرجات (POs ⟷ PILOs)
+    # -------------------------------------------------------------
+    g3_errors = []
+    g3_details = []
+    if hasattr(ProgramPILOs, "objectives") and objectives and pilos:
+        covered_po_ids = {
+            obj.pk for p in pilos for obj in p.objectives.all()
+        }
+        for obj in objectives:
+            if obj.pk not in covered_po_ids:
+                g3_errors.append(
+                    f"هدف البرنامج ({obj.objective_id}) غير مرتبط بأي مخرج تعلم (PILO) في مصفوفة المواءمة."
+                )
+        if not g3_errors:
+            g3_details.append(f"كافة أهداف البرنامج الـ ({len(objectives)}) مرتبطة وموائمة مع مخرجات التعلم.")
+    elif not objectives:
+        g3_errors.append("لا توجد أهداف للبرنامج لمواءمتها مع المخرجات.")
+    elif not pilos:
+        g3_errors.append("لا توجد مخرجات تعلم للبرنامج لمواءمتها مع الأهداف.")
+
+    gates.append({
+        "id": 3,
+        "title": "البوابة 3: مصفوفة مواءمة الأهداف مع المخرجات (POs ⟷ PILOs)",
+        "description": "التحقق من أن كل هدف أكاديمي للبرنامج يحقق مخرجاً تعليمياً واحداً على الأقل.",
+        "passed": len(g3_errors) == 0,
+        "step": 3,
+        "step_link": "?step=3",
+        "errors": g3_errors,
+        "details": g3_details,
+    })
+
+    # -------------------------------------------------------------
+    # GATE 4: خارطة المنهاج وتسكيـن المقررات (Curriculum Map: I / M / A)
+    # -------------------------------------------------------------
+    g4_errors = []
+    g4_details = []
+    if pilos:
+        for p in pilos:
+            p_cm = list(p.course_mappings.all())
+            if not p_cm:
+                g4_errors.append(
+                    f"مخرج البرنامج ({p.plo_code}) غير مغطى بأي مقرر في خارطة المنهاج."
+                )
+            elif not any(cm.level == MappingPILOsWithCourse.Level.ADVANCED for cm in p_cm):
+                g4_errors.append(
+                    f"مخرج البرنامج ({p.plo_code}) غير مغطى بمستوى الإتقان/المتقدم (Advanced / A) في خارطة المنهاج."
+                )
+        if not g4_errors:
+            g4_details.append(
+                f"كافة مخرجات التعلم الـ ({len(pilos)}) مغطاة بمقررات حتى مستوى الإتقان المتقدم (Advanced / A)."
+            )
+    else:
+        g4_errors.append("لا توجد مخرجات تعلم لفحص تسكينها في خارطة المنهاج.")
+
+    gates.append({
+        "id": 4,
+        "title": "البوابة 4: خارطة المنهاج وتسكين المقررات ومستوى الإتقان (I / M / A)",
+        "description": "التأكد من تغطية المقررات الدراسية لجميع مخرجات التعلم ووصول كل مخرج لمستوى الإتقان (Advanced).",
+        "passed": len(g4_errors) == 0,
+        "step": 4,
+        "step_link": "?step=4",
+        "errors": g4_errors,
+        "details": g4_details,
+    })
+
+    # -------------------------------------------------------------
+    # GATE 5: الخطة الدراسية وتطابق الساعات المعتمدة
+    # -------------------------------------------------------------
+    g5_errors = []
+    g5_details = []
+    study_plan = (
+        StudyPlan.objects.filter(academic_program_id=program)
+        .order_by("-is_active", "-pk")
+        .first()
+    )
+    if not study_plan:
+        g5_errors.append("لا توجد خطة دراسية (StudyPlan) مرتبطة بالبرنامج.")
+    else:
+        plan_label = getattr(study_plan, "study_name", None) or getattr(study_plan, "plan_name", "الخطة الدراسية المعتمدة")
+        g5_details.append(f"الخطة الدراسية المسجلة: {plan_label} ({study_plan.total_credit_hours} ساعة).")
+        if program.total_credit_hours:
+            if study_plan.total_credit_hours != program.total_credit_hours:
+                g5_errors.append(
+                    f"إجمالي ساعات الخطة الدراسية ({study_plan.total_credit_hours}) لا يطابق إجمالي ساعات البرنامج للتخرج ({program.total_credit_hours})."
+                )
+            else:
+                g5_details.append(f"تطابق كامل لساعات التخرج المعتمدة ({program.total_credit_hours} ساعة).")
+
+    gates.append({
+        "id": 5,
+        "title": "البوابة 5: الخطة الدراسية وتطابق الساعات المعتمدة",
+        "description": "التحقق من وجود الخطة الدراسية الفعالة وتطابق إجمالي ساعاتها مع شروط التخرج بالبرنامج.",
+        "passed": len(g5_errors) == 0,
+        "step": 4,
+        "step_link": "?step=4",
+        "errors": g5_errors,
+        "details": g5_details,
+    })
+
+    passed_count = sum(1 for g in gates if g["passed"])
+    total_errors = sum(len(g["errors"]) for g in gates)
+
+    return {
+        "summary": {
+            "passed_count": passed_count,
+            "total_gates": len(gates),
+            "completion_percent": int((passed_count / len(gates)) * 100),
+            "is_all_passed": passed_count == len(gates),
+            "total_errors": total_errors,
+        },
+        "gates": gates,
+    }
+
+
+def validate_program_specification(spec: ProgramSpecification) -> list[str]:
+    """
+    بوابات التحقق الذكية قبل إرسال توصيف البرنامج للمراجعة والاعتماد:
+    تعتمد على audit_program_validation_gates وترجع قائمة الأخطاء لضمان التوافق التام.
+    """
+    audit = audit_program_validation_gates(spec)
+    all_errors = []
+    for g in audit["gates"]:
+        all_errors.extend(g["errors"])
+    return all_errors
 
 
 def validate_course_specification(course_spec: CourseSpecification) -> list[str]:
@@ -233,9 +372,15 @@ def promote_program_specification(spec: ProgramSpecification) -> dict[str, int]:
         academic_program_id=program, is_active=True
     ).exclude(pk=spec.pk).update(is_active=False, status=ApprovalStatus.ARCHIVED)
 
+    today = timezone.now().date()
     spec.status = ApprovalStatus.APPROVED
     spec.is_active = True
-    spec.save(update_fields=["status", "is_active", "updated"])
+    spec.last_approval_date = today
+    spec.save(update_fields=["status", "is_active", "last_approval_date", "updated"])
+
+    if not program.approval_date:
+        program.approval_date = today
+        program.save(update_fields=["approval_date", "updated"])
 
     # 1. Promote ObjectivesLinkingMapping -> app1.ProgramObjective
     derived_objs = ObjectivesLinkingMapping.objects.filter(
@@ -243,7 +388,7 @@ def promote_program_specification(spec: ProgramSpecification) -> dict[str, int]:
     ).order_by("order", "pk")
     for idx, dobj in enumerate(derived_objs, start=1):
         code = dobj.objective_code or f"PEO{idx}"
-        ProgramObjective.objects.update_or_create(
+        po_obj, _ = ProgramObjective.objects.update_or_create(
             academic_program_id=program,
             objective_id=code,
             defaults={
@@ -251,12 +396,16 @@ def promote_program_specification(spec: ProgramSpecification) -> dict[str, int]:
                 "order": dobj.order or idx,
             },
         )
+        if dobj.program_objective_id != po_obj.pk:
+            dobj.program_objective = po_obj
+            dobj.save(update_fields=["program_objective"])
         counts["objectives"] += 1
 
     # 2. Promote LearningOutcomesLinkingMapping -> app1.ProgramPILOs
     derived_pilos = LearningOutcomesLinkingMapping.objects.filter(
         program_specification_id=spec
     ).order_by("order", "pk")
+    pilo_by_dpilo_id = {}
     for idx, dpilo in enumerate(derived_pilos, start=1):
         if not dpilo.plo_code or not dpilo.final_version:
             continue
@@ -269,6 +418,10 @@ def promote_program_specification(spec: ProgramSpecification) -> dict[str, int]:
                 "order": dpilo.order or idx,
             },
         )
+        pilo_by_dpilo_id[dpilo.pk] = pilo_obj
+        if dpilo.program_pilo_id != pilo_obj.pk:
+            dpilo.program_pilo = pilo_obj
+            dpilo.save(update_fields=["program_pilo"])
         # Sync PO links if ObjectivesLinkingMapping links to this PILO
         linked_dobjs = ObjectivesLinkingMapping.objects.filter(
             program_specification_id=spec,
@@ -283,6 +436,40 @@ def promote_program_specification(spec: ProgramSpecification) -> dict[str, int]:
                 pilo_obj.objectives.set(promoted_pos)
         counts["pilos"] += 1
 
+    # 2b. Sync GraduateSpecification.pilos with promoted PILOs
+    from app1.models import GraduateAttribute
+    from app2.models import GraduateSpecification
+
+    for idx, gs in enumerate(
+        GraduateSpecification.objects.filter(program_specification_id=spec)
+        .prefetch_related("learning_outcomes_linking_id", "pilos")
+        .order_by("order", "pk"),
+        start=1,
+    ):
+        if not gs.graduate_attribute_id:
+            ga_obj = (
+                GraduateAttribute.objects.filter(
+                    academic_program_id=program, attribute_name=gs.title
+                ).first()
+            )
+            if not ga_obj:
+                ga_obj = GraduateAttribute.objects.create(
+                    academic_program_id=program,
+                    attribute_code=f"GA{idx}",
+                    attribute_name=gs.title,
+                    description=gs.description,
+                    order=gs.order or idx,
+                )
+            gs.graduate_attribute = ga_obj
+            gs.save(update_fields=["graduate_attribute"])
+        mapped_pilos = [
+            pilo_by_dpilo_id[dp.pk]
+            for dp in gs.learning_outcomes_linking_id.all()
+            if dp.pk in pilo_by_dpilo_id
+        ]
+        if mapped_pilos:
+            gs.pilos.add(*mapped_pilos)
+
     # 3. Update MappingPILOsWithCourse (app2 matrix) links to course & pilo
     draft_cells = MappingPILOsWithCourse.objects.filter(
         learning_outcomes_linking_id__program_specification_id=spec
@@ -294,11 +481,17 @@ def promote_program_specification(spec: ProgramSpecification) -> dict[str, int]:
             plo_code=p_code,
         ).first() if p_code else cell.pilo
         c_code = cell.courses_linking_id.course_code if cell.courses_linking_id else None
-        course_obj = (
-            Course.objects.filter(course_code=c_code).first()
-            if c_code
-            else cell.course
-        )
+        course_obj = cell.course
+        if not course_obj and cell.courses_linking_id and cell.courses_linking_id.program_course_id:
+            course_obj = cell.courses_linking_id.program_course
+        if not course_obj and c_code:
+            course_obj = (
+                Course.objects.filter(
+                    course_offering__study_plan__academic_program_id=program,
+                    course_code=c_code,
+                ).first()
+                or Course.objects.filter(course_code=c_code).first()
+            )
         if pilo_obj and course_obj:
             cell.course = course_obj
             cell.pilo = pilo_obj
@@ -336,11 +529,25 @@ def calculate_course_cilos_attainment(
     if academic_term is not None:
         assessments_qs = assessments_qs.filter(academic_term_id=academic_term)
 
+    offering = (
+        CourseOffering.objects.filter(course=course)
+        .select_related("study_plan__academic_program_id")
+        .first()
+    )
+    program = (
+        offering.study_plan.academic_program_id
+        if offering and offering.study_plan
+        else None
+    )
+    program_passing_grade = program.get_effective_passing_grade() if program else None
+
     cilo_results = []
     for cilo in cilos:
         target = getattr(cilo, "target_level", None)
         target_student_pct = float(target.student_percentage) if target else 60.0
-        target_grade_pct = float(target.grade_percentage) if target else 50.0
+        target_grade_pct = (
+            float(target.grade_percentage) if target else program_passing_grade
+        )
 
         questions = list(
             Question.objects.filter(
@@ -389,11 +596,14 @@ def calculate_course_cilos_attainment(
             (float(row["obtained"]) / max_mark_sum) * 100.0 for row in marks_qs
         ]
         n_students = len(student_percentages)
-        passed_count = sum(
-            1 for s_pct in student_percentages if s_pct + 1e-9 >= target_grade_pct
-        )
+        if target_grade_pct is not None:
+            passed_count = sum(
+                1 for s_pct in student_percentages if s_pct + 1e-9 >= target_grade_pct
+            )
+        else:
+            passed_count = 0
 
-        if n_students > 0:
+        if n_students > 0 and target_grade_pct is not None:
             attainment_pct = round((passed_count / n_students) * 100.0, 2)
             class_avg_pct = round(sum(student_percentages) / n_students, 2)
             is_attained = attainment_pct + 1e-9 >= target_student_pct
@@ -402,6 +612,11 @@ def calculate_course_cilos_attainment(
                 if is_attained
                 else "غير متحقق - يتطلب خطة تحسين (Not Attained)"
             )
+        elif n_students > 0:
+            attainment_pct = None
+            class_avg_pct = round(sum(student_percentages) / n_students, 2)
+            is_attained = None
+            status_label = "لم تُحدد عتبة نجاح للبرنامج أو المخرج"
         else:
             attainment_pct = None
             class_avg_pct = None

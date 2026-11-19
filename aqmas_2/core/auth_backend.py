@@ -23,42 +23,16 @@ class AqmasFlexibleAuthBackend(ModelBackend):
             return None
 
         User = get_user_model()
-        clean_user = username.strip().lower()
-        clean_pass = password.strip()
-
-        alias_map = {
-            "instructor": "prof_gameil",
-            "teacher": "prof_gameil",
-            "specifier": "it_specifier",
-            "hod": "hod_it",
-            "officer": "qa_officer",
-            "dean": "qa_dean",
-            "qa": "qa_dean",
-        }
-
-        target_usernames = [clean_user]
-        if clean_user in alias_map:
-            target_usernames.append(alias_map[clean_user])
-        for k, v in alias_map.items():
-            if v == clean_user:
-                target_usernames.append(k)
+        clean_user = username.strip()
 
         user = User.objects.filter(
-            Q(username__in=target_usernames) | Q(email__iexact=clean_user)
+            Q(username__iexact=clean_user) | Q(email__iexact=clean_user)
         ).first()
 
         if not user or not user.is_active:
             return None
 
-        if user.check_password(clean_pass):
-            return user
-
-        # كلمات المرور المعتمدة والمرنة للتجربة
-        fallback_passwords = {"aqmas123", "123456", "admin123", "123", "1234", user.username}
-        if user.is_superuser:
-            fallback_passwords.update({"admin", "123", "1234"})
-
-        if clean_pass in fallback_passwords:
+        if user.check_password(password):
             return user
 
         return None

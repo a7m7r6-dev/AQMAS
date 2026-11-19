@@ -3,6 +3,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.db import models, transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -11,7 +12,9 @@ from django.urls import reverse
 from app1.models import Course, CourseOffering
 from app3.models import CourseOutcomes, CourseSpecification
 from app4.models import Question, QuestionMark, SingleAssessment, Student
-from core.models import AcademicStaff, ApprovalStatus
+from core.context_processors import resolve_active_university
+from core.hierarchy import assert_course_access, get_actor_scope, resolve_course_lineage
+from core.models import AcademicStaff, ApprovalStatus, InstitutionProfile
 from core.permissions import role_required
 from core.services import (
     calculate_course_cilos_attainment,
@@ -23,14 +26,19 @@ from core.services import (
 def _get_scoped_assessments(request):
     staff = getattr(request.user, "academic_staff", None)
     qs = SingleAssessment.objects.select_related(
-        "course_id", "academic_year_id", "academic_term_id", "professor_id"
+        "course_id", "academic_year_id", "academic_term_id", "professor_id", "academic_program_id"
     )
-    if staff and not request.user.is_superuser:
-        assigned_courses = staff.assigned_courses.all()
-        qs = qs.filter(
-            models.Q(professor_id=staff) | models.Q(course_id__in=assigned_courses)
+    scope = get_actor_scope(staff, is_superuser=request.user.is_superuser)
+    if scope["is_unrestricted"]:
+        return qs
+    if staff and staff.role == AcademicStaff.Role.COURSE_INSTRUCTOR:
+        return qs.filter(
+            models.Q(professor_id=staff) | models.Q(course_id__in=scope["allowed_courses_qs"])
         ).distinct()
-    return qs
+    return qs.filter(
+        models.Q(academic_program_id__in=scope["allowed_programs_qs"])
+        | models.Q(course_id__in=scope["allowed_courses_qs"])
+    ).distinct()
 
 
 @role_required(AcademicStaff.Role.COURSE_INSTRUCTOR)
@@ -43,9 +51,13 @@ def exam_blueprint_view(request, assessment_id=None):
     if assessment_id:
         assessment = get_object_or_404(scoped_qs, pk=assessment_id)
     else:
-        assessment = scoped_qs.first() or SingleAssessment.objects.select_related(
-            "course_id", "academic_year_id", "academic_term_id", "professor_id"
-        ).first()
+        assessment = scoped_qs.first() or (
+            SingleAssessment.objects.select_related(
+                "course_id", "academic_year_id", "academic_term_id", "professor_id"
+            ).first()
+            if request.user.is_superuser
+            else None
+        )
         if not assessment:
             return render(
                 request,
@@ -54,9 +66,9 @@ def exam_blueprint_view(request, assessment_id=None):
                     "actor_badge": "INST",
                     "portal_name": "بوابة رصد درجات الطلاب (Students Grading Grid)",
                     "empty_title": "لا يوجد تقييم أو اختبار مسجل حالياً",
-                    "empty_message": "يرجى إنشاء وتوصيف المقرر ثم إضافة تقييم أو اختبار جديد للبدء برصد درجات الطلاب يدوياً أو عبر الإكسل.",
-                    "action_url": reverse("admin:app4_singleassessment_add"),
-                    "action_label": "إضافة تقييم جديد يدوياً",
+                    "empty_message": "يرجى استكمال توصيف المقرر وإضافة تقييم أو اختبار ضمن المقررات المسندة إليك أولاً.",
+                    "action_url": reverse("actor_instructor_home"),
+                    "action_label": "العودة لتوصيف المقرر",
                 },
             )
 
@@ -124,13 +136,15 @@ def exam_blueprint_view(request, assessment_id=None):
         return redirect("exam_blueprint", assessment_id=assessment.pk)
 
     blueprint = calculate_exam_blueprint(assessment)
-    all_assessments = SingleAssessment.objects.select_related("course_id").order_by("pk")
+    all_assessments = list(scoped_qs.order_by("course_id__course_code", "pk"))
+    course_lineage = resolve_course_lineage(course)
 
     context = {
         "active_nav": "blueprint",
         "assessment": assessment,
         "course": course,
         "course_spec": course_spec,
+        "course_lineage": course_lineage,
         "is_governance_locked": is_governance_locked,
         "cilos": cilos,
         "bloom_choices": Question.BloomLevel.choices,
@@ -150,9 +164,13 @@ def assessment_grading_view(request, assessment_id=None):
     if assessment_id:
         assessment = get_object_or_404(scoped_qs, pk=assessment_id)
     else:
-        assessment = scoped_qs.first() or SingleAssessment.objects.select_related(
-            "course_id", "academic_year_id", "academic_term_id", "professor_id"
-        ).first()
+        assessment = scoped_qs.first() or (
+            SingleAssessment.objects.select_related(
+                "course_id", "academic_year_id", "academic_term_id", "professor_id"
+            ).first()
+            if request.user.is_superuser
+            else None
+        )
         if not assessment:
             return render(
                 request,
@@ -161,9 +179,9 @@ def assessment_grading_view(request, assessment_id=None):
                     "actor_badge": "INST",
                     "portal_name": "بوابة رصد درجات الطلاب (Students Grading Grid)",
                     "empty_title": "لا يوجد تقييم أو اختبار مسجل حالياً",
-                    "empty_message": "يرجى إنشاء وتوصيف المقرر ثم إضافة تقييم أو اختبار جديد للبدء برصد درجات الطلاب يدوياً أو عبر الإكسل.",
-                    "action_url": reverse("admin:app4_singleassessment_add"),
-                    "action_label": "إضافة تقييم جديد يدوياً",
+                    "empty_message": "يرجى استكمال توصيف المقرر وإضافة تقييم ضمن المقررات المسندة إليك أولاً.",
+                    "action_url": reverse("actor_instructor_home"),
+                    "action_label": "العودة لتوصيف المقرر",
                 },
             )
 
@@ -255,6 +273,7 @@ def assessment_grading_view(request, assessment_id=None):
         for m in marks_qs
     }
 
+    pass_threshold = program.get_effective_passing_grade() if program else None
     total_max = sum(float(q.maximum_mark) for q in questions)
     student_rows = []
     for s in students:
@@ -268,23 +287,35 @@ def assessment_grading_view(request, assessment_id=None):
                 "mark": val,
             })
         pct = round((row_total / total_max) * 100.0, 1) if total_max > 0 else 0.0
+        eval_res = (
+            program.evaluate_percentage(pct)
+            if program
+            else {"symbol": "", "grade_ar": "", "is_passing": None}
+        )
         student_rows.append({
             "student": s,
             "cells": cells,
             "total": round(row_total, 2),
             "percentage": pct,
-            "passed": pct >= 50.0,
+            "passed": eval_res["is_passing"],
+            "grade_symbol": eval_res["symbol"],
+            "grade_ar": eval_res["grade_ar"],
         })
 
     attainment_summary = calculate_course_cilos_attainment(course)
+    all_assessments = list(scoped_qs.order_by("course_id__course_code", "pk"))
+    course_lineage = resolve_course_lineage(course)
 
     context = {
         "active_nav": "grading",
         "assessment": assessment,
         "course": course,
         "course_spec": course_spec,
+        "course_lineage": course_lineage,
+        "all_assessments": all_assessments,
         "is_governance_locked": is_governance_locked,
         "program": program,
+        "pass_threshold": pass_threshold,
         "questions": questions,
         "student_rows": student_rows,
         "total_max": total_max,
@@ -305,8 +336,20 @@ def export_grading_excel_view(request, assessment_id):
         .select_related("course_outcome")
         .order_by("question_number", "pk")
     )
-    offering = CourseOffering.objects.filter(course=course).select_related("study_plan__academic_program_id").first()
+    offering = (
+        CourseOffering.objects.filter(course=course)
+        .select_related(
+            "study_plan__academic_program_id__academic_unit_id__parent_unit_id__parent_unit_id"
+        )
+        .first()
+    )
     program = offering.study_plan.academic_program_id if offering else None
+    dept = program.academic_unit_id if program else None
+    faculty = dept.parent_unit_id if dept else None
+    univ = faculty.parent_unit_id if faculty else None
+    if not univ:
+        from core.context_processors import resolve_active_university
+        univ = resolve_active_university()
     students = list(
         Student.objects.filter(program=program).order_by("student_sequence_number", "university_number")
         if program else Student.objects.all().order_by("student_sequence_number", "university_number")
@@ -338,7 +381,10 @@ def export_grading_excel_view(request, assessment_id):
     right_align = Alignment(horizontal="right", vertical="center")
 
     ws.merge_cells("A1:H1")
-    ws["A1"] = "الجامعة اليمنية — مركز التطوير وضمان الجودة الأكاديمية"
+    inst = InstitutionProfile.get_active()
+    qa_center = (inst.qa_center_name_ar if inst and inst.qa_center_name_ar else "مركز التطوير وضمان الجودة")
+    univ_name = (inst.university_name_ar if inst and inst.university_name_ar else (univ.arabic_name if univ else ""))
+    ws["A1"] = f"{univ_name} — {qa_center}" if univ_name else qa_center
     ws["A1"].font = title_font
     ws["A1"].alignment = center_align
 
@@ -412,11 +458,27 @@ def export_grading_excel_view(request, assessment_id):
         c_pct.font = bold_font
         c_pct.fill = subtle_fill
 
-        c_res = ws.cell(row=r_idx, column=res_col, value="ناجح" if pct_val >= 50.0 else "راسب")
+        eval_res = (
+            program.evaluate_percentage(pct_val)
+            if program
+            else {"symbol": "", "is_passing": None}
+        )
+        sym = f" ({eval_res['symbol']})" if eval_res.get("symbol") else ""
+        if eval_res["is_passing"] is True:
+            res_text = f"ناجح{sym}"
+            res_fill = PatternFill(start_color="DCFCE7", fill_type="solid")
+        elif eval_res["is_passing"] is False:
+            res_text = f"راسب{sym}"
+            res_fill = PatternFill(start_color="FEE2E2", fill_type="solid")
+        else:
+            res_text = eval_res["symbol"] or "غير محدد"
+            res_fill = subtle_fill
+
+        c_res = ws.cell(row=r_idx, column=res_col, value=res_text)
         c_res.alignment = center_align
         c_res.border = thin_border
         c_res.font = bold_font
-        c_res.fill = PatternFill(start_color="DCFCE7" if pct_val >= 50.0 else "FEE2E2", fill_type="solid")
+        c_res.fill = res_fill
 
     ws.column_dimensions['A'].width = 6
     ws.column_dimensions['B'].width = 16
@@ -525,20 +587,32 @@ def import_grading_excel_view(request, assessment_id):
     return redirect("assessment_grading", assessment_id=assessment.pk)
 
 
+@login_required
 def attainment_report_view(request, course_id=None):
     """
     التقرير الشامل والرسوم البيانية لقياس تحقق مخرجات تعلم المقرر والبرنامج (CILOs & PILOs Attainment Report)
-    بديل كامل لشيتات التحليل والرسوم البيانية في ملف: قياس مخرجات تعلم المقرر - الجامعة اليمنية.xlsx
     """
+    staff = getattr(request.user, "academic_staff", None)
+    scope = get_actor_scope(staff, is_superuser=request.user.is_superuser)
     if course_id:
         course = get_object_or_404(Course, pk=course_id)
     else:
-        first_assessment = SingleAssessment.objects.select_related("course_id").first()
+        assessment_qs = SingleAssessment.objects.select_related("course_id")
+        if not scope["is_unrestricted"]:
+            assessment_qs = assessment_qs.filter(course_id__in=scope["allowed_courses_qs"])
+        first_assessment = assessment_qs.first()
         if first_assessment:
             course = first_assessment.course_id
         else:
-            course = Course.objects.first()
+            course = (
+                Course.objects.first()
+                if scope["is_unrestricted"]
+                else scope["allowed_courses_qs"].first()
+            )
             if not course:
+                denied = assert_course_access(request, None)
+                if denied:
+                    return denied
                 return render(
                     request,
                     "components/empty_workspace.html",
@@ -552,6 +626,10 @@ def attainment_report_view(request, course_id=None):
                     },
                 )
 
+    denied = assert_course_access(request, course)
+    if denied:
+        return denied
+
     offering = (
         CourseOffering.objects.filter(course=course)
         .select_related(
@@ -564,7 +642,7 @@ def attainment_report_view(request, course_id=None):
     program = offering.study_plan.academic_program_id if offering else None
     dept = program.academic_unit_id if program else None
     faculty = dept.parent_unit_id if dept else None
-    univ = faculty.parent_unit_id if faculty else None
+    univ = (faculty.parent_unit_id if faculty else None) or resolve_active_university()
 
     assessment = (
         SingleAssessment.objects.filter(course_id=course)

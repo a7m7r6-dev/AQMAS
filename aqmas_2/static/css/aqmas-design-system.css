@@ -579,6 +579,200 @@ button, input, select, textarea, table, .aqmas-btn, .aqmas-badge {
     border-color: #FECDD3;
 }
 
+/* ==================== نظام الإشعارات والشارات الرسمية (Notifications & Badges) ==================== */
+.nav-counter-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    background: #F59E0B;
+    color: #0F172A;
+    margin-right: 4px;
+}
+
+.notif-bell-wrap {
+    position: relative;
+}
+
+.notif-bell-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.08);
+    color: #FFFFFF;
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.notif-bell-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(186, 230, 253, 0.55);
+}
+
+.notif-bell-count {
+    position: absolute;
+    top: -5px;
+    left: -5px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #EF4444;
+    color: #FFFFFF;
+    font-size: 10.5px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--navy-900);
+}
+
+.notif-dropdown {
+    display: none;
+    position: absolute;
+    left: 0;
+    top: calc(100% + 10px);
+    width: 360px;
+    max-width: calc(100vw - 24px);
+    background: #FFFFFF;
+    color: var(--text-primary);
+    border: 1px solid var(--border-medium);
+    border-radius: 12px;
+    box-shadow: 0 18px 42px rgba(9, 27, 50, 0.22);
+    z-index: 2000;
+    overflow: hidden;
+}
+
+.notif-dropdown.open {
+    display: block;
+}
+
+.notif-dropdown-header {
+    padding: 12px 16px;
+    background: #F8FAFC;
+    border-bottom: 1px solid var(--border-light);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--navy-900);
+}
+
+.notif-dropdown-list {
+    max-height: 340px;
+    overflow-y: auto;
+}
+
+.notif-item-row {
+    padding: 11px 15px;
+    border-bottom: 1px solid var(--border-light);
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    transition: background 0.15s ease;
+}
+
+.notif-item-row:hover {
+    background: #F8FAFC;
+}
+
+.notif-item-row.unread {
+    background: #EFF6FF;
+    border-right: 3px solid var(--navy-700);
+}
+
+.notif-dropdown-footer {
+    padding: 10px 14px;
+    background: #F8FAFC;
+    border-top: 1px solid var(--border-light);
+    text-align: center;
+}
+
+/* ==================== بطاقات القرار والملاحظات الرسمية ==================== */
+.decision-action-bar {
+    background: #FFFFFF;
+    border: 1px solid #BFDBFE;
+    border-right: 5px solid var(--navy-800);
+    border-radius: var(--radius-md);
+    padding: 16px 20px;
+    margin-bottom: 18px;
+    box-shadow: var(--shadow-sm);
+}
+
+.decision-action-bar.qa-officer-bar {
+    border-color: #A7F3D0;
+    border-right-color: var(--emerald-600);
+    background: #F0FDF4;
+}
+
+.decision-action-bar.reviewer-bar {
+    border-color: #FDE68A;
+    border-right-color: var(--amber-600);
+    background: #FFFBEB;
+}
+
+.review-note-card {
+    background: #FFFFFF;
+    border: 1px solid var(--border-light);
+    border-right: 4px solid var(--navy-800);
+    border-radius: 8px;
+    padding: 12px 15px;
+    margin-bottom: 10px;
+}
+
+.review-note-card.is-resolved {
+    background: #F8FAFC;
+    border-right-color: #10B981;
+    opacity: 0.85;
+}
+
+.review-note-card.is-decision {
+    border-right-color: #D97706;
+    background: #FFFDF5;
+}
+
+.specifier-prog-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    gap: 16px;
+}
+
+.specifier-prog-card {
+    background: #FFFFFF;
+    border: 1px solid var(--border-medium);
+    border-top: 4px solid var(--navy-800);
+    border-radius: 10px;
+    padding: 18px 20px;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.specifier-prog-card.is-returned {
+    border-top-color: #DC2626;
+}
+
+.specifier-prog-card.is-approved {
+    border-top-color: #059669;
+}
+
+.specifier-prog-card.is-in-review {
+    border-top-color: #D97706;
+}
+
 @media print {
     .aqmas-actor-header,
     .aqmas-stepper,

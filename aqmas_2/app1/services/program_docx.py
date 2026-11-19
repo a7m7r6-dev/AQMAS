@@ -30,10 +30,10 @@ from app1.models import (
     GraduateAttribute,
     FacilityRequired,
     ProgramAssessment,
-    StudyPlan,
-    CourseOffering,
+    ProgramGradingScale,
 )
-from app2.models import ProgramSpecification, ReferenceProgram, MappingPILOsWithCourse
+from app1.services.study_plan_helpers import build_study_plan_context
+from app2.models import ProgramSpecification, MappingPILOsWithCourse, ReferenceProgram
 
 
 def generate_program_specification_docx(program_id=None):
@@ -61,10 +61,22 @@ def generate_program_specification_docx(program_id=None):
     doc = docx.Document()
 
     # 1. الترويسة والعنوان الرئيسي
+    version_label = f"v{spec.version_number}" if spec else "مسودة أولية"
+    issue_label = (
+        spec.last_approval_date.strftime("%Y-%m-%d")
+        if spec and spec.last_approval_date
+        else (getattr(spec, "academic_year", None) if spec else None)
+    )
     add_document_header(
         doc,
-        f"وثيقة توصيف {program.name}",
-        f"{program.program_name} — الإصدار الأكاديمي المعتمد {spec.version_number if spec else '2025'}",
+        f"وثيقة توصيف {program.program_name}",
+        f"{program.program_name} — الإصدار {version_label}",
+        university_name=univ.arabic_name if univ else None,
+        issue_date=issue_label,
+        faculty_name=faculty.arabic_name if faculty else "",
+        dept_name=dept.arabic_name if dept else "",
+        faculty_name_en=(faculty.english_name or "") if faculty else "",
+        dept_name_en=(dept.english_name or "") if dept else "",
     )
 
     # ---------------------------------------------------------
@@ -77,21 +89,33 @@ def generate_program_specification_docx(program_id=None):
     t1.rows[0].cells[0].paragraphs[0].text = "البيان / العنصر الأكاديمي"
     t1.rows[0].cells[1].paragraphs[0].text = "التفاصيل والمواصفات المعتمدة"
 
+    duration_semesters_str = (
+        f" ({spec.duration_semesters} فصول دراسية)"
+        if spec and spec.duration_semesters
+        else ""
+    )
+    team_str = "—"
+    if spec:
+        if spec.preparation_team.exists():
+            team_str = "، ".join(m.full_name for m in spec.preparation_team.all())
+        elif spec.prepared_by:
+            team_str = spec.prepared_by
+
     t1_rows = [
-        ("عنوان البرنامج والمؤهل الممنوح", f"{program.name} ({program.degree_awarded})"),
-        ("الكلية المسؤولة عن منح الدرجة", faculty.name if faculty else "كلية الهندسة وعلوم الحاسوب"),
-        ("القسم المسؤول عن تنفيذ البرنامج", dept.name if dept else "قسم تكنولوجيا المعلومات"),
-        ("طبيعة البرنامج", spec.program_type if spec else "مستقل (Independent)"),
-        ("لغة تدريس البرنامج", spec.language_of_instruction if spec else "الإنجليزية والعربية"),
-        ("نظام الدراسة", spec.study_system if spec else "فصلي (Semesters)"),
-        ("نظام الحضور", spec.attendance_system if spec else "انتظام كلي إلزامي (Compulsory Attendance)"),
-        ("المدة المطلوبة للتخرج", f"{program.duration_years} سنوات (8 فصول دراسية معتمدة)"),
-        ("إجمالي الساعات المعتمدة", f"{program.total_credit_hours} ساعة معتمدة"),
-        ("مكان تنفيذ البرنامج", spec.place_implementation if spec else "الحرم الجامعي الرئيسي - صنعاء"),
-        ("سنة بدء البرنامج", "2019/2020م"),
-        ("شروط القبول والقيد", spec.admission_qualifications if spec else "الثانوية العامة - علمي بمعدل لا يقل عن 70% واجتياز المفاضلة."),
-        ("متطلبات التخرج", spec.graduation_requirements if spec else "اجتياز 136 ساعة معتمدة بنجاح بمعدل لا يقل عن 2.0 من 4.0 ومشروع التخرج."),
-        ("فريق إعداد وثيقة التوصيف", spec.prepared_by if spec else "د. عبدالرحمن الهادي و د. عبدالحميد اليدومي"),
+        ("عنوان البرنامج والمؤهل الممنوح", f"{program.program_name} ({program.degree_awarded})"),
+        ("الكلية المسؤولة عن منح الدرجة", faculty.arabic_name if faculty else "—"),
+        ("القسم المسؤول عن تنفيذ البرنامج", dept.arabic_name if dept else "—"),
+        ("طبيعة البرنامج", spec.program_type if spec and spec.program_type else "—"),
+        ("لغة تدريس البرنامج", spec.language_of_instruction if spec and spec.language_of_instruction else "—"),
+        ("نظام الدراسة", spec.get_study_system_display() if spec and spec.study_system else "—"),
+        ("نظام الحضور", spec.get_attendance_system_display() if spec and spec.attendance_system else "—"),
+        ("المدة المطلوبة للتخرج", f"{program.duration_years} سنوات{duration_semesters_str}" if program.duration_years else "—"),
+        ("إجمالي الساعات المعتمدة", f"{program.total_credit_hours} ساعة معتمدة" if program.total_credit_hours else "—"),
+        ("مكان تنفيذ البرنامج", spec.place_implementation if spec and spec.place_implementation else "—"),
+        ("سنة بدء البرنامج", spec.beginning_of_study_year.strftime("%Y") if spec and spec.beginning_of_study_year else "—"),
+        ("شروط القبول والقيد", spec.admission_qualifications if spec and spec.admission_qualifications else "—"),
+        ("متطلبات التخرج", spec.graduation_requirements if spec and spec.graduation_requirements else "—"),
+        ("فريق إعداد وثيقة التوصيف", team_str),
     ]
     for label, val in t1_rows:
         row = t1.add_row()
@@ -106,10 +130,7 @@ def generate_program_specification_docx(program_id=None):
     add_section_heading(doc, "2- مقدمة البرنامج (Introduction)")
     p_intro = doc.add_paragraph()
     set_rtl(p_intro)
-    intro_text = spec.introduction if spec and spec.introduction else (
-        "يعد هذا البرنامج من البرامج الأكاديمية النوعية الرائدة التي تلبي حاجة سوق العمل والتحول الرقمي "
-        "في الجمهورية اليمنية والإقليم، مصمماً وفق أحدث المعايير الوطنية NARS والمعايير الدولية ACM/IEEE."
-    )
+    intro_text = spec.introduction if spec and spec.introduction else "—"
     p_intro.add_run(intro_text)
 
     # ---------------------------------------------------------
@@ -119,7 +140,7 @@ def generate_program_specification_docx(program_id=None):
         add_section_heading(doc, "3- رؤية ورسالة وقيم وأهداف الجامعة (University VMO)")
         p_u = doc.add_paragraph()
         set_rtl(p_u)
-        p_u.add_run(f"• الرؤية: {univ.vision}\n• الرسالة: {univ.mission}\n• القيم: {univ.values}")
+        p_u.add_run(f"• الرؤية: {univ.vision or '—'}\n• الرسالة: {univ.mission or '—'}\n• القيم: {univ.values or '—'}")
         u_objs = AcademicUnitObjective.objects.filter(academic_unit_id=univ).order_by("order")
         if u_objs.exists():
             p_uo = doc.add_paragraph()
@@ -133,7 +154,7 @@ def generate_program_specification_docx(program_id=None):
         add_section_heading(doc, "4- رؤية ورسالة وأهداف الكلية (Faculty VMO)")
         p_f = doc.add_paragraph()
         set_rtl(p_f)
-        p_f.add_run(f"• الرؤية: {faculty.vision}\n• الرسالة: {faculty.mission}\n• القيم: {faculty.values}")
+        p_f.add_run(f"• الرؤية: {faculty.vision or '—'}\n• الرسالة: {faculty.mission or '—'}\n• القيم: {faculty.values or '—'}")
         f_objs = AcademicUnitObjective.objects.filter(academic_unit_id=faculty).order_by("order")
         if f_objs.exists():
             p_fo = doc.add_paragraph()
@@ -147,7 +168,7 @@ def generate_program_specification_docx(program_id=None):
         add_section_heading(doc, "5- رؤية ورسالة وأهداف القسم (Department VMO)")
         p_d = doc.add_paragraph()
         set_rtl(p_d)
-        p_d.add_run(f"• الرؤية: {dept.vision}\n• الرسالة: {dept.mission}")
+        p_d.add_run(f"• الرؤية: {dept.vision or '—'}\n• الرسالة: {dept.mission or '—'}")
         d_objs = AcademicUnitObjective.objects.filter(academic_unit_id=dept).order_by("order")
         if d_objs.exists():
             p_do = doc.add_paragraph()
@@ -160,7 +181,7 @@ def generate_program_specification_docx(program_id=None):
     add_section_heading(doc, "6- رسالة وأهداف البرنامج (Program Mission & Objectives)")
     p_pm = doc.add_paragraph()
     set_rtl(p_pm)
-    p_pm.add_run(f"• رسالة البرنامج: {program.mission}")
+    p_pm.add_run(f"• رسالة البرنامج: {program.mission or '—'}")
 
     prog_objs = ProgramObjective.objects.filter(academic_program_id=program).order_by("order", "objective_id")
     if prog_objs.exists():
@@ -173,22 +194,30 @@ def generate_program_specification_docx(program_id=None):
             r = t_po.add_row()
             style_table_cell(r.cells[0], fill_hex="F8FAFC", bold=True, font_size=9, align=WD_ALIGN_PARAGRAPH.CENTER)
             style_table_cell(r.cells[1], font_size=9.5)
-            r.cells[0].paragraphs[0].text = po.objective_id or po.name
+            r.cells[0].paragraphs[0].text = po.objective_id or ""
             r.cells[1].paragraphs[0].text = po.objective_text
 
     # ---------------------------------------------------------
     # 7. المرجعيات الأكاديمية للبرنامج (Program References)
     # ---------------------------------------------------------
     add_section_heading(doc, "7- المرجعيات الأكاديمية والمعايير القياسية (Program References)")
+    refs = (
+        list(ReferenceProgram.objects.filter(program_specification_id=spec).order_by("reference_type", "pk"))
+        if spec
+        else []
+    )
     p_ref = doc.add_paragraph()
     set_rtl(p_ref)
-    p_ref.add_run(
-        "يستند البرنامج في بنائه وتوصيفه إلى المرجعيات الوطنية والدولية التالية:\n"
-        "1. المعايير الأكاديمية المرجعية الوطنية لبرامج تكنولوجيا المعلومات (NARS-IT) الصادرة عن مجلس الاعتماد CAQA.\n"
-        "2. المعايير المرجعية الدولية لهيئة الحوسبة الدولية ACM/IEEE Curriculum Guidelines for IT.\n"
-        "3. معايير هيئة الاعتماد الدولية للهندسة والتكنولوجيا ABET (Computing Accreditation Commission).\n"
-        "4. دراسة مقارنة ومسح شامل لبرامج مرجعية إقليمية ودولية (جامعة الملك فهد للبترول والمعادن KFUPM، جامعة القاهرة، جامعة مالايا UM)."
-    )
+    if refs:
+        ref_lines = ["يستند البرنامج في بنائه وتوصيفه إلى المرجعيات المسجلة في قاعدة البيانات:"]
+        for idx, ref in enumerate(refs, start=1):
+            label = ref.university_name or ref.program_accrediting_body or "مرجع أكاديمي"
+            country_part = f" ({ref.country})" if ref.country else ""
+            body_part = f" — {ref.program_accrediting_body}" if ref.program_accrediting_body and ref.university_name else ""
+            ref_lines.append(f"{idx}. {label}{country_part}{body_part}")
+        p_ref.add_run("\n".join(ref_lines))
+    else:
+        p_ref.add_run("لا توجد مرجعيات أكاديمية مسجلة لهذا البرنامج في قاعدة البيانات حتى الآن.")
 
     # ---------------------------------------------------------
     # 8. مواصفات المتخرج (Graduate Attributes)
@@ -265,62 +294,71 @@ def generate_program_specification_docx(program_id=None):
     # 11. الخطة الدراسية الكاملة لـ 4 سنوات ومقررات البرنامج
     # ---------------------------------------------------------
     add_section_heading(doc, "11- الخطة الدراسية وتوزيع المقررات على المستويات (Study Plan)")
-    study_plan = StudyPlan.objects.filter(academic_program_id=program).first()
-    if study_plan:
-        offerings = (
-            CourseOffering.objects.filter(study_plan=study_plan)
-            .select_related("course", "course__pre_request", "academic_level", "domain")
-            .order_by("academic_level__order", "order")
-        )
-        if offerings.exists():
-            t_plan = doc.add_table(rows=1, cols=8)
-            set_table_rtl(t_plan)
-            apply_header_row_style(t_plan.rows[0])
-            headers = ["المستوى-الفصل", "رمز المقرر", "اسم المقرر باللغة العربية", "Course Name", "معتمدة", "نظري", "عملي", "المتطلب السابق"]
-            for idx, h in enumerate(headers):
-                t_plan.rows[0].cells[idx].paragraphs[0].text = h
+    plan_ctx = build_study_plan_context(program, include_empty_req_rows=True)
+    study_plan = plan_ctx["study_plan"]
+    offerings = plan_ctx["offerings"]
+    structured_levels = plan_ctx["structured_levels"]
+    elective_groups = plan_ctx["elective_groups"]
 
-            seen_elec_docx = set()
-            for off in offerings:
-                c = off.course
-                lvl = off.academic_level
-                term_key = (lvl.level_number if lvl else 0, lvl.semester_number if lvl else 0)
-                is_elec = bool(c.is_elective or c.course_type_1 == Course.CourseType1.OPTIONAL)
+    if structured_levels:
+        t_plan = doc.add_table(rows=1, cols=8)
+        set_table_rtl(t_plan)
+        apply_header_row_style(t_plan.rows[0])
+        headers = ["المستوى-الفصل", "رمز المقرر", "اسم المقرر باللغة العربية", "Course Name", "معتمدة", "نظري", "عملي", "المتطلب السابق"]
+        for idx, h in enumerate(headers):
+            t_plan.rows[0].cells[idx].paragraphs[0].text = h
 
-                if is_elec:
-                    grp_num = getattr(c, "elective_group", 1) or 1
-                    if (term_key, grp_num) in seen_elec_docx:
-                        continue
-                    seen_elec_docx.add((term_key, grp_num))
+        for lvl in structured_levels:
+            for sem in lvl["semesters"]:
+                for item in sem["items"]:
+                    c = item.course
                     r = t_plan.add_row()
                     for cell in r.cells:
                         style_table_cell(cell, font_size=8.5)
-                    r.cells[0].paragraphs[0].text = f"{lvl.level_number}-{lvl.semester_number}" if lvl else "—"
-                    r.cells[1].paragraphs[0].text = f"IT{term_key[0]}{term_key[1]}E{grp_num}"
-                    r.cells[2].paragraphs[0].text = f"مقرر اختياري ({grp_num})"
-                    r.cells[3].paragraphs[0].text = f"Elective Course ({grp_num})"
-                    r.cells[4].paragraphs[0].text = str(int(c.credit_hours) if float(c.credit_hours or 3).is_integer() else c.credit_hours)
-                    r.cells[5].paragraphs[0].text = str(c.lecture_hours or 2)
-                    r.cells[6].paragraphs[0].text = str(c.practical_hours or c.lab_hours or 2)
-                    r.cells[7].paragraphs[0].text = "—"
-                else:
-                    r = t_plan.add_row()
-                    for cell in r.cells:
-                        style_table_cell(cell, font_size=8.5)
-                    r.cells[0].paragraphs[0].text = f"{lvl.level_number}-{lvl.semester_number}" if lvl else "—"
+                    r.cells[0].paragraphs[0].text = f"{lvl['level_number']}-{sem['semester_number']}"
                     r.cells[1].paragraphs[0].text = c.course_code
-                    r.cells[2].paragraphs[0].text = c.arabic_name or c.name
+                    r.cells[2].paragraphs[0].text = c.arabic_name or c.course_name
                     r.cells[3].paragraphs[0].text = c.english_name or c.course_name
                     r.cells[4].paragraphs[0].text = str(c.credit_hours)
                     r.cells[5].paragraphs[0].text = str(c.lecture_hours)
-                    r.cells[6].paragraphs[0].text = str(c.practical_hours or c.lab_hours)
-                    r.cells[7].paragraphs[0].text = c.pre_request.course_code if c.pre_request else "—"
+                    r.cells[6].paragraphs[0].text = str(getattr(item, "p_hours", c.practical_hours or c.lab_hours))
+                    r.cells[7].paragraphs[0].text = item.prerequisite
+
+    if elective_groups:
+        p_elec_h = doc.add_paragraph()
+        set_rtl(p_elec_h)
+        p_elec_h.add_run("• جدول المقررات الاختيارية للبرنامج (مقرر اختياري 1 ومقرر اختياري 2):").bold = True
+
+        t_elec = doc.add_table(rows=1, cols=8)
+        set_table_rtl(t_elec)
+        apply_header_row_style(t_elec.rows[0])
+        e_headers = ["المستوى-الفصل", "رمز المقرر", "اسم المقرر باللغة العربية", "Course Name", "معتمدة", "نظري", "عملي", "المتطلب السابق"]
+        for idx, h in enumerate(e_headers):
+            t_elec.rows[0].cells[idx].paragraphs[0].text = h
+
+        for grp in elective_groups:
+            grp_row = t_elec.add_row()
+            merged = grp_row.cells[0].merge(grp_row.cells[7])
+            style_table_cell(merged, fill_hex="DCFCE7", bold=True, font_size=9)
+            merged.paragraphs[0].text = f"📌 {grp['slot_name_ar']} — {grp['title_ar']} ({grp['instruction_ar']})"
+            for c_item in grp["courses"]:
+                r = t_elec.add_row()
+                for cell in r.cells:
+                    style_table_cell(cell, font_size=8.5)
+                r.cells[0].paragraphs[0].text = c_item["term"]
+                r.cells[1].paragraphs[0].text = c_item["code"]
+                r.cells[2].paragraphs[0].text = c_item["name_ar"]
+                r.cells[3].paragraphs[0].text = c_item["name_en"]
+                r.cells[4].paragraphs[0].text = str(c_item["ch"])
+                r.cells[5].paragraphs[0].text = str(c_item["l"])
+                r.cells[6].paragraphs[0].text = str(c_item["p"])
+                r.cells[7].paragraphs[0].text = c_item["prereq"]
 
     # ---------------------------------------------------------
     # 12. خارطة المنهاج (Curriculum Map)
     # ---------------------------------------------------------
     add_section_heading(doc, "12- خارطة المنهاج ومصفوفة مواءمة المقررات مع مخرجات البرنامج (Curriculum Map)")
-    c_maps = MappingPILOsWithCourse.objects.filter(course__course_offering__study_plan=study_plan).select_related("course", "pilo")
+    c_maps = MappingPILOsWithCourse.objects.filter(course__course_offering__study_plan=study_plan).select_related("course", "pilo") if study_plan else MappingPILOsWithCourse.objects.none()
     if c_maps.exists():
         pilo_codes = list(pilos.values_list("plo_code", flat=True))
         t_cmap = doc.add_table(rows=1, cols=len(pilo_codes) + 2)
@@ -336,22 +374,22 @@ def generate_program_specification_docx(program_id=None):
         for cm in c_maps:
             c_pilo_dict.setdefault(cm.course.course_code, set()).add(cm.pilo.plo_code)
 
-        for off in offerings[:20]:  # عرض أبرز المقررات في المصفوفة
+        for off in offerings:
             c = off.course
             r = t_cmap.add_row()
             style_table_cell(r.cells[0], fill_hex="F8FAFC", bold=True, font_size=8, align=WD_ALIGN_PARAGRAPH.CENTER)
             style_table_cell(r.cells[1], font_size=8)
             r.cells[0].paragraphs[0].text = c.course_code
-            r.cells[1].paragraphs[0].text = c.arabic_name or c.name
+            r.cells[1].paragraphs[0].text = c.arabic_name or c.course_name
             linked_set = c_pilo_dict.get(c.course_code, set())
             for idx, p_code in enumerate(pilo_codes):
                 style_table_cell(r.cells[idx + 2], font_size=8, align=WD_ALIGN_PARAGRAPH.CENTER)
                 r.cells[idx + 2].paragraphs[0].text = "✓" if p_code in linked_set else ""
 
     # ---------------------------------------------------------
-    # 13. التسهيلات وسياسات البرنامج
+    # 13. التسهيلات وسياسات البرنامج ونظام التقديرات
     # ---------------------------------------------------------
-    add_section_heading(doc, "13- التسهيلات والسياسات الأكاديمية للبرنامج")
+    add_section_heading(doc, "13- التسهيلات والسياسات الأكاديمية ونظام التقديرات للبرنامج")
     policies = ProgramPolicy.objects.filter(academic_program_id=program)
     if policies.exists():
         for pol in policies:
@@ -360,6 +398,31 @@ def generate_program_specification_docx(program_id=None):
             r_pt = p_p.add_run(f"• {pol.policy_title}: ")
             r_pt.bold = True
             p_p.add_run(pol.policy_text)
+
+    effective_pass = program.get_effective_passing_grade()
+    grading_scales = list(
+        ProgramGradingScale.objects.filter(academic_program_id=program).order_by("-min_score", "order", "pk")
+    )
+    if effective_pass is not None or grading_scales:
+        p_gs_h = doc.add_paragraph()
+        set_rtl(p_gs_h)
+        pass_label = f" (الحد الأدنى للنجاح: {effective_pass:g}%)" if effective_pass is not None else ""
+        p_gs_h.add_run(f"• سلم التقديرات ودرجة النجاح المعتمدة للبرنامج{pass_label}:").bold = True
+        if grading_scales:
+            t_gs = doc.add_table(rows=1, cols=5)
+            set_table_rtl(t_gs)
+            apply_header_row_style(t_gs.rows[0])
+            for idx, h in enumerate(["النسبة المئوية (%)", "الرمز", "التقدير بالعربية", "Grade (EN)", "الحالة"]):
+                t_gs.rows[0].cells[idx].paragraphs[0].text = h
+            for gs in grading_scales:
+                r = t_gs.add_row()
+                for cell in r.cells:
+                    style_table_cell(cell, font_size=9, align=WD_ALIGN_PARAGRAPH.CENTER)
+                r.cells[0].paragraphs[0].text = f"{gs.range_display}%"
+                r.cells[1].paragraphs[0].text = gs.symbol
+                r.cells[2].paragraphs[0].text = gs.grade_ar
+                r.cells[3].paragraphs[0].text = gs.grade_en or "—"
+                r.cells[4].paragraphs[0].text = "ناجح (Pass)" if gs.is_passing else "راسب (Fail)"
 
     # التجهيزات والمرافق المطلوبة (Facilities Required)
     facilities = FacilityRequired.objects.filter(academic_program_id=program)

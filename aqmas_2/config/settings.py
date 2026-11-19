@@ -8,9 +8,11 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "aqmas-dev-key")
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 
 ALLOWED_HOSTS = [
-    x
-    for x in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,testserver,*").split(",")
-    if x
+    x.strip()
+    for x in os.environ.get(
+        "DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost,[::1],testserver"
+    ).split(",")
+    if x.strip()
 ]
 
 INSTALLED_APPS = [
@@ -79,7 +81,7 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-LANGUAGE_CODE = "en-us"
+LANGUAGE_CODE = "ar"
 TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
@@ -88,4 +90,13 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
+MEDIA_URL = "media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# التطوير المحلي يعمل عبر HTTP القياسي (http://127.0.0.1:8000/ أو http://localhost:8000/)
+SECURE_SSL_REDIRECT = False
+SECURE_HSTS_SECONDS = 0
+SESSION_COOKIE_SECURE = False
+CSRF_COOKIE_SECURE = False

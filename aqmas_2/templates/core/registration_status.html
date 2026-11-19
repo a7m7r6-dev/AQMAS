@@ -357,7 +357,7 @@
             </div>
             <div class="info-cell">
                 <label>القسم / الوحدة الأكاديمية</label>
-                <div>{{ staff.academic_unit.name|default:"غير محدد" }}</div>
+                <div>{{ staff.academic_unit.arabic_name|default:"غير محدد" }}</div>
             </div>
             <div class="info-cell">
                 <label>رقم الهاتف</label>
@@ -427,11 +427,19 @@
                     <div class="aqmas-field">
                         <label>القسم الأكاديمي</label>
                         <select name="academic_unit" class="aqmas-select" required>
-                            {% for unit in all_units %}
-                            <option value="{{ unit.pk }}" {% if staff.academic_unit_id == unit.pk %}selected{% endif %}>
-                                {{ unit.name }}
-                            </option>
-                            {% endfor %}
+                            {% if unit_tree %}
+                                {% for item in unit_tree %}
+                                <option value="{{ item.unit.pk }}" {% if staff.academic_unit_id == item.unit.pk %}selected{% endif %}>
+                                    {{ item.indent_label }}
+                                </option>
+                                {% endfor %}
+                            {% else %}
+                                {% for unit in all_units %}
+                                <option value="{{ unit.pk }}" {% if staff.academic_unit_id == unit.pk %}selected{% endif %}>
+                                    {{ unit.arabic_name }}
+                                </option>
+                                {% endfor %}
+                            {% endif %}
                         </select>
                     </div>
                     <div class="aqmas-field" style="grid-column: span 2;">

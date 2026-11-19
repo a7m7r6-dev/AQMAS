@@ -70,6 +70,23 @@
 {% endblock %}
 
 {% block content %}
+<div class="aqmas-card no-print" style="padding: 10px 16px; margin-bottom: 14px; border-right: 5px solid #059669; background: #f8fafc; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+    <div style="font-size: 12px; color: #475569; font-weight: 700;">
+        🏛️ التسلسل الهرمي: <strong style="color: #0f2942;">{{ course_lineage.course_label|default:course.course_code }}</strong>
+    </div>
+    {% if all_assessments|length > 1 %}
+    <div style="display: flex; align-items: center; gap: 8px;">
+        <label style="font-size: 12px; font-weight: 700; color: #334155;">تبديل التقييم/المقرر:</label>
+        <select class="aqmas-select" style="width: auto; min-width: 240px; font-size: 12px;" onchange="if(this.value){window.location.href=this.value;}">
+            {% for a in all_assessments %}
+                <option value="{% url 'assessment_grading' a.pk %}" {% if a.pk == assessment.pk %}selected{% endif %}>
+                    {{ a.course_id.course_code }} — {{ a.exam_name }}
+                </option>
+            {% endfor %}
+        </select>
+    </div>
+    {% endif %}
+</div>
 {% if is_governance_locked %}
 <div class="validation-gate-card has-errors no-print" style="margin-bottom: 16px;">
     <div>
@@ -197,6 +214,7 @@
                         {% endfor %}
                         <th rowspan="3" class="th-navy" style="width: 8%;">المجموع ({{ total_max }})</th>
                         <th rowspan="3" class="th-navy" style="width: 8%;">النسبة (%)</th>
+                        <th rowspan="3" class="th-navy" style="width: 11%;">التقدير / النتيجة{% if pass_threshold %} (≥{{ pass_threshold|floatformat:"-2" }}%){% endif %}</th>
                     </tr>
                     <tr>
                         {% for q in questions %}
@@ -234,10 +252,20 @@
                             row.total }}</td>
                         <td class="row-pct" style="font-weight: 900; background: #f0f9ff; text-align: center;">{{
                             row.percentage }}%</td>
+                        <td style="text-align: center; font-weight: 800;">
+                            {% if row.grade_symbol %}<span class="aqmas-badge aqmas-badge-code">{{ row.grade_symbol }}</span> {% endif %}
+                            {% if row.passed is True %}
+                                <span class="aqmas-badge aqmas-badge-approved">ناجح</span>
+                            {% elif row.passed is False %}
+                                <span class="aqmas-badge aqmas-badge-returned">راسب</span>
+                            {% else %}
+                                <span style="color: #64748b;">—</span>
+                            {% endif %}
+                        </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="{{ questions|length|add:5 }}"
+                        <td colspan="{{ questions|length|add:6 }}"
                             style="text-align: center; padding: 24px; color: #64748b;">
                             لا توجد بيانات طلاب مسجلة في هذا البرنامج حالياً. يمكنك استيراد كشف الطلاب والدرجات من ملف
                             Excel أعلاه.

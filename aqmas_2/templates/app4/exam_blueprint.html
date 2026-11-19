@@ -32,6 +32,23 @@ course.course_code }}){% endblock %}
 {% endblock %}
 
 {% block content %}
+<div class="aqmas-card no-print" style="padding: 10px 16px; margin-bottom: 14px; border-right: 5px solid #0284c7; background: #f8fafc; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+    <div style="font-size: 12px; color: #475569; font-weight: 700;">
+        🏛️ التسلسل الهرمي: <strong style="color: #0f2942;">{{ course_lineage.course_label|default:course.course_code }}</strong>
+    </div>
+    {% if all_assessments|length > 1 %}
+    <div style="display: flex; align-items: center; gap: 8px;">
+        <label style="font-size: 12px; font-weight: 700; color: #334155;">تبديل التقييم/المقرر:</label>
+        <select class="aqmas-select" style="width: auto; min-width: 240px; font-size: 12px;" onchange="if(this.value){window.location.href=this.value;}">
+            {% for a in all_assessments %}
+                <option value="{% url 'exam_blueprint' a.pk %}" {% if a.pk == assessment.pk %}selected{% endif %}>
+                    {{ a.course_id.course_code }} — {{ a.exam_name }}
+                </option>
+            {% endfor %}
+        </select>
+    </div>
+    {% endif %}
+</div>
 {% if is_governance_locked %}
 <div class="validation-gate-card has-errors no-print" style="margin-bottom: 16px;">
     <div>
@@ -70,8 +87,8 @@ course.course_code }}){% endblock %}
     <table class="aqmas-table" style="margin-bottom: 0; border: 2px solid #0f2942;">
         <tr>
             <td style="width: 35%; font-weight: 800;">
-                <div>الجمهورية اليمنية — وزارة التعليم العالي والبحث العلمي</div>
-                <div>الجامعة اليمنية — وحدة ضمان الجودة والاعتماد الأكاديمي</div>
+                <div>{{ institution.country_name_ar|default:"الجمهورية اليمنية" }} — {{ institution.ministry_name_ar|default:"وزارة التعليم العالي والبحث العلمي" }}</div>
+                <div>{% if aqmas_university_name %}{{ aqmas_university_name }} — {% endif %}{{ aqmas_qa_center_name|default:"مركز التطوير وضمان الجودة" }}</div>
             </td>
             <td style="width: 30%; background: #0f2942; color: white; text-align: center;">
                 <div style="font-size: 14px; font-weight: 900;">جدول مواصفات الاختبار</div>

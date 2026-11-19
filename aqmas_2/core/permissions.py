@@ -2,7 +2,7 @@ from functools import wraps
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
-from core.models import AcademicStaff, WorkflowAuditLog
+from core.models import AcademicStaff, InstitutionProfile, WorkflowAuditLog
 
 ROLE_HOME_URL_NAMES = {
     AcademicStaff.Role.COURSE_INSTRUCTOR: "actor_instructor_home",
@@ -13,31 +13,42 @@ ROLE_HOME_URL_NAMES = {
 }
 
 
+def is_system_initialized() -> bool:
+    inst = InstitutionProfile.get_active()
+    return bool(inst and inst.is_initialized)
+
+
 def get_actor_home_url_name(user) -> str:
     """إرجاع اسم المسار الرئيسي المعزول الخاص بدور المستخدم الحالي."""
     if not user or not user.is_authenticated:
         return "aqmas_login"
+    staff = getattr(user, "academic_staff", None)
+    initialized = is_system_initialized()
+
     if getattr(user, "is_superuser", False):
-        staff = getattr(user, "academic_staff", None)
+        if not initialized:
+            return "qa_dean_system_setup"
         if staff and staff.role in ROLE_HOME_URL_NAMES:
             return ROLE_HOME_URL_NAMES[staff.role]
-        return "admin:index"
+        return "qa_dean_system_setup"
 
-    staff = getattr(user, "academic_staff", None)
     if staff:
         if staff.registration_status != AcademicStaff.RegistrationStatus.APPROVED:
             return "pending_registration_status"
+        if staff.role == AcademicStaff.Role.QA_DEAN and not initialized:
+            return "qa_dean_system_setup"
         if staff.role in ROLE_HOME_URL_NAMES:
             return ROLE_HOME_URL_NAMES[staff.role]
     return "aqmas_login"
 
 
-def role_required(*allowed_roles):
+def role_required(*allowed_roles, allow_before_init: bool = False):
     """
     حارس صلاحيات صارم (Strict RBAC Guard):
     1. يمنع غير المسجلين ويوجههم لصفحة تسجيل الدخول (/login/).
-    2. يمنع أصحاب الحسابات المعلقة/المرفوضة ويوجههم لصفحة متابعة حالة الطلب الأكاديمي.
-    3. يعزل كل مستخدم داخل بوابته ومساراته الخاصة؛ وأي محاولة لدخول مسار يخص دوراً آخر
+    2. يفرض حارس التهيئة المؤسسية الأولى (SSOT First-Run Guard) قبل إتاحة بقية البوابات.
+    3. يمنع أصحاب الحسابات المعلقة/المرفوضة ويوجههم لصفحة متابعة حالة الطلب الأكاديمي.
+    4. يعزل كل مستخدم داخل بوابته ومساراته الخاصة؛ وأي محاولة لدخول مسار يخص دوراً آخر
        تُرفض بكود HTTP 403 Forbidden مع توجيه واضح لبوابته الأصلية.
     """
 
@@ -72,11 +83,20 @@ def role_required(*allowed_roles):
                     },
                     status=403,
                 )
+
+            if not allow_before_init and not is_system_initialized():
+                if request.user.is_superuser or user_role == AcademicStaff.Role.QA_DEAN:
+                    return redirect("qa_dean_system_setup")
+                return render(
+                    request,
+                    "core/system_not_initialized.html",
+                    {"staff": staff},
+                    status=403,
+                )
+
             return view_func(request, *args, **kwargs)
 
         return _wrapped_view
-
-    return decorator
 
     return decorator
 
@@ -94,7 +114,6 @@ def record_workflow_transition(
 ) -> WorkflowAuditLog:
     """تسجيل انتقال الوثيقة في سجل التدقيق والتتبع (WorkflowAuditLog)."""
     return WorkflowAuditLog.objects.create(
-        name=f"{doc_title} -> {to_status}",
         document_type=doc_type,
         document_id=doc_id,
         document_title=doc_title,

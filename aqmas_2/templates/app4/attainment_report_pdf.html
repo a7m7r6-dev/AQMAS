@@ -276,19 +276,22 @@
     </div>
 
     <div class="document-wrapper">
-        <!-- ترويسة رسمية -->
+        <!-- ترويسة رسمية (SSOT) -->
         <table style="margin-bottom: 18px; border: 2px solid #0f2942;">
             <tr>
                 <td style="width: 35%; font-weight: 800;">
-                    <div>الجمهورية اليمنية — وزارة التعليم العالي والبحث العلمي</div>
-                    <div>{{ univ.arabic_name|default:"الجامعة اليمنية" }}</div>
-                    <div>{{ faculty.arabic_name }} — {{ dept.arabic_name }}</div>
+                    <div>{{ institution.country_name_ar|default:"الجمهورية اليمنية" }} — {{ institution.ministry_name_ar|default:"وزارة التعليم العالي والبحث العلمي" }}</div>
+                    <div>{{ institution.accreditation_council_ar|default:"مجلس الاعتماد الأكاديمي وضمان الجودة (CAQA)" }}</div>
+                    <div>{{ aqmas_university_name|default:univ.arabic_name|default:"—" }} — {{ aqmas_qa_center_name|default:"مركز التطوير وضمان الجودة" }}</div>
+                    <div>{{ faculty.arabic_name|default:"—" }} — {{ dept.arabic_name|default:"—" }}</div>
                 </td>
                 <td class="text-center" style="width: 30%; background: #0f2942; color: white;">
+                    {% if aqmas_university_logo_url %}
+                        <img src="{{ aqmas_university_logo_url }}" alt="شعار الجامعة" style="max-height: 36px; object-fit: contain; background: #fff; border-radius: 4px; padding: 2px; margin-bottom: 4px;">
+                    {% endif %}
                     <div style="font-size: 14px; font-weight: 900;">تقرير قياس مخرجات التعلم</div>
                     <div style="font-size: 11px;">Direct CILOs & PILOs Attainment Report</div>
-                    <div style="font-size: 11px; color: #38bdf8;">المتوسط الكلي للمقرر: {{
-                        course_report.overall_course_attainment_pct }}%</div>
+                    <div style="font-size: 11px; color: #38bdf8;">المتوسط الكلي للمقرر: {{ course_report.overall_course_attainment_pct }}%</div>
                 </td>
                 <td class="text-left" style="width: 35%; font-weight: 700;">
                     <div><strong>Course:</strong> {{ course.english_name }} ({{ course.course_code }})</div>
@@ -361,7 +364,7 @@
         <!-- القسم الثاني: مساهمة المقرر في تحقيق مخرجات تعلم البرنامج (Program PILOs Aggregated Attainment) -->
         <div class="section-block">
             <div class="section-header-box">
-                <span>2- قياس تحقق مخرجات تعلم البرنامج التراكمية (Program PILOs A1–D2 Weighted & Simple
+                <span>2- قياس تحقق مخرجات تعلم البرنامج التراكمية (Program PILOs Weighted & Simple
                     Attainment)</span>
                 <span>{{ program.program_name }}</span>
             </div>

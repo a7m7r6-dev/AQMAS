@@ -1,9 +1,10 @@
-{% extends "actors/qa_dean/base_qa_dean.html" %}
+{% extends "actors/qa_officer/base_qa_officer.html" %}
 {% load static %}
 
-{% block title %}لوحة عمادة ضمان الجودة والاعتماد الأكاديمي — AQMAS{% endblock %}
-{% block page_heading %}🏛️ لوحة عمادة ضمان الجودة والاعتماد الأكاديمي (CAQA Final Accreditation & Promotion){% endblock %}
+{% block title %}لوحة متابعة جودة البرامج الأكاديمية — AQMAS{% endblock %}
+{% block page_heading %}🏛️ لوحة متابعة واعتماد وثائق البرامج الأكاديمية (app1 &amp; app2){% endblock %}
 
 {% block content %}
+    {% include "components/_hierarchy_navigator.html" %}
     {% include "core/governance_workspace_content.html" %}
 {% endblock %}

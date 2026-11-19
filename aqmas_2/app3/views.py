@@ -1,3 +1,4 @@
+from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, render
 
@@ -11,20 +12,29 @@ from app3.models import (
     PracticalTask,
     TheoreticalTopic,
 )
+from core.context_processors import resolve_active_university
+from core.hierarchy import assert_course_access, get_actor_scope
 from core.services import calculate_course_cilos_attainment
 
 
+@login_required
 def print_course_specification(request, spec_id=None):
+    staff = getattr(request.user, "academic_staff", None)
+    scope = get_actor_scope(staff, is_superuser=request.user.is_superuser)
     if spec_id:
         spec = get_object_or_404(
             CourseSpecification.objects.select_related("course_id", "instructor"),
             pk=spec_id,
         )
     else:
-        spec = CourseSpecification.objects.select_related(
-            "course_id", "instructor"
-        ).first()
+        qs = CourseSpecification.objects.select_related("course_id", "instructor")
+        if not scope["is_unrestricted"]:
+            qs = qs.filter(course_id__in=scope["allowed_courses_qs"])
+        spec = qs.first()
         if not spec:
+            denied = assert_course_access(request, None)
+            if denied:
+                return denied
             return render(
                 request,
                 "components/empty_workspace.html",
@@ -35,6 +45,10 @@ def print_course_specification(request, spec_id=None):
             )
 
     course = spec.course_id
+    denied = assert_course_access(request, course)
+    if denied:
+        return denied
+
     offering = (
         CourseOffering.objects.filter(course=course)
         .select_related(
@@ -47,7 +61,7 @@ def print_course_specification(request, spec_id=None):
     program = offering.study_plan.academic_program_id if offering else None
     dept = program.academic_unit_id if program else None
     faculty = dept.parent_unit_id if dept else None
-    univ = faculty.parent_unit_id if faculty else None
+    univ = (faculty.parent_unit_id if faculty else None) or resolve_active_university()
 
     cilos = (
         CourseOutcomes.objects.filter(course_id=course)
@@ -74,9 +88,19 @@ def print_course_specification(request, spec_id=None):
             )
         )
 
-    practical_tasks = PracticalTask.objects.filter(course_id=course).order_by(
-        "task_order"
+    practical_tasks = list(
+        PracticalTask.objects.filter(course_id=course)
+        .prefetch_related("practical_task_mapping")
+        .order_by("task_order")
     )
+    for pt in practical_tasks:
+        pt.cilo_codes = pt.cilos or ", ".join(
+            sorted(
+                c.learning_outcome_code
+                for c in pt.practical_task_mapping.all()
+                if c.learning_outcome_code
+            )
+        )
     assessments = ActivitiesAndAssessmentMethod.objects.filter(
         course_id=course
     ).order_by("order", "week_due")
@@ -130,6 +154,11 @@ from app1.models import ProgramPILOs
 from app2.models import MappingPILOsWithCourse
 from app3.models import TargetLevel
 from app4.models import SingleAssessment
+from core.hierarchy import (
+    build_instructor_course_hierarchy,
+    get_actor_scope,
+    resolve_course_lineage,
+)
 from core.models import AcademicStaff, ApprovalStatus, WorkflowAuditLog
 from core.permissions import record_workflow_transition, role_required
 from core.services import validate_course_specification
@@ -139,24 +168,26 @@ from core.services import validate_course_specification
 def course_workspace_view(request, spec_id=None):
     """
     بوابة أستاذ وموصّف المقرر الدراسي المعزولة (Guided 6-Step Wizard Workspace):
-    - مقيدة بصلاحيات أستاذ المقرر وحصر المقررات المسندة إليه فقط.
+    - مقيدة بصلاحيات أستاذ المقرر وحصر المقررات المسندة إليه، مع تصنيفها هرمياً حسب الكلية والقسم والبرنامج.
     - مقسمة إلى 6 خطوات واضحة ومنفصلة لمنع أي تشويش بصري.
     - تفرض قفل التعديل التلقائي بمجرد رفع توصيف المقرر لرئيس القسم.
     """
     staff = getattr(request.user, "academic_staff", None)
+    scope = get_actor_scope(staff, is_superuser=request.user.is_superuser)
     scoped_qs = CourseSpecification.objects.select_related("course_id", "instructor")
-    if staff and not request.user.is_superuser:
-        assigned_courses = staff.assigned_courses.all()
-        scoped_qs = scoped_qs.filter(
-            models.Q(instructor=staff) | models.Q(course_id__in=assigned_courses)
-        ).distinct()
+    if not scope["is_unrestricted"]:
+        scoped_qs = scoped_qs.filter(course_id__in=scope["allowed_courses_qs"]).distinct()
 
     my_course_specs = list(scoped_qs.order_by("course_id__course_code"))
 
     if spec_id:
         spec = get_object_or_404(scoped_qs, pk=spec_id)
     else:
-        spec = my_course_specs[0] if my_course_specs else CourseSpecification.objects.select_related("course_id", "instructor").first()
+        spec = my_course_specs[0] if my_course_specs else (
+            CourseSpecification.objects.select_related("course_id", "instructor").first()
+            if scope["is_unrestricted"]
+            else None
+        )
         if not spec:
             return render(
                 request,
@@ -165,9 +196,9 @@ def course_workspace_view(request, spec_id=None):
                     "actor_badge": "INST",
                     "portal_name": "بوابة أستاذ وموصّف المقرر",
                     "empty_title": "لا توجد توصيفات مقررات مسندة إليك حالياً",
-                    "empty_message": "يمكن لرئيس القسم أو مدير النظام إسناد المقررات إليك أو يمكنك إضافة توصيف مقرر جديد يدوياً عبر لوحة الإدارة.",
-                    "action_url": reverse("admin:app3_coursespecification_add"),
-                    "action_label": "إضافة توصيف مقرر جديد يدوياً",
+                    "empty_message": "يمكن لرئيس القسم أو عمادة الجودة إسناد المقررات إليك للبدء بتوصيفها ورفعها للاعتماد.",
+                    "action_url": reverse("quality_portal"),
+                    "action_label": "الانتقال لدليل الجودة",
                 },
             )
 
@@ -257,7 +288,6 @@ def course_workspace_view(request, spec_id=None):
                         course_id=course,
                         learning_outcome_code=lo_code,
                         defaults={
-                            "name": lo_code,
                             "course_specification": spec,
                             "cilo_domain": lo_domain,
                             "learning_outcome_text": lo_text,
@@ -268,7 +298,6 @@ def course_workspace_view(request, spec_id=None):
                     TargetLevel.objects.update_or_create(
                         course_outcome_id=cilo_obj,
                         defaults={
-                            "name": f"Target-{lo_code}",
                             "student_percentage": Decimal(str(target_pct or "70")),
                             "grade_percentage": Decimal(str(thresh_pct or "60")),
                         },
@@ -285,7 +314,6 @@ def course_workspace_view(request, spec_id=None):
                         course_id=course,
                         topic_order=t_order,
                         defaults={
-                            "name": t_units,
                             "order": t_order,
                             "course_specification": spec,
                             "topic_units": t_units,
@@ -358,10 +386,17 @@ def course_workspace_view(request, spec_id=None):
         ).select_related("actor")
     )
 
+    course_lineage = resolve_course_lineage(course)
+    course_hierarchy = build_instructor_course_hierarchy(
+        my_course_specs, current_step=current_step
+    )
+
     context = {
         "active_nav": "course_workspace",
         "current_step": current_step,
         "my_course_specs": my_course_specs,
+        "course_lineage": course_lineage,
+        "course_hierarchy": course_hierarchy,
         "spec": spec,
         "course": course,
         "cilos": cilos,
@@ -383,18 +418,32 @@ def course_workspace_view(request, spec_id=None):
     return render(request, "app3/course_workspace.html", context)
 
 
+@login_required
 def export_course_specification_docx(request, spec_id=None):
     """
     تصدير وتحميل وثيقة توصيف المقرر الدراسي بصيغة Word (.docx)
     مطابقة تماماً لقوالب مجلس الاعتماد ولوثيقة 'Course Specification - Integrative Programming'.
     """
     from app3.services.course_docx import generate_course_specification_docx
-    docx_buffer = generate_course_specification_docx(spec_id=spec_id)
-    file_name = "Course_Specification.docx"
+
+    staff = getattr(request.user, "academic_staff", None)
+    scope = get_actor_scope(staff, is_superuser=request.user.is_superuser)
     if spec_id:
-        spec = CourseSpecification.objects.filter(pk=spec_id).select_related("course_id").first()
-        if spec and spec.course_id:
-            file_name = f"Course_Specification_{spec.course_id.course_code}.docx"
+        spec = get_object_or_404(CourseSpecification.objects.select_related("course_id"), pk=spec_id)
+    else:
+        qs = CourseSpecification.objects.select_related("course_id")
+        if not scope["is_unrestricted"]:
+            qs = qs.filter(course_id__in=scope["allowed_courses_qs"])
+        spec = qs.first()
+
+    denied = assert_course_access(request, spec.course_id if spec else None)
+    if denied:
+        return denied
+
+    docx_buffer = generate_course_specification_docx(spec_id=spec.pk if spec else None)
+    file_name = "Course_Specification.docx"
+    if spec and spec.course_id:
+        file_name = f"Course_Specification_{spec.course_id.course_code}.docx"
 
     response = HttpResponse(
         docx_buffer.getvalue(),

@@ -1,4 +1,5 @@
 import types
+from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, get_object_or_404
 from django.http import Http404, HttpResponse
 from collections import defaultdict
@@ -6,21 +7,25 @@ from app1.models import (
     AcademicUnit, AcademicUnitObjective, AcademicProgram, ProgramObjective,
     ProgramPILOs, TeachingStrategy, AssessmentStrategy, ProgramPolicy,
     GraduateAttribute, ProgramAssessment, FacilityRequired, StudyPlan,
-    Course, AcademicLevel, Domain, CourseOffering, PromisingJob
+    Course, AcademicLevel, Domain, CourseOffering, PromisingJob,
+    ProgramGradingScale
 )
+from app1.services.study_plan_helpers import build_study_plan_context
 from app2.models import (
     ProgramSpecification, ReferenceProgram, ReferenceObjective,
     GraduateSpecification, LearningOutcomes, LearningOutcomesLinkingMapping,
     ObjectivesLinkingMapping, CoursesLinking, MappingPILOsWithCourse
 )
 from app3.models import CourseSpecification
+from core.context_processors import resolve_active_university
+from core.hierarchy import assert_program_access, get_actor_scope
 
 
 def _build_program_spec_context(spec):
     program = spec.academic_program_id
     dept = program.academic_unit_id
     faculty = dept.parent_unit_id if dept else None
-    univ = faculty.parent_unit_id if faculty else None
+    univ = (faculty.parent_unit_id if faculty else None) or resolve_active_university()
 
     # Objectives
     univ_objectives = AcademicUnitObjective.objects.filter(academic_unit_id=univ) if univ else []
@@ -93,291 +98,9 @@ def _build_program_spec_context(spec):
     # ==========================================
     # SECTION 16 & 17: DYNAMIC STUDY PLAN & COURSES FROM DATABASE
     # ==========================================
-    study_plan = StudyPlan.objects.filter(academic_program_id=program).first()
-    offerings = (
-        CourseOffering.objects.filter(study_plan=study_plan)
-        .select_related("course", "course__pre_request", "course__course_request", "academic_level", "domain")
-        .order_by("academic_level__level_number", "academic_level__semester_number", "order")
-        if study_plan else []
-    )
-
-    def format_course_item(off, counter):
-        c = off.course
-        lvl = off.academic_level
-        term_label = f"{lvl.level_number}-{lvl.semester_number}" if lvl else "—"
-        prereqs = []
-        if c.pre_request:
-            prereqs.append(f"{c.pre_request.course_code} - {c.pre_request.english_name or c.pre_request.course_name}")
-        if c.course_request:
-            prereqs.append(f"مصاحب: {c.course_request.course_code}")
-        prereq_str = " | ".join(prereqs) if prereqs else "—"
-        cr_val = float(c.credit_hours or 0)
-        return {
-            "no": counter,
-            "term": term_label,
-            "code": c.course_code,
-            "name_en": c.english_name or c.course_name,
-            "name_ar": c.arabic_name or c.course_name,
-            "ch": int(cr_val) if cr_val.is_integer() else cr_val,
-            "l": c.lecture_hours,
-            "t": c.tutorial_hours,
-            "p": c.lab_hours + c.practical_hours,
-            "prereq": prereq_str,
-            "elective_group": getattr(c, "elective_group", 1) or 1,
-            "is_elective": bool(c.is_elective or c.course_type_1 == Course.CourseType1.OPTIONAL),
-        }
-
-    univ_req_list = []
-    fac_req_list = []
-    prog_comp_list = []
-    prog_elec_list = []
-    field_training_list = []
-    project_courses_list = []
-
-    for off in offerings:
-        c = off.course
-        cat = c.category_type_2 or ""
-        ctype = c.course_type_1 or ""
-        cname_lower = (c.english_name or c.course_name or "").lower()
-        carabic = c.arabic_name or ""
-
-        if cat == Course.CategoryType2.UNIVERSITY or "جامعة" in ctype or "university" in str(cat).lower():
-            univ_req_list.append(format_course_item(off, len(univ_req_list) + 1))
-        elif cat == Course.CategoryType2.FACULTY or "كلية" in ctype or "faculty" in str(cat).lower():
-            fac_req_list.append(format_course_item(off, len(fac_req_list) + 1))
-        elif c.is_elective or ctype == Course.CourseType1.OPTIONAL or "اختياري" in ctype:
-            prog_elec_list.append(format_course_item(off, len(prog_elec_list) + 1))
-        elif "training" in cname_lower or "تدريب" in carabic:
-            field_training_list.append(format_course_item(off, len(field_training_list) + 1))
-        elif "project" in cname_lower or "مشروع" in carabic:
-            project_courses_list.append(format_course_item(off, len(project_courses_list) + 1))
-        else:
-            prog_comp_list.append(format_course_item(off, len(prog_comp_list) + 1))
-
-    def calc_totals(items):
-        return {
-            "ch": int(sum(i["ch"] for i in items)) if sum(i["ch"] for i in items).is_integer() else sum(i["ch"] for i in items),
-            "l": sum(i["l"] for i in items),
-            "t": sum(i["t"] for i in items),
-            "p": sum(i["p"] for i in items),
-        }
-
-    univ_req_total = calc_totals(univ_req_list)
-    fac_req_total = calc_totals(fac_req_list)
-    prog_comp_total = calc_totals(prog_comp_list)
-
-    # Group elective courses by elective_group for Table 16-4 and study plan
-    elective_groups_dict = defaultdict(list)
-    for c_item in prog_elec_list:
-        grp_num = c_item.get("elective_group") or 1
-        elective_groups_dict[grp_num].append(c_item)
-
-    elective_groups = []
-    for grp_num in sorted(elective_groups_dict.keys()):
-        courses_in_grp = elective_groups_dict[grp_num]
-        sample_cr = courses_in_grp[0]["ch"] if courses_in_grp else 3
-        sample_l = courses_in_grp[0]["l"] if courses_in_grp else 2
-        sample_t = courses_in_grp[0]["t"] if courses_in_grp else 0
-        sample_p = courses_in_grp[0]["p"] if courses_in_grp else 2
-        elective_groups.append({
-            "group_number": grp_num,
-            "title_ar": f"المجموعة الاختيارية ({grp_num}) - اختياري {grp_num}",
-            "title_en": f"Elective Group ({grp_num}) - Elective {grp_num}",
-            "instruction_ar": f"يختار الطالب مقرراً واحداً من هذه المجموعة ({sample_cr} ساعات معتمدة)",
-            "instruction_en": f"Student selects one course from this group ({sample_cr} Credit Hours)",
-            "courses": courses_in_grp,
-            "required_credits": sample_cr,
-            "required_l": sample_l,
-            "required_t": sample_t,
-            "required_p": sample_p,
-        })
-
-    if elective_groups:
-        req_ch = sum(g["required_credits"] for g in elective_groups)
-        req_l = sum(g["required_l"] for g in elective_groups)
-        req_t = sum(g["required_t"] for g in elective_groups)
-        req_p = sum(g["required_p"] for g in elective_groups)
-        prog_elec_total = {
-            "ch": int(req_ch) if float(req_ch).is_integer() else req_ch,
-            "l": req_l,
-            "t": req_t,
-            "p": req_p,
-        }
-    else:
-        prog_elec_total = calc_totals(prog_elec_list)
-
-    field_training_total = calc_totals(field_training_list)
-    project_courses_total = calc_totals(project_courses_list)
-
-    # Combined Training and Projects totals
-    training_and_projects_total = {
-        "ch": field_training_total["ch"] + project_courses_total["ch"],
-        "l": field_training_total["l"] + project_courses_total["l"],
-        "t": field_training_total["t"] + project_courses_total["t"],
-        "p": field_training_total["p"] + project_courses_total["p"],
-    }
-
-    # Dynamic summary rows for Program Structure Table (strictly aggregated from actual DB courses)
-    req_groups = defaultdict(list)
-    for off in offerings:
-        c = off.course
-        ctype = c.course_type_1 or ""
-        cat = c.category_type_2 or ""
-        ar = c.arabic_name or ""
-        en = (c.english_name or "").lower()
-
-        if c.is_elective or "اختياري" in ctype:
-            req_name = "متطلبات التخصص الاختيارية"
-            req_type = "اختياري"
-        elif "جامعة" in ctype or "جامعة" in cat or "university" in cat.lower():
-            req_name = "متطلبات الجامعة"
-            req_type = "إجباري"
-        elif "كلية" in ctype or "كلية" in cat or "faculty" in cat.lower():
-            req_name = "متطلبات الكلية"
-            req_type = "إجباري"
-        elif "تدريب" in ar or "training" in en or "تدريب" in cat:
-            req_name = "التدريب الميداني"
-            req_type = "إجباري"
-        elif "مشروع" in ar or "project" in en or "مشروع" in cat:
-            req_name = "مشاريع التخرج والبحث"
-            req_type = "إجباري"
-        else:
-            req_name = "متطلبات التخصص الإجبارية"
-            req_type = "إجباري"
-
-        req_groups[(req_name, req_type)].append(c)
-
-    cat_order = [
-        "متطلبات الجامعة",
-        "متطلبات الكلية",
-        "متطلبات التخصص الإجبارية",
-        "متطلبات التخصص الاختيارية",
-        "التدريب الميداني",
-        "مشاريع التخرج والبحث",
-    ]
-    sorted_cat_keys = sorted(req_groups.keys(), key=lambda k: cat_order.index(k[0]) if k[0] in cat_order else 99)
-
-    elec_req_count = len(elective_groups) if elective_groups else len(prog_elec_list)
-    program_structure_rows = []
-    for (r_name, r_type) in sorted_cat_keys:
-        c_list = req_groups[(r_name, r_type)]
-        if r_type == "اختياري":
-            c_count = elec_req_count
-            c_credits = prog_elec_total["ch"]
-        else:
-            c_count = len(c_list)
-            c_ch = sum(float(c.credit_hours or 0) for c in c_list)
-            c_credits = int(c_ch) if c_ch.is_integer() else c_ch
-        program_structure_rows.append({
-            "no": len(program_structure_rows) + 1,
-            "req_name": r_name,
-            "req_type": r_type,
-            "count": c_count,
-            "credits": c_credits,
-            # For backward compatibility if any template references old keys:
-            "req_ar": r_name,
-            "req_en": "",
-            "type_ar": r_type,
-            "type_en": "",
-        })
-
-    all_totals_courses = sum(r["count"] for r in program_structure_rows)
-    all_totals_ch = sum(r["credits"] for r in program_structure_rows)
-    total_prog_credits = float(all_totals_ch or program.total_credit_hours or 0)
-
-    for r in program_structure_rows:
-        credits_val = r["credits"]
-        if total_prog_credits > 0 and credits_val > 0:
-            r["weight"] = f"{(credits_val / total_prog_credits * 100):.2f} %"
-        else:
-            r["weight"] = "0.00 %"
-
-    # Study Plan (Section 17 - Semester breakdown)
-    levels_data = defaultdict(lambda: defaultdict(list))
-    seen_elective_groups = defaultdict(lambda: defaultdict(set))
-    for off in offerings:
-        lvl_num = str(off.academic_level.level_number if off.academic_level else "1")
-        sem_num = str(off.academic_level.semester_number if off.academic_level else "1")
-        c = off.course
-        is_elec = bool(c.is_elective or c.course_type_1 == Course.CourseType1.OPTIONAL)
-
-        if is_elec:
-            grp_num = getattr(c, "elective_group", 1) or 1
-            if grp_num in seen_elective_groups[lvl_num][sem_num]:
-                continue
-            seen_elective_groups[lvl_num][sem_num].add(grp_num)
-            elec_ch = float(c.credit_hours or 3)
-            # Create a clean collapsed elective item representation
-            elec_item = types.SimpleNamespace(
-                pk=off.pk,
-                id=off.pk,
-                name=f"مقرر اختياري ({grp_num})",
-                academic_level=off.academic_level,
-                domain=off.domain,
-                course=types.SimpleNamespace(
-                    pk=c.pk,
-                    id=c.pk,
-                    name=f"مقرر اختياري ({grp_num})",
-                    course_code=f"IT{lvl_num}{sem_num}E{grp_num}",
-                    english_name=f"Elective Course ({grp_num})",
-                    arabic_name=f"مقرر اختياري ({grp_num})",
-                    credit_hours=int(elec_ch) if elec_ch.is_integer() else elec_ch,
-                    lecture_hours=c.lecture_hours or 2,
-                    tutorial_hours=c.tutorial_hours or 0,
-                    practical_hours=(c.practical_hours or 0) or (c.lab_hours or 0) or 2,
-                    lab_hours=0,
-                    pre_request=None,
-                    course_request=None,
-                ),
-                prerequisite="—",
-                is_elective=True,
-                elective_group=grp_num,
-            )
-            levels_data[lvl_num][sem_num].append(elec_item)
-        else:
-            if c.pre_request:
-                off.prerequisite = f"{c.pre_request.course_code} - {c.pre_request.english_name or c.pre_request.course_name}"
-            else:
-                off.prerequisite = "—"
-            # Ensure practical_hours is populated consistently
-            if not off.course.practical_hours and getattr(off.course, 'lab_hours', 0):
-                off.course.practical_hours = off.course.lab_hours
-            levels_data[lvl_num][sem_num].append(off)
-
-    level_names_ar = {
-        "1": "المستوى الأول (First Year)",
-        "2": "المستوى الثاني (Second Year)",
-        "3": "المستوى الثالث (Third Year)",
-        "4": "المستوى الرابع (Fourth Year)",
-    }
-    sem_names_ar = {
-        "1": "الفصل الدراسي الأول (First Semester)",
-        "2": "الفصل الدراسي الثاني (Second Semester)",
-    }
-
-    structured_levels = []
-    for lvl_idx in sorted(levels_data.keys()):
-        semesters = []
-        for sem_idx in sorted(levels_data[lvl_idx].keys()):
-            items = levels_data[lvl_idx][sem_idx]
-            total_credits = sum(item.course.credit_hours for item in items)
-            total_lectures = sum(item.course.lecture_hours for item in items)
-            total_tutorials = sum(item.course.tutorial_hours for item in items)
-            total_practicals = sum(item.course.practical_hours for item in items)
-            semesters.append({
-                "semester_number": sem_idx,
-                "semester_name": sem_names_ar.get(str(sem_idx), f"الفصل {sem_idx}"),
-                "items": items,
-                "total_credits": total_credits,
-                "total_lectures": total_lectures,
-                "total_tutorials": total_tutorials,
-                "total_practicals": total_practicals,
-            })
-        structured_levels.append({
-            "level_number": lvl_idx,
-            "level_name": level_names_ar.get(str(lvl_idx), f"المستوى {lvl_idx}"),
-            "semesters": semesters
-        })
+    plan_context = build_study_plan_context(program, include_empty_req_rows=False)
+    study_plan = plan_context["study_plan"]
+    offerings = plan_context["offerings"]
 
     # PILOs Alignment Matrix dynamically built from ProgramPILOs × ProgramObjective M2M in DB
     pilos_alignment_matrix = []
@@ -395,44 +118,26 @@ def _build_program_spec_context(spec):
             "po4": (prog_objs[3].pk in linked_obj_ids) if len(prog_objs) >= 4 else False,
         })
 
-    # Official CAQA-T3 Section 21 (Table 51): University Grading System
+    # نظام التقديرات ودرجة النجاح الخاص بهذا البرنامج من قاعدة البيانات
+    grading_scale_rows = list(
+        ProgramGradingScale.objects.filter(academic_program_id=program).order_by(
+            "-min_score", "order", "pk"
+        )
+    )
     grading_scale = [
         {
-            "range": "90 – 100",
-            "grade_ar": "ممتاز",
-            "grade_en": "Excellent",
-            "symbol": "A",
-            "status": "ناجح (Pass)",
-        },
-        {
-            "range": "80 – 89",
-            "grade_ar": "جيد جداً",
-            "grade_en": "Very Good",
-            "symbol": "B",
-            "status": "ناجح (Pass)",
-        },
-        {
-            "range": "65 – 79",
-            "grade_ar": "جيد",
-            "grade_en": "Good",
-            "symbol": "C",
-            "status": "ناجح (Pass)",
-        },
-        {
-            "range": "50 – 64",
-            "grade_ar": "مقبول",
-            "grade_en": "Pass",
-            "symbol": "D",
-            "status": "ناجح (Pass)",
-        },
-        {
-            "range": "< 50",
-            "grade_ar": "ضعيف / راسب",
-            "grade_en": "Poor / Fail",
-            "symbol": "F",
-            "status": "راسب (Fail)",
-        },
+            "id": gs.pk,
+            "range": gs.range_display,
+            "grade_ar": gs.grade_ar,
+            "grade_en": gs.grade_en or "—",
+            "symbol": gs.symbol,
+            "gpa_points": gs.gpa_points,
+            "is_passing": gs.is_passing,
+            "status": "ناجح (Pass)" if gs.is_passing else "راسب (Fail)",
+        }
+        for gs in grading_scale_rows
     ]
+    effective_passing_grade = program.get_effective_passing_grade()
 
     # Reference Programs with all fields and objectives
     references = ReferenceProgram.objects.filter(program_specification_id=spec).prefetch_related('reference_objective')
@@ -484,41 +189,35 @@ def _build_program_spec_context(spec):
         "grad_attributes": grad_attributes,
         "facilities": facilities,
         "assessments": assessments,
-        "study_plan": study_plan,
-        "offerings": offerings,
-        "structured_levels": structured_levels,
-        "program_structure_rows": program_structure_rows,
-        "all_totals_courses": all_totals_courses,
-        "all_totals_ch": all_totals_ch,
-        "total_prog_credits": total_prog_credits,
-        "training_and_projects_total": training_and_projects_total,
-        "univ_req_list": univ_req_list,
-        "univ_req_total": univ_req_total,
-        "fac_req_list": fac_req_list,
-        "fac_req_total": fac_req_total,
-        "prog_comp_list": prog_comp_list,
-        "prog_comp_total": prog_comp_total,
-        "prog_elec_list": prog_elec_list,
-        "prog_elec_total": prog_elec_total,
-        "elective_groups": elective_groups,
-        "field_training_list": field_training_list,
-        "field_training_total": field_training_total,
-        "project_courses_list": project_courses_list,
-        "project_courses_total": project_courses_total,
+        **plan_context,
         "pilos_alignment_matrix": pilos_alignment_matrix,
         "curriculum_map_rows": curriculum_map_rows,
         "grading_scale": grading_scale,
+        "effective_passing_grade": effective_passing_grade,
+        "has_grading_gpa": any(g["gpa_points"] is not None for g in grading_scale),
         "references": references,
     }
+    from app2.services.alignment_helpers import enrich_program_spec_context
+
+    enrich_program_spec_context(context, spec)
     return context
 
 
+@login_required
 def print_program_specification(request, spec_id=None):
+    staff = getattr(request.user, "academic_staff", None)
+    scope = get_actor_scope(staff, is_superuser=request.user.is_superuser)
     if spec_id:
-        spec = get_object_or_404(ProgramSpecification, pk=spec_id)
+        spec = get_object_or_404(ProgramSpecification.objects.select_related("academic_program_id"), pk=spec_id)
     else:
-        spec = ProgramSpecification.objects.first()
+        qs = ProgramSpecification.objects.select_related("academic_program_id")
+        if not scope["is_unrestricted"]:
+            qs = qs.filter(academic_program_id__in=scope["allowed_programs_qs"])
+        spec = qs.first()
         if not spec:
+            denied = assert_program_access(request, None)
+            if denied:
+                return denied
             return render(
                 request,
                 "components/empty_workspace.html",
@@ -527,16 +226,28 @@ def print_program_specification(request, spec_id=None):
                     "empty_message": "يرجى إضافة وثيقة برنامج أكاديمي أولاً لعرض التوصيف الرسمي والطباعة.",
                 },
             )
+    denied = assert_program_access(request, spec.academic_program_id)
+    if denied:
+        return denied
     context = _build_program_spec_context(spec)
     return render(request, "app2/program_specification_pdf.html", context)
 
 
+@login_required
 def print_program_annexes(request, spec_id=None):
+    staff = getattr(request.user, "academic_staff", None)
+    scope = get_actor_scope(staff, is_superuser=request.user.is_superuser)
     if spec_id:
-        spec = get_object_or_404(ProgramSpecification, pk=spec_id)
+        spec = get_object_or_404(ProgramSpecification.objects.select_related("academic_program_id"), pk=spec_id)
     else:
-        spec = ProgramSpecification.objects.first()
+        qs = ProgramSpecification.objects.select_related("academic_program_id")
+        if not scope["is_unrestricted"]:
+            qs = qs.filter(academic_program_id__in=scope["allowed_programs_qs"])
+        spec = qs.first()
         if not spec:
+            denied = assert_program_access(request, None)
+            if denied:
+                return denied
             return render(
                 request,
                 "components/empty_workspace.html",
@@ -545,6 +256,10 @@ def print_program_annexes(request, spec_id=None):
                     "empty_message": "يرجى إضافة وثيقة برنامج أكاديمي أولاً لعرض كتيب الملاحق الـ 19.",
                 },
             )
+
+    denied = assert_program_access(request, spec.academic_program_id)
+    if denied:
+        return denied
 
     context = _build_program_spec_context(spec)
     program = context["program"]
@@ -574,16 +289,19 @@ def print_program_annexes(request, spec_id=None):
         ).prefetch_related("learning_outcomes", "reference_objective")
     )
 
-    # Annex 3 Matrix: PILOs (A1..D2) × 6 Reference Universities
+    # Annex 3 Matrix: PILOs × Reference Universities
     lo_mappings = list(
         LearningOutcomesLinkingMapping.objects.filter(
             program_specification_id=spec
-        ).prefetch_related("course_id__reference_program_id")
+        )
+        .select_related("program_pilo")
+        .prefetch_related("course_id__reference_program_id")
     )
-    lo_map_by_code = {m.plo_code: m for m in lo_mappings}
+    lo_map_by_pilo_id = {m.program_pilo_id: m for m in lo_mappings if m.program_pilo_id}
+    lo_map_by_code = {m.plo_code: m for m in lo_mappings if m.plo_code}
     annex3_rows = []
     for p in pilos:
-        m = lo_map_by_code.get(p.plo_code)
+        m = lo_map_by_pilo_id.get(p.pk) or lo_map_by_code.get(p.plo_code)
         linked_los = list(m.course_id.all()) if m else []
         uni_cells = []
         for u in uni_refs:
@@ -598,10 +316,10 @@ def print_program_annexes(request, spec_id=None):
             "uni_cells": uni_cells,
         })
 
-    # Annex 5 Matrix: Courses Survey across the 6 Reference Universities
+    # Annex 5 Matrix: Courses Survey across Reference Universities
     course_linkings = list(
         CoursesLinking.objects.filter(program_specification_id=spec)
-        .select_related("domain_id")
+        .select_related("domain_id", "program_course", "program_domain")
         .prefetch_related("course_id__reference_program_id")
         .order_by("course_code", "pk")
     )
@@ -623,15 +341,18 @@ def print_program_annexes(request, spec_id=None):
             "uni_cells": uni_cells,
         })
 
-    # Annex 6 Matrix: Program Objectives (PO1..PO4) × 6 Reference Universities
+    # Annex 6 Matrix: Program Objectives × Reference Universities
     obj_mappings = list(
         ObjectivesLinkingMapping.objects.filter(program_specification_id=spec)
+        .select_related("program_objective")
         .prefetch_related("reference_Objective_id__reference_program_id")
-        .order_by("pk")
+        .order_by("order", "pk")
     )
+    obj_map_by_po_id = {m.program_objective_id: m for m in obj_mappings if m.program_objective_id}
+    obj_map_by_code = {m.objective_code: m for m in obj_mappings if m.objective_code}
     annex6_rows = []
-    for idx, po in enumerate(prog_objs[:4]):
-        m = obj_mappings[idx] if idx < len(obj_mappings) else None
+    for po in prog_objs:
+        m = obj_map_by_po_id.get(po.pk) or obj_map_by_code.get(po.objective_id)
         linked_ro = list(m.reference_Objective_id.all()) if m else []
         uni_cells = []
         for u in uni_refs:
@@ -646,24 +367,20 @@ def print_program_annexes(request, spec_id=None):
             "uni_cells": uni_cells,
         })
 
-    # Annex 9 Matrix: Graduate Attributes (G1..G10) × PILOs (A1..D2)
+    # Annex 9 Matrix: Graduate Attributes × PILOs (from GraduateSpecification)
     grad_attrs = list(context["grad_attributes"])
-    annex9_rows = []
-    for ga in grad_attrs:
-        linked_pilo_ids = {p.pk for p in ga.pilos.all()} if hasattr(ga, "pilos") else set()
-        cells = [{"pilo_code": p.plo_code, "mapped": p.pk in linked_pilo_ids} for p in pilos]
-        annex9_rows.append({
-            "ga": ga,
-            "cells": cells,
-        })
+    annex9_rows = [
+        {"ga": row["ga"], "cells": row["cells"]}
+        for row in context.get("ga_pilo_matrix", [])
+    ]
 
-    # Annex 10 Matrix: PILOs (A1..D2) × NARS Learning Outcomes
+    # Annex 10 Matrix: PILOs × NARS Learning Outcomes
     nars_los = []
     for nr in nars_refs:
         nars_los.extend(list(nr.learning_outcomes.all().order_by("outcome_code", "pk")))
     annex10_rows = []
     for p in pilos:
-        m = lo_map_by_code.get(p.plo_code)
+        m = lo_map_by_pilo_id.get(p.pk) or lo_map_by_code.get(p.plo_code)
         linked_ids = {lo.pk for lo in m.course_id.all()} if m else set()
         matched_nars = [lo for lo in nars_los if lo.pk in linked_ids]
         annex10_rows.append({
@@ -672,21 +389,21 @@ def print_program_annexes(request, spec_id=None):
             "cells": [{"nars_lo": nlo, "mapped": nlo.pk in linked_ids} for nlo in nars_los],
         })
 
-    # Annex 11 Matrix: PILOs (A1..D2) × ABET IT Criteria (a..m)
+    # Annex 11 Matrix: PILOs × ABET Criteria
     abet_los = []
     for br in bodies_refs:
         abet_los.extend(list(br.learning_outcomes.all().order_by("outcome_code", "pk")))
     annex11_rows = []
     for p in pilos:
-        m = lo_map_by_code.get(p.plo_code)
+        m = lo_map_by_pilo_id.get(p.pk) or lo_map_by_code.get(p.plo_code)
         linked_ids = {lo.pk for lo in m.course_id.all()} if m else set()
         annex11_rows.append({
             "pilo": p,
             "cells": [{"abet_lo": alo, "mapped": alo.pk in linked_ids} for alo in abet_los],
         })
 
-    # Annex 12: Content Domains / Knowledge Areas & Relative Weights
-    domains = list(Domain.objects.all().order_by("order", "pk"))
+    # Annex 12: Content Domains / Knowledge Areas & Relative Weights (Scoped strictly to program)
+    domains = list(Domain.objects.filter(academic_program_id=program).order_by("order", "pk"))
     annex12_rows = []
     for idx, dom in enumerate(domains, start=1):
         dom_offs = [off for off in offerings if off.domain_id == dom.pk]
@@ -734,25 +451,26 @@ def print_program_annexes(request, spec_id=None):
     # Annex 19: Preparation Team CVs
     prep_team = list(spec.preparation_team.all().order_by("pk"))
 
+    uni_refs_count = len(uni_refs)
     annex_catalog = [
-        {"id": "1", "title": "ملحق (1): إرشادات الهيئات الدولية والجمعيات العلمية (ABET / ACM-IEEE IT)"},
-        {"id": "2", "title": "ملحق (2): البرامج المرجعية المقارنة (6 جامعات إقليمية ودولية)"},
-        {"id": "3", "title": "ملحق (3): مصفوفة مواءمة مخرجات تعلم البرنامج PILOs مع الجامعات الـ 6 المرجعية"},
-        {"id": "4", "title": "ملحق (4): مسح ومقارنة الساعات المعتمدة للبرامج المرجعية الـ 6 مع البرنامج الحالي"},
-        {"id": "5", "title": "ملحق (5): مسح ومقارنة المقررات الدراسية مع الجامعات الـ 6 المرجعية"},
-        {"id": "6", "title": "ملحق (6): مصفوفة مواءمة أهداف البرنامج POs مع أهداف الجامعات الـ 6 المرجعية"},
-        {"id": "7", "title": "ملحق (7): مصفوفة مواءمة مخرجات التعلم PILOs (A1–D2) مع أهداف البرنامج POs (1–4)"},
+        {"id": "1", "title": "ملحق (1): إرشادات الهيئات الدولية والجمعيات العلمية المحكمة"},
+        {"id": "2", "title": f"ملحق (2): البرامج المرجعية المقارنة ({uni_refs_count} برنامجاً)"},
+        {"id": "3", "title": f"ملحق (3): مصفوفة مواءمة مخرجات تعلم البرنامج PILOs مع البرامج المرجعية ({uni_refs_count})"},
+        {"id": "4", "title": f"ملحق (4): مسح ومقارنة الساعات المعتمدة للبرامج المرجعية ({uni_refs_count}) مع البرنامج الحالي"},
+        {"id": "5", "title": f"ملحق (5): مسح ومقارنة المقررات الدراسية مع البرامج المرجعية ({uni_refs_count})"},
+        {"id": "6", "title": f"ملحق (6): مصفوفة مواءمة أهداف البرنامج POs مع أهداف البرامج المرجعية ({uni_refs_count})"},
+        {"id": "7", "title": "ملحق (7): مصفوفة مواءمة مخرجات التعلم PILOs مع أهداف البرنامج POs"},
         {"id": "-", "title": "ملحق (-): مخرجات التعلم المقصودة للبرنامج مصنفة حسب المجالات واستراتيجياتها"},
         {"id": "8", "title": "ملحق (8): مواصفات وسمات الخريج (Graduate Attributes)"},
-        {"id": "9", "title": "ملحق (9): مصفوفة مواءمة سمات الخريج (G1–G10) مع مخرجات التعلم PILOs (A1–D2)"},
+        {"id": "9", "title": "ملحق (9): مصفوفة مواءمة سمات الخريج (GA) مع مخرجات التعلم (PILOs)"},
         {"id": "10", "title": "ملحق (10): مواءمة مخرجات التعلم وسمات الخريج مع المعايير الوطنية المرجعية (NARS)"},
-        {"id": "11", "title": "ملحق (11): مصفوفة مواءمة مخرجات البرنامج PILOs مع معايير الاعتماد الدولي ABET (a–m)"},
+        {"id": "11", "title": "ملحق (11): مصفوفة مواءمة مخرجات البرنامج PILOs مع معايير الاعتماد الدولي"},
         {"id": "12", "title": "ملحق (12): محاور ومجالات المحتوى المعرفي للبرنامج والأوزان النسبية"},
         {"id": "13", "title": "ملحق (13): آلية ترميز المقررات الدراسية وتوزيعها على الفصول"},
-        {"id": "14", "title": "ملحق (14): خريطة المنهج الشاملة (Curriculum Map: Courses × PILOs A1–D2)"},
+        {"id": "14", "title": f"ملحق (14): خريطة المنهج الشاملة (Curriculum Map: {len(offerings)} Courses × {len(pilos)} PILOs)"},
         {"id": "15", "title": "ملحق (15): الخطة الدراسية الفصلية المتقابلة (فصل أول × فصل ثانٍ)"},
         {"id": "16", "title": "ملحق (16): هيكل البرنامج وتصنيف المقررات حسب المتطلبات"},
-        {"id": "17", "title": "ملحق (17): دليل توصيفات المقررات المختصر (Course Catalog Descriptions)"},
+        {"id": "17", "title": f"ملحق (17): دليل توصيفات المقررات المختصر ({len(offerings)} Courses)"},
         {"id": "18", "title": "ملحق (18): سجل وثائق توصيف وخطط المقررات الدراسية المعتمدة"},
         {"id": "19", "title": "ملحق (19): السير الذاتية لفريق إعداد وثيقة توصيف البرنامج"},
     ]
@@ -784,49 +502,106 @@ from django.contrib import messages
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from core.models import AcademicStaff, ApprovalStatus, WorkflowAuditLog
+from core.hierarchy import (
+    build_specifier_hierarchy_portfolio,
+    get_actor_scope,
+    resolve_program_lineage,
+)
+from django.utils import timezone
+from core.models import AcademicStaff, ApprovalStatus, ProgramReviewNote, WorkflowAuditLog, WorkflowNotification
+from core.notifications import notify_program_workflow_event, post_program_review_note
 from core.permissions import record_workflow_transition, role_required
-from core.services import validate_program_specification
+from core.services import audit_program_validation_gates, validate_program_specification
 
 
-@role_required(AcademicStaff.Role.PROGRAM_SPECIFIER, AcademicStaff.Role.HEAD_OF_DEPARTMENT)
+@role_required(
+    AcademicStaff.Role.PROGRAM_SPECIFIER,
+    AcademicStaff.Role.HEAD_OF_DEPARTMENT,
+    AcademicStaff.Role.QA_OFFICER,
+    AcademicStaff.Role.QA_DEAN,
+    AcademicStaff.Role.COURSE_INSTRUCTOR,
+)
 def program_workspace_view(request, spec_id=None):
     """
-    بوابة موصّف البرنامج الأكاديمي المعزولة (Guided 6-Step Wizard Workspace):
-    - مقسمة إلى 6 خطوات واضحة ومنفصلة لمنع أي تشويش بصري.
-    - مقيدة بصلاحيات موصّف البرنامج وحصر البرامج المسندة إليه.
-    - تفرض قفل التعديل التلقائي بمجرد رفع الوثيقة لرئيس القسم (State Machine).
+    مساحة العمل الشاملة لوثيقة البرنامج ومكونات app1 و app2:
+    - الموصّف (Descriptor): تحرير كامل للمرجعيات، البرامج، التوصيفات، المقررات/الخطط، الأهداف، المخرجات، والمواءمات.
+    - المراجع (Reviewer) وضابط الجودة (Quality Officer): عرض كامل للقراءة + لوحة اتخاذ قرار المراجعة أو الاعتماد.
+    - المدير (Manager) والأستاذ (Instructor): عرض للقراءة فقط بدون صلاحية تعديل أو اعتماد جودة.
     """
     staff = getattr(request.user, "academic_staff", None)
+    user_role = staff.role if staff else None
+    is_descriptor = bool(user_role == AcademicStaff.Role.PROGRAM_SPECIFIER)
+    is_reviewer = bool(user_role == AcademicStaff.Role.HEAD_OF_DEPARTMENT)
+    is_quality_officer = bool(user_role == AcademicStaff.Role.QA_OFFICER)
+
+    scope = get_actor_scope(staff, is_superuser=request.user.is_superuser)
+    scoped_programs = list(
+        scope["allowed_programs_qs"]
+        .select_related("academic_unit_id__parent_unit_id")
+        .order_by("program_code")
+    )
     scoped_qs = ProgramSpecification.objects.select_related(
         "academic_program_id__academic_unit_id"
     )
-    if staff and not request.user.is_superuser:
-        assigned_progs = staff.assigned_programs.all()
-        if assigned_progs.exists():
-            scoped_qs = scoped_qs.filter(academic_program_id__in=assigned_progs)
-        elif staff.academic_unit:
-            scoped_qs = scoped_qs.filter(
-                academic_program_id__academic_unit_id=staff.academic_unit
-            )
+    if not scope["is_unrestricted"]:
+        scoped_qs = scoped_qs.filter(academic_program_id__in=scope["allowed_programs_qs"])
 
-    if spec_id:
-        spec = get_object_or_404(scoped_qs, pk=spec_id)
+    if request.method == "POST" and request.POST.get("action") == "init_program_spec":
+        if not is_descriptor:
+            messages.error(request, "⛔ إنشاء وثيقة التوصيف مقتصر على الموصّف (Descriptor) فقط.")
+            return redirect("actor_specifier_home")
+        prog_id = request.POST.get("program_id")
+        target_prog = get_object_or_404(scope["allowed_programs_qs"], pk=prog_id)
+        existing_sp = ProgramSpecification.objects.filter(academic_program_id=target_prog).order_by("-is_active", "-pk").first()
+        if not existing_sp:
+            existing_sp = ProgramSpecification.objects.create(
+                academic_program_id=target_prog,
+                degree_type=ProgramSpecification.DegreeTypes.BACHELORS_DEGREE,
+                study_system=ProgramSpecification.StudySystems.SEMESTER,
+                attendance_system=ProgramSpecification.AttendanceSystems.COMPLUSORY,
+                responsible_unit=target_prog.academic_unit_id.arabic_name if target_prog.academic_unit_id else "",
+                study_duration=f"{target_prog.duration_years} سنوات",
+                mission=target_prog.mission or "",
+                status=ApprovalStatus.DRAFT,
+                is_active=True,
+                version_number=1,
+                created_by=request.user,
+                updated_by=request.user,
+            )
+        return redirect("program_workspace", spec_id=existing_sp.pk)
+
+    available_specs = list(scoped_qs.order_by("-is_active", "pk"))
+    query_spec_id = spec_id or request.GET.get("spec_id")
+    if query_spec_id:
+        spec = get_object_or_404(scoped_qs, pk=query_spec_id)
     else:
-        spec = scoped_qs.first() or ProgramSpecification.objects.first()
+        spec = available_specs[0] if available_specs else (
+            ProgramSpecification.objects.first() if scope["is_unrestricted"] else None
+        )
         if not spec:
             return render(
                 request,
-                "components/empty_workspace.html",
+                "app2/empty_specifier_programs.html" if is_descriptor and scoped_programs else "components/empty_workspace.html",
                 {
                     "actor_badge": "SPEC",
-                    "portal_name": "بوابة موصّف البرنامج الأكاديمي",
-                    "empty_title": "لا توجد وثيقة برنامج أكاديمي مسجلة حالياً",
-                    "empty_message": "يمكنك إضافة وثيقة برنامج أكاديمي جديدة يدوياً عبر لوحة الإدارة للبدء بصياغة معايير البرنامج ومخرجاته والملاحق الـ 19.",
-                    "action_url": reverse("admin:app2_programspecification_add"),
-                    "action_label": "إضافة وثيقة برنامج جديدة يدوياً",
+                    "portal_name": "بوابة موصّف البرنامج والمقررات (Descriptor)",
+                    "scoped_programs": scoped_programs,
+                    "empty_title": "لا توجد وثيقة برنامج أكاديمي مسندة إليك حالياً",
+                    "empty_message": "يمكن للمدير إسناد برامجك أو فتح مسودة توصيف للبدء بصياغة المرجعيات والأهداف والمخرجات والمقررات.",
+                    "action_url": reverse("quality_portal"),
+                    "action_label": "العودة لدليل الجودة",
                 },
             )
+
+    workspace_url = (
+        reverse("program_workspace", args=[spec.pk])
+        if spec_id
+        else f"{reverse('actor_specifier_home')}?spec_id={spec.pk}"
+    )
+
+    def _step_redirect(step):
+        sep = "&" if "?" in workspace_url else "?"
+        return redirect(f"{workspace_url}{sep}step={step}")
 
     current_step = request.GET.get("step", "1")
     if current_step not in ("1", "2", "3", "4", "5", "6"):
@@ -843,27 +618,70 @@ def program_workspace_view(request, spec_id=None):
         .order_by("order", "attribute_code")
     )
 
+    can_edit = bool(is_descriptor and spec.is_editable_by_author)
+
     if request.method == "POST":
+        from app2.models import GraduateSpecification, LearningOutcomesLinkingMapping
+        from app2.services.alignment_helpers import (
+            COVERAGE_INPUT_MAP,
+            get_program_study_plan_data,
+            handle_workspace_alignment_post,
+        )
+        from core.views import _execute_workflow_decision
+
         action = request.POST.get("action")
+        decision = request.POST.get("decision")
         target_step = request.POST.get("next_step", current_step)
 
-        # السماح بفتح دورة تحديث جديدة إذا كانت الوثيقة معتمدة وأراد الموصّف بدء تحديثها
-        if action == "reopen_draft":
-            old_status = spec.status
-            spec.status = ApprovalStatus.DRAFT
-            spec.save(update_fields=["status"])
-            record_workflow_transition(
-                doc_type=WorkflowAuditLog.DocumentType.PROGRAM_SPEC,
-                doc_id=spec.pk,
-                doc_title=f"وثيقة برنامج {program.program_name} (v{spec.version_number})",
-                actor=staff,
-                from_status=old_status,
-                to_status=ApprovalStatus.DRAFT,
-                action_label="فتح مسودة التوصيف للتعديل والتحديث",
-                notes="بدء دورة مراجعة/تحديث من موصّف البرنامج.",
+        # معالجة قرارات المراجعة والاعتماد من المراجع (Reviewer) أو ضابط الجودة (Quality Officer)
+        if decision:
+            _execute_workflow_decision(request, staff)
+            return _step_redirect("6")
+
+        # معالجة إضافة أو إغلاق ملاحظات التواصل المنظمة بين الفاعلين الأربعة حول الوثيقة
+        if action == "add_review_note":
+            note_text = (request.POST.get("note_text") or "").strip()
+            section = (request.POST.get("section") or f"step_{current_step}").strip()
+            target_role = (request.POST.get("target_role") or "").strip()
+            if not note_text:
+                messages.error(request, "يرجى كتابة نص الملاحظة قبل الإرسال.")
+            else:
+                post_program_review_note(
+                    spec=spec,
+                    author=staff,
+                    note_text=note_text,
+                    section=section,
+                    target_role=target_role,
+                )
+                messages.success(request, "✅ تم تسجيل الملاحظة وإرسال إشعار فوري للجهات المختصة.")
+            return _step_redirect(target_step)
+
+        if action == "toggle_note_resolved":
+            note_id = request.POST.get("note_id")
+            if note_id and str(note_id).isdigit():
+                note_obj = get_object_or_404(ProgramReviewNote, pk=int(note_id), program_spec=spec)
+                note_obj.is_resolved = not note_obj.is_resolved
+                note_obj.resolved_by = staff if note_obj.is_resolved else None
+                note_obj.resolved_at = timezone.now() if note_obj.is_resolved else None
+                note_obj.save(update_fields=["is_resolved", "resolved_by", "resolved_at"])
+                state_lbl = "تمت معالجة الملاحظة" if note_obj.is_resolved else "أُعيد فتح الملاحظة"
+                messages.success(request, f"✅ {state_lbl}.")
+            return _step_redirect(target_step)
+
+        if not is_descriptor:
+            messages.error(
+                request,
+                "⛔ تعديل بيانات البرنامج والمرجعيات والمقررات والمواءمات متاح لدور الموصّف (Descriptor) فقط.",
             )
-            messages.success(request, "🔓 تم فتح مسودة وثيقة البرنامج للتعديل بنجاح.")
-            return redirect(f"{reverse('actor_specifier_home')}?step={target_step}")
+            return _step_redirect(current_step)
+
+        # قفل صارم: لا يملك الموصّف فك قفل وثيقة مرفوعة للمراجعة أو معتمدة نهائياً (الحق حصري لضابط الجودة أو عند الإرجاع)
+        if action in ("reopen_draft", "reopen_for_edit"):
+            messages.error(
+                request,
+                "🔒 لا يمكن فك قفل الوثيقة من طرف الموصّف أثناء المراجعة أو بعد الاعتماد النهائي. يُفتح التعديل تلقائياً عند الإرجاع من المراجع أو بإعادة فتح رسمية من ضابط الجودة.",
+            )
+            return _step_redirect(target_step)
 
         # التحقق من أن الوثيقة متاحة للتعديل قبل أي عملية حفظ أو رفع
         if not spec.is_editable_by_author:
@@ -871,7 +689,7 @@ def program_workspace_view(request, spec_id=None):
                 request,
                 f"🔒 لا يمكن تعديل الوثيقة حالياً لأنها في حالة ({spec.get_status_display()}).",
             )
-            return redirect(f"{reverse('actor_specifier_home')}?step={current_step}")
+            return _step_redirect(current_step)
 
         with transaction.atomic():
             if action == "save_general":
@@ -886,8 +704,40 @@ def program_workspace_view(request, spec_id=None):
                 spec.promising_jobs = request.POST.get(
                     "promising_jobs", spec.promising_jobs
                 )
+                if "study_duration" in request.POST:
+                    spec.study_duration = request.POST.get("study_duration", "").strip() or spec.study_duration
+                if "training_assessment" in request.POST:
+                    spec.training_assessment = request.POST.get("training_assessment", "").strip() or spec.training_assessment
+                if "language_of_instruction" in request.POST:
+                    spec.language_of_instruction = request.POST.get("language_of_instruction", "").strip() or spec.language_of_instruction
+                if "responsible_unit" in request.POST:
+                    spec.responsible_unit = request.POST.get("responsible_unit", "").strip() or spec.responsible_unit
+                if "academic_year" in request.POST:
+                    spec.academic_year = request.POST.get("academic_year", "").strip() or spec.academic_year
+                if "degree_type" in request.POST and request.POST.get("degree_type") in ProgramSpecification.DegreeTypes.values:
+                    spec.degree_type = request.POST.get("degree_type")
+                if "study_system" in request.POST and request.POST.get("study_system") in ProgramSpecification.StudySystems.values:
+                    spec.study_system = request.POST.get("study_system")
+                if "attendance_system" in request.POST and request.POST.get("attendance_system") in ProgramSpecification.AttendanceSystems.values:
+                    spec.attendance_system = request.POST.get("attendance_system")
+                if "program_type" in request.POST:
+                    spec.program_type = request.POST.get("program_type", "").strip() or spec.program_type
+                if "place_implementation" in request.POST:
+                    spec.place_implementation = request.POST.get("place_implementation", "").strip()
+                if "participators" in request.POST:
+                    spec.participators = request.POST.get("participators", "").strip()
+                if "prepared_by" in request.POST:
+                    spec.prepared_by = request.POST.get("prepared_by", "").strip()
+                if "duration_semesters" in request.POST and request.POST.get("duration_semesters", "").strip().isdigit():
+                    spec.duration_semesters = int(request.POST.get("duration_semesters"))
                 spec.save()
-                messages.success(request, "✅ تم حفظ الهوية ورسالة البرنامج بنجاح.")
+                if "preparation_team_present" in request.POST:
+                    team_ids = [int(x) for x in request.POST.getlist("preparation_team_ids") if x.isdigit()]
+                    spec.preparation_team.set(AcademicStaff.objects.filter(pk__in=team_ids))
+                if spec.mission and not program.mission:
+                    program.mission = spec.mission
+                    program.save(update_fields=["mission"])
+                messages.success(request, "✅ تم حفظ الهوية وبيانات توصيف البرنامج بنجاح.")
 
             elif action == "add_program_objective":
                 obj_code = request.POST.get("objective_id", "").strip()
@@ -897,7 +747,6 @@ def program_workspace_view(request, spec_id=None):
                         academic_program_id=program,
                         objective_id=obj_code,
                         defaults={
-                            "name": obj_code,
                             "objective_text": obj_text,
                         },
                     )
@@ -915,7 +764,6 @@ def program_workspace_view(request, spec_id=None):
                         academic_program_id=program,
                         plo_code=plo_code,
                         defaults={
-                            "name": plo_code,
                             "pilos_type": plo_cat,
                             "pilos_text": plo_text,
                         },
@@ -934,41 +782,67 @@ def program_workspace_view(request, spec_id=None):
                 messages.success(request, "✅ تم تحديث مصفوفة مواءمة مخرجات البرنامج مع الأهداف (PILOs × POs).")
 
             elif action == "save_ga_pilo_matrix":
+                pilo_linking_map = {
+                    m.plo_code: m
+                    for m in LearningOutcomesLinkingMapping.objects.filter(
+                        program_specification_id=spec
+                    )
+                }
                 for ga in grad_attrs:
-                    selected_pilo_ids = [
-                        p.pk
+                    selected_pilos = [
+                        p
                         for p in pilos
                         if request.POST.get(f"ga_pilo_{ga.pk}_{p.pk}") == "1"
                     ]
-                    if hasattr(ga, "pilos"):
-                        ga.pilos.set(selected_pilo_ids)
+                    gs = (
+                        GraduateSpecification.objects.filter(
+                            program_specification_id=spec, graduate_attribute=ga
+                        ).first()
+                        or GraduateSpecification.objects.filter(
+                            program_specification_id=spec, title=ga.attribute_name
+                        ).first()
+                    )
+                    if not gs:
+                        gs = GraduateSpecification.objects.create(
+                            program_specification_id=spec,
+                            graduate_attribute=ga,
+                            title=ga.attribute_name,
+                            description=ga.description,
+                        )
+                    elif not gs.graduate_attribute_id:
+                        gs.graduate_attribute = ga
+                        gs.save(update_fields=["graduate_attribute"])
+                    gs.pilos.set(selected_pilos)
+                    gs.learning_outcomes_linking_id.set(
+                        [pilo_linking_map[p.plo_code] for p in selected_pilos if p.plo_code in pilo_linking_map]
+                    )
                 messages.success(request, "✅ تم تحديث مصفوفة مواءمة سمات الخريج مع المخرجات (GA × PILOs).")
 
             elif action == "update_curriculum_cell":
                 course_id = request.POST.get("course_id")
                 pilo_id = request.POST.get("pilo_id")
-                level_val = request.POST.get("level", "I")
+                level_val = (request.POST.get("level") or "").strip().upper()
+                _, _, _, allowed_courses = get_program_study_plan_data(program, spec)
+                allowed_ids = {c.pk for c in allowed_courses}
                 if course_id and pilo_id:
                     course_obj = get_object_or_404(Course, pk=course_id)
-                    pilo_obj = get_object_or_404(ProgramPILOs, pk=pilo_id, academic_program_id=program)
-                    level_mapping = {
-                        "I": MappingPILOsWithCourse.Level.INTRODUCTORY,
-                        "introductory": MappingPILOsWithCourse.Level.INTRODUCTORY,
-                        "P": MappingPILOsWithCourse.Level.INTERMEDIATE,
-                        "intermediate": MappingPILOsWithCourse.Level.INTERMEDIATE,
-                        "M": MappingPILOsWithCourse.Level.ADVANCED,
-                        "advanced": MappingPILOsWithCourse.Level.ADVANCED,
-                        "A": MappingPILOsWithCourse.Level.ADVANCED,
-                    }
-                    cov_level = level_mapping.get(level_val, MappingPILOsWithCourse.Level.INTRODUCTORY)
-                    MappingPILOsWithCourse.objects.update_or_create(
-                        course=course_obj,
-                        pilo=pilo_obj,
-                        defaults={
-                            "level": cov_level,
-                        },
-                    )
-                    messages.success(request, "✅ تم تحديث تسكين المقرر في خريطة المنهج بنجاح.")
+                    if allowed_ids and course_obj.pk not in allowed_ids:
+                        messages.error(request, "❌ المقرر المحدد لا ينتمي للخطة الدراسية لهذا البرنامج.")
+                    else:
+                        pilo_obj = get_object_or_404(ProgramPILOs, pk=pilo_id, academic_program_id=program)
+                        if level_val in ("", "NONE", "0"):
+                            MappingPILOsWithCourse.objects.filter(course=course_obj, pilo=pilo_obj).delete()
+                            messages.success(request, f"🗑️ تم إلغاء تسكين {course_obj.course_code} في مخرج {pilo_obj.plo_code}.")
+                        else:
+                            cov_level = COVERAGE_INPUT_MAP.get(
+                                level_val, MappingPILOsWithCourse.Level.INTRODUCTORY
+                            )
+                            MappingPILOsWithCourse.objects.update_or_create(
+                                course=course_obj,
+                                pilo=pilo_obj,
+                                defaults={"level": cov_level},
+                            )
+                            messages.success(request, "✅ تم تحديث تسكين المقرر في خريطة المنهج بنجاح.")
 
             elif action in ("submit_to_hod", "submit_for_review"):
                 errors = validate_program_specification(spec)
@@ -992,33 +866,46 @@ def program_workspace_view(request, spec_id=None):
                         actor=staff,
                         from_status=old_status,
                         to_status=ApprovalStatus.SUBMITTED_TO_HOD,
-                        action_label="رفع وثيقة توصيف البرنامج لرئيس القسم العلمي",
-                        notes=submit_notes or "تم استيفاء فحص بوابة الجودة ورفع الوثيقة لمراجعة القسم.",
+                        action_label="رفع وثيقة البرنامج من الموصّف إلى المراجع الأكاديمي (Reviewer)",
+                        notes=submit_notes or "تم استيفاء فحص بوابة التحقق ورفع الوثيقة للمراجع.",
+                    )
+                    if submit_notes:
+                        ProgramReviewNote.objects.create(
+                            program_spec=spec,
+                            author=staff,
+                            target_role=AcademicStaff.Role.HEAD_OF_DEPARTMENT,
+                            section=ProgramReviewNote.SectionTag.DECISION,
+                            note_text=f"رفع للمراجع الأكاديمي: {submit_notes}",
+                            created_by=request.user,
+                            updated_by=request.user,
+                        )
+                    notify_program_workflow_event(
+                        spec=spec,
+                        sender=staff,
+                        event="submit_to_hod",
+                        notes=submit_notes,
                     )
                     messages.success(
                         request,
-                        "🚀 تم رفع وثيقة توصيف البرنامج إلى رئيس القسم العلمي وقفل التعديل المباشر بنجاح!",
+                        "🚀 تم رفع وثيقة توصيف البرنامج إلى المراجع الأكاديمي (Reviewer) وقفل التعديل وإرسال إشعار فوري بنجاح!",
                     )
                     target_step = "6"
 
-        return redirect(f"{reverse('actor_specifier_home')}?step={target_step}")
+            else:
+                handled, ok_msg, err_msg = handle_workspace_alignment_post(
+                    request, spec, program
+                )
+                if handled:
+                    if ok_msg:
+                        messages.success(request, ok_msg)
+                    if err_msg:
+                        messages.error(request, err_msg)
+
+        return _step_redirect(target_step)
 
     context = _build_program_spec_context(spec)
-    pilo_po_interactive = []
-    for p in pilos:
-        linked_ids = {o.pk for o in p.objectives.all()} if hasattr(p, "objectives") else set()
-        pilo_po_interactive.append({
-            "pilo": p,
-            "cells": [{"po": po, "mapped": po.pk in linked_ids} for po in prog_objs],
-        })
-
-    ga_pilo_interactive = []
-    for ga in grad_attrs:
-        linked_ids = {p.pk for p in ga.pilos.all()} if hasattr(ga, "pilos") else set()
-        ga_pilo_interactive.append({
-            "ga": ga,
-            "cells": [{"pilo": p, "mapped": p.pk in linked_ids} for p in pilos],
-        })
+    pilo_po_interactive = context.get("pilo_po_matrix", [])
+    ga_pilo_interactive = context.get("ga_pilo_matrix", [])
 
     audit_logs = list(
         WorkflowAuditLog.objects.filter(
@@ -1027,21 +914,22 @@ def program_workspace_view(request, spec_id=None):
         ).select_related("actor")
     )
 
+    uni_refs_count = len(context.get("uni_refs", []))
     annex_cards = [
-        {"id": "1", "code": "ملحق (1)", "title": "إرشادات الهيئات الدولية (ABET / ACM-IEEE IT)"},
-        {"id": "2", "code": "ملحق (2)", "title": "البرامج المرجعية المقارنة (6 جامعات)"},
-        {"id": "3", "code": "ملحق (3)", "title": "مواءمة PILOs مع الجامعات الـ 6"},
-        {"id": "4", "code": "ملحق (4)", "title": "مقارنة الساعات المعتمدة للجامعات الـ 6"},
-        {"id": "5", "code": "ملحق (5)", "title": "مقارنة المقررات مع الجامعات الـ 6"},
-        {"id": "6", "code": "ملحق (6)", "title": "مواءمة أهداف البرنامج POs مع الجامعات الـ 6"},
+        {"id": "1", "code": "ملحق (1)", "title": "إرشادات الهيئات الدولية والجمعيات العلمية"},
+        {"id": "2", "code": "ملحق (2)", "title": f"البرامج المرجعية المقارنة ({uni_refs_count} برنامجاً)"},
+        {"id": "3", "code": "ملحق (3)", "title": f"مواءمة PILOs مع البرامج المرجعية ({uni_refs_count})"},
+        {"id": "4", "code": "ملحق (4)", "title": f"مقارنة الساعات المعتمدة مع البرامج المرجعية ({uni_refs_count})"},
+        {"id": "5", "code": "ملحق (5)", "title": f"مقارنة المقررات مع البرامج المرجعية ({uni_refs_count})"},
+        {"id": "6", "code": "ملحق (6)", "title": f"مواءمة أهداف البرنامج POs مع البرامج المرجعية ({uni_refs_count})"},
         {"id": "7", "code": "ملحق (7)", "title": "مصفوفة مواءمة PILOs مع الأهداف POs"},
-        {"id": "8", "code": "ملحق (8)", "title": "مواصفات وسمات الخريج (G1–G10)"},
+        {"id": "8", "code": "ملحق (8)", "title": "مواصفات وسمات الخريج"},
         {"id": "9", "code": "ملحق (9)", "title": "مصفوفة مواءمة سمات الخريج مع PILOs"},
         {"id": "10", "code": "ملحق (10)", "title": "المواءمة مع المعايير الوطنية (NARS)"},
-        {"id": "11", "code": "ملحق (11)", "title": "المواءمة مع معايير ABET (a–m)"},
+        {"id": "11", "code": "ملحق (11)", "title": "المواءمة مع معايير الاعتماد الدولي"},
         {"id": "12", "code": "ملحق (12)", "title": "محاور المحتوى المعرفي والأوزان النسبية"},
         {"id": "13", "code": "ملحق (13)", "title": "آلية ترميز المقررات الدراسية"},
-        {"id": "14", "code": "ملحق (14)", "title": "خريطة المنهج الشاملة (46 مقرراً × PILOs)"},
+        {"id": "14", "code": "ملحق (14)", "title": "خريطة المنهج الشاملة (I / M / A)"},
         {"id": "15", "code": "ملحق (15)", "title": "الخطة الدراسية الفصلية المتقابلة"},
         {"id": "16", "code": "ملحق (16)", "title": "هيكل البرنامج وتوزيع المتطلبات"},
         {"id": "17", "code": "ملحق (17)", "title": "دليل توصيفات المقررات المختصر"},
@@ -1049,48 +937,117 @@ def program_workspace_view(request, spec_id=None):
         {"id": "19", "code": "ملحق (19)", "title": "السير الذاتية لفريق إعداد التوصيف"},
     ]
 
-    offerings = context.get("offerings", [])
-    cmap_qs = MappingPILOsWithCourse.objects.filter(pilo__in=pilos).select_related("course", "pilo")
-    cmap_lookup = {(cm.course_id, cm.pilo_id): cm for cm in cmap_qs}
     curriculum_matrix = []
-    for off in offerings:
-        c = off.course
+    for row in context.get("curriculum_matrix_rows", []):
         cells = []
-        for p in pilos:
-            cm = cmap_lookup.get((c.pk, p.pk))
-            if cm:
-                lvl = "I" if cm.level == MappingPILOsWithCourse.Level.INTRODUCTORY else (
-                    "P" if cm.level == MappingPILOsWithCourse.Level.INTERMEDIATE else "M"
-                )
-                cells.append({"level": lvl, "weight": cm.weight})
+        for c in row["cells"]:
+            if c["code"]:
+                cells.append({"pilo": c["pilo"], "level": c["code"], "code": c["code"]})
             else:
-                cells.append(None)
-        curriculum_matrix.append({
-            "course": c,
-            "offering": off,
-            "cells": cells,
-        })
+                cells.append({"pilo": c["pilo"], "level": "", "code": ""})
+        curriculum_matrix.append(
+            {
+                "course": row["course"],
+                "offering": row["offering"],
+                "cells": cells,
+            }
+        )
+
+    from app2.models import ReferenceProgram
+
+    spec_lineage = resolve_program_lineage(program)
+    spec_portfolio = build_specifier_hierarchy_portfolio(
+        available_specs, scoped_programs=scoped_programs, current_step=current_step
+    )
+    review_thread_notes = list(
+        ProgramReviewNote.objects.filter(program_spec=spec)
+        .select_related("author", "resolved_by")[:40]
+    )
+    open_notes_count = sum(1 for n in review_thread_notes if not n.is_resolved)
+    is_returned_status = spec.status in (
+        ApprovalStatus.RETURNED,
+        ApprovalStatus.RETURNED_BY_HOD,
+        ApprovalStatus.RETURNED_BY_QA_OFFICER,
+        ApprovalStatus.RETURNED_BY_QA_DEAN,
+    )
+    note_target_roles = [
+        ("", "جميع المعنيين بالبرنامج (إشعار عام للفريق)"),
+        (AcademicStaff.Role.PROGRAM_SPECIFIER, "الموصّف (Descriptor)"),
+        (AcademicStaff.Role.HEAD_OF_DEPARTMENT, "المراجع الأكاديمي (Reviewer)"),
+        (AcademicStaff.Role.QA_OFFICER, "ضابط الجودة (Quality Officer)"),
+        (AcademicStaff.Role.QA_DEAN, "مدير الجودة (Manager)"),
+    ]
+
+    validation_audit = audit_program_validation_gates(spec)
+    validation_errors = [err for g in validation_audit["gates"] for err in g["errors"]]
+
+    step_tag_map = {
+        ProgramReviewNote.SectionTag.STEP_1: "1",
+        ProgramReviewNote.SectionTag.STEP_2: "2",
+        ProgramReviewNote.SectionTag.STEP_3: "3",
+        ProgramReviewNote.SectionTag.STEP_4: "4",
+        ProgramReviewNote.SectionTag.STEP_5: "5",
+        ProgramReviewNote.SectionTag.DECISION: "6",
+    }
+    step_notes_counts = {str(i): 0 for i in range(1, 7)}
+    for note in review_thread_notes:
+        if not note.is_resolved and note.section in step_tag_map:
+            step_notes_counts[step_tag_map[note.section]] += 1
 
     context.update({
         "active_nav": "program_workspace",
         "current_step": current_step,
+        "workspace_url": workspace_url,
+        "available_specs": available_specs,
+        "spec_lineage": spec_lineage,
+        "spec_portfolio": spec_portfolio,
+        "can_edit": can_edit,
+        "is_descriptor": is_descriptor,
+        "is_reviewer": is_reviewer,
+        "is_quality_officer": is_quality_officer,
+        "is_manager": bool(user_role == AcademicStaff.Role.QA_DEAN),
+        "is_returned_status": is_returned_status,
+        "review_thread_notes": review_thread_notes,
+        "open_notes_count": open_notes_count,
+        "step_notes_counts": step_notes_counts,
+        "note_section_choices": ProgramReviewNote.SectionTag.choices,
+        "note_target_roles": note_target_roles,
         "pilo_po_interactive": pilo_po_interactive,
         "ga_pilo_interactive": ga_pilo_interactive,
         "curriculum_matrix": curriculum_matrix,
-        "validation_errors": validate_program_specification(spec),
+        "validation_audit": validation_audit,
+        "validation_errors": validation_errors,
         "audit_logs": audit_logs,
         "annex_cards": annex_cards,
         "plo_categories": ProgramPILOs.PILOsType.choices,
+        "ref_type_choices": ReferenceProgram.ReferenceTypes.choices,
+        "ref_degree_choices": ReferenceProgram.DegreeTypes.choices,
     })
     return render(request, "app2/program_workspace.html", context)
 
 
+@login_required
 def export_program_annexes_docx(request, spec_id=None):
     """
     تصدير وتحميل كامل الملحقات الـ 19 في ملف Word (.docx) واحد شامل ومبوب
     """
     from app2.services.annexes_docx import generate_program_annexes_docx
-    docx_buffer = generate_program_annexes_docx(spec_id=spec_id, annex_num=None)
+
+    staff = getattr(request.user, "academic_staff", None)
+    scope = get_actor_scope(staff, is_superuser=request.user.is_superuser)
+    if spec_id:
+        spec = get_object_or_404(ProgramSpecification.objects.select_related("academic_program_id"), pk=spec_id)
+    else:
+        qs = ProgramSpecification.objects.select_related("academic_program_id")
+        if not scope["is_unrestricted"]:
+            qs = qs.filter(academic_program_id__in=scope["allowed_programs_qs"])
+        spec = qs.first()
+
+    denied = assert_program_access(request, spec.academic_program_id if spec else None)
+    if denied:
+        return denied
+
+    docx_buffer = generate_program_annexes_docx(spec_id=spec.pk if spec else None, annex_num=None)
     file_name = "Program_Annexes_Complete_1_to_19.docx"
     response = HttpResponse(
         docx_buffer.getvalue(),
@@ -1100,12 +1057,28 @@ def export_program_annexes_docx(request, spec_id=None):
     return response
 
 
+@login_required
 def export_single_annex_docx(request, spec_id=None, annex_num=1):
     """
     تصدير وتحميل ملحق فردي محدد (من 1 إلى 19) في ملف Word (.docx) مستقل
     """
     from app2.services.annexes_docx import generate_program_annexes_docx
-    docx_buffer = generate_program_annexes_docx(spec_id=spec_id, annex_num=annex_num)
+
+    staff = getattr(request.user, "academic_staff", None)
+    scope = get_actor_scope(staff, is_superuser=request.user.is_superuser)
+    if spec_id:
+        spec = get_object_or_404(ProgramSpecification.objects.select_related("academic_program_id"), pk=spec_id)
+    else:
+        qs = ProgramSpecification.objects.select_related("academic_program_id")
+        if not scope["is_unrestricted"]:
+            qs = qs.filter(academic_program_id__in=scope["allowed_programs_qs"])
+        spec = qs.first()
+
+    denied = assert_program_access(request, spec.academic_program_id if spec else None)
+    if denied:
+        return denied
+
+    docx_buffer = generate_program_annexes_docx(spec_id=spec.pk if spec else None, annex_num=annex_num)
     file_name = f"Program_Annex_{annex_num}.docx"
     response = HttpResponse(
         docx_buffer.getvalue(),

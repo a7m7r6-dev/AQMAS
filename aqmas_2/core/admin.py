@@ -1,6 +1,12 @@
 from django.contrib import admin
 
-from .models import AcademicStaff, WorkflowAuditLog
+from .models import (
+    AcademicStaff,
+    InstitutionProfile,
+    ProgramReviewNote,
+    WorkflowAuditLog,
+    WorkflowNotification,
+)
 
 
 class BaseModelAdmin(admin.ModelAdmin):
@@ -50,6 +56,42 @@ class WorkflowAuditLogAdmin(BaseModelAdmin):
     )
     list_filter = ("document_type", "from_status", "to_status", "created")
     search_fields = ("document_title", "actor__full_name", "action_label", "notes")
+
+
+@admin.register(InstitutionProfile)
+class InstitutionProfileAdmin(BaseModelAdmin):
+    list_display = (
+        "university_name_ar",
+        "university_name_en",
+        "qa_center_name_ar",
+        "active_academic_year",
+        "is_initialized",
+        "updated",
+    )
+    readonly_fields = ("root_university", "initialized_at", "initialized_by", "created", "updated", "created_by", "updated_by")
+
+    def has_add_permission(self, request):
+        if InstitutionProfile.objects.exists():
+            return False
+        return super().has_add_permission(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(WorkflowNotification)
+class WorkflowNotificationAdmin(BaseModelAdmin):
+    list_display = ("created", "category", "title", "sender", "recipient", "is_read")
+    list_filter = ("category", "is_read", "created")
+    search_fields = ("title", "message", "recipient__full_name", "sender__full_name")
+
+
+@admin.register(ProgramReviewNote)
+class ProgramReviewNoteAdmin(BaseModelAdmin):
+    list_display = ("created", "program_spec", "section", "author", "is_resolved")
+    list_filter = ("section", "is_resolved", "created")
+    search_fields = ("note_text", "author__full_name")
+
 
 
 

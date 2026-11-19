@@ -309,21 +309,13 @@
 
                 <!-- رأس البطاقة والشعار -->
                 <div class="brand-header">
-                    <div class="brand-emblem">AQ</div>
+                    {% if aqmas_university_logo_url %}
+                        <img src="{{ aqmas_university_logo_url }}" alt="شعار الجامعة" style="max-height: 62px; max-width: 140px; object-fit: contain; margin: 0 auto 10px; display: block;">
+                    {% else %}
+                        <div class="brand-emblem">AQ</div>
+                    {% endif %}
                     <h1 class="brand-title">نظام إدارة وضمان الجودة الأكاديمية</h1>
-                    <p class="brand-subtitle">AQMAS • الجامعة اليمنية — مركز التطوير وضمان الجودة</p>
-                </div>
-
-                <!-- المفتاح التبادلي الإبداعي بين تسجيل الدخول وإنشاء الحساب -->
-                <div class="auth-switch-pill">
-                    <button type="button" class="switch-btn {% if active_tab != 'register' %}active{% endif %}" id="btnTabLogin" onclick="switchAuthTab('login')">
-                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
-                        تسجيل الدخول
-                    </button>
-                    <button type="button" class="switch-btn {% if active_tab == 'register' %}active{% endif %}" id="btnTabRegister" onclick="switchAuthTab('register')">
-                        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path></svg>
-                        إنشاء حساب جديد
-                    </button>
+                    <p class="brand-subtitle">AQMAS • {% if aqmas_university_name %}{{ aqmas_university_name }} — {% endif %}{{ aqmas_qa_center_name|default:"مركز التطوير وضمان الجودة" }}</p>
                 </div>
 
                 <!-- التنبيهات والإشعارات -->
@@ -341,13 +333,13 @@
                 </div>
                 {% endif %}
 
-                <!-- واجهة 1: تسجيل الدخول -->
-                <div class="tab-panel {% if active_tab != 'register' %}active{% endif %}" id="panelLogin">
+                <!-- واجهة تسجيل الدخول المركزي -->
+                <div class="tab-panel active" id="panelLogin">
                     <form method="post" action="{% url 'aqmas_login' %}">
                         {% csrf_token %}
                         <input type="hidden" name="action" value="login">
                         <div class="field-group">
-                            <label>اسم المستخدم</label>
+                            <label>اسم المستخدم أو البريد المؤسسي</label>
                             <input type="text" name="username" class="field-input" placeholder="أدخل اسم المستخدم" required autofocus>
                         </div>
                         <div class="field-group" style="margin-bottom: 22px;">
@@ -357,71 +349,8 @@
                         <button type="submit" class="submit-btn">
                             تسجيل الدخول إلى البوابة
                         </button>
-                    </form>
-                </div>
-
-                <!-- واجهة 2: إنشاء حساب جديد -->
-                <div class="tab-panel {% if active_tab == 'register' %}active{% endif %}" id="panelRegister">
-                    <form method="post" action="{% url 'aqmas_login' %}">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="register">
-
-                        <div class="field-group">
-                            <label>الاسم الكامل</label>
-                            <input type="text" name="full_name" class="field-input" placeholder="الاسم الرباعي واللقب" required value="{{ request.POST.full_name|default:'' }}">
-                        </div>
-
-                        <div class="field-group">
-                            <label>اسم المستخدم</label>
-                            <input type="text" name="username" class="field-input" placeholder="اسم الدخول بالإنجليزية" required value="{{ request.POST.username|default:'' }}">
-                        </div>
-
-                        <div class="field-group">
-                            <label>نوع الحساب / الدور</label>
-                            <select name="role" class="field-select" required>
-                                <option value="">-- اختر نوع الحساب --</option>
-                                {% for code, label in roles %}
-                                <option value="{{ code }}" {% if request.POST.role == code %}selected{% endif %}>{{ label }}</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-
-                        <div class="field-group">
-                            <label>القسم الأكاديمي أو الكلية</label>
-                            <select name="academic_unit" class="field-select">
-                                <option value="">-- اختر القسم أو الكلية (اختياري) --</option>
-                                {% for unit in all_units %}
-                                <option value="{{ unit.pk }}" {% if request.POST.academic_unit == unit.pk|stringformat:"s" %}selected{% endif %}>
-                                    {{ unit.name }}
-                                </option>
-                                {% empty %}
-                                <option value="">لا توجد أقسام مسجلة حالياً</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-
-                        <div class="field-group">
-                            <label>البريد الإلكتروني</label>
-                            <input type="email" name="email" class="field-input" placeholder="اختياري (name@domain.edu.ye)" value="{{ request.POST.email|default:'' }}">
-                        </div>
-
-                        <div class="field-row-2">
-                            <div class="field-group">
-                                <label>كلمة المرور</label>
-                                <input type="password" name="password" class="field-input" placeholder="••••••••" required>
-                            </div>
-                            <div class="field-group">
-                                <label>تأكيد كلمة المرور</label>
-                                <input type="password" name="password_confirm" class="field-input" placeholder="••••••••" required>
-                            </div>
-                        </div>
-
-                        <button type="submit" class="submit-btn" style="background: linear-gradient(135deg, #0f766e 0%, #047857 100%); box-shadow: 0 4px 14px rgba(4, 120, 87, 0.3);">
-                            إرسال طلب إنشاء الحساب
-                        </button>
-
                         <div class="card-footer-hint">
-                            يُرفع الطلب آلياً إلى صاحب الصلاحية (رئيس القسم / عميد الجودة) للمراجعة والتفعيل.
+                            تُدار الحسابات والصلاحيات مركزياً بواسطة إدارة مركز التطوير وضمان الجودة (SSOT).
                         </div>
                     </form>
                 </div>
@@ -429,34 +358,5 @@
             </div>
         </div>
     </div>
-
-    <script>
-        function switchAuthTab(tab) {
-            const btnLogin = document.getElementById('btnTabLogin');
-            const btnRegister = document.getElementById('btnTabRegister');
-            const panelLogin = document.getElementById('panelLogin');
-            const panelRegister = document.getElementById('panelRegister');
-
-            if (!btnLogin || !btnRegister) return;
-
-            if (tab === 'register') {
-                btnLogin.classList.remove('active');
-                btnRegister.classList.add('active');
-                panelLogin.classList.remove('active');
-                panelRegister.classList.add('active');
-                if (window.history.replaceState) {
-                    window.history.replaceState(null, null, '?tab=register');
-                }
-            } else {
-                btnRegister.classList.remove('active');
-                btnLogin.classList.add('active');
-                panelRegister.classList.remove('active');
-                panelLogin.classList.add('active');
-                if (window.history.replaceState) {
-                    window.history.replaceState(null, null, '?tab=login');
-                }
-            }
-        }
-    </script>
 </body>
 </html>

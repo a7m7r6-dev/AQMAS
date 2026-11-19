@@ -576,22 +576,30 @@
         <div class="cover-page full-doc-only">
             <div class="cover-top">
                 <div class="ar-side">
-                    <div>الجمهورية اليمنية</div>
-                    <div>وزارة التعليم العالي والبحث العلمي</div>
-                    <div>{{ univ.arabic_name|default:"" }}</div>
+                    <div>{{ institution.country_name_ar|default:"الجمهورية اليمنية" }}</div>
+                    <div>{{ institution.ministry_name_ar|default:"وزارة التعليم العالي والبحث العلمي" }}</div>
+                    <div>{{ institution.accreditation_council_ar|default:"مجلس الاعتماد الأكاديمي وضمان الجودة (CAQA)" }}</div>
+                    <div>{{ aqmas_university_name|default:univ.arabic_name|default:"" }}</div>
                     <div>{{ faculty.arabic_name|default:"" }}</div>
                     <div>{{ dept.arabic_name|default:"" }}</div>
                 </div>
 
                 <div class="logos-side">
-                    <img src="{% static 'images/image1.png' %}" alt="University Crest" onerror="this.style.display='none'">
-                    <img src="{% static 'images/image3.jpeg' %}" alt="Republic Emblem" onerror="this.style.display='none'">
+                    {% if aqmas_university_logo_url %}
+                        <img src="{{ aqmas_university_logo_url }}" alt="University Crest" onerror="this.style.display='none'">
+                    {% endif %}
+                    {% if aqmas_ministry_logo_url %}
+                        <img src="{{ aqmas_ministry_logo_url }}" alt="Republic Emblem" onerror="this.style.display='none'">
+                    {% else %}
+                        <img src="{% static 'images/image3.jpeg' %}" alt="Republic Emblem" onerror="this.style.display='none'">
+                    {% endif %}
                 </div>
 
                 <div class="en-side">
-                    <div>Republic of Yemen</div>
-                    <div>Ministry of Higher Education & Scientific Research</div>
-                    <div>{{ univ.english_name|default:"" }}</div>
+                    <div>{{ institution.country_name_en|default:"Republic of Yemen" }}</div>
+                    <div>{{ institution.ministry_name_en|default:"Ministry of Higher Education & Scientific Research" }}</div>
+                    <div>{{ institution.accreditation_council_en|default:"Council for Accreditation & Quality Assurance" }}</div>
+                    <div>{{ aqmas_university_name_en|default:univ.english_name|default:"" }}</div>
                     <div>{{ faculty.english_name|default:"" }}</div>
                     <div>{{ dept.english_name|default:"" }}</div>
                 </div>
@@ -630,7 +638,7 @@
         <!-- ========================================== -->
         <div class="section-block full-doc-only">
             <div class="page-running-header">
-                <div>{{ univ.arabic_name|default:faculty.arabic_name }} - {{ faculty.arabic_name }}</div>
+                <div>{{ univ.arabic_name|default:faculty.arabic_name|default:"—" }}{% if univ and faculty %} - {{ faculty.arabic_name }}{% endif %}</div>
                 <div class="center-title">وثيقة مخرجات وبيانات {{ program.program_name }} (APP1)</div>
                 <div class="text-left">APP1 Program Document</div>
             </div>
@@ -828,13 +836,9 @@
                 <tbody>
                     {% for p in pilos %}
                     <tr>
-                        <td><strong style="color: #064e3b;">{{ p.get_pilos_type_display }}</strong></td>
+                        <td><strong style="color: #064e3b;">{{ p.domain_name }}</strong></td>
                         <td class="text-center">
-                            {% for code in p.plo_code %}
-                                <span class="badge-code">{{ code }}</span>
-                            {% empty %}
-                                <span class="badge-code">{{ p.id }}</span>
-                            {% endfor %}
+                            <span class="badge-code">{{ p.plo_code|default:p.id }}</span>
                         </td>
                         <td style="white-space: pre-line; direction: ltr; text-align: left; font-size: 11px;">{{ p.pilos_text }}</td>
                     </tr>
@@ -962,11 +966,7 @@
                     {% for as in assessment_strategies %}
                     <tr>
                         <td class="text-center bold">{{ forloop.counter }}</td>
-                        <td>
-                            {% for name in as.assessment_strategy_name %}
-                                <strong>{{ name }}</strong>
-                            {% endfor %}
-                        </td>
+                        <td><strong>{{ as.assessment_strategy_name }}</strong></td>
                         <td style="direction: ltr; text-align: left; font-size: 11px;">{{ as.assessment_strategy_description }}</td>
                     </tr>
                     {% empty %}
@@ -1009,6 +1009,34 @@
                     {% endfor %}
                 </tbody>
             </table>
+
+            {% if effective_passing_grade is not None or grading_scales %}
+            <div class="sub-heading" style="margin-top: 14px;">• سلم التقديرات ودرجة النجاح المعتمدة للبرنامج{% if effective_passing_grade is not None %} (الحد الأدنى للنجاح: {{ effective_passing_grade|floatformat:"-2" }}%){% endif %}:</div>
+            {% if grading_scales %}
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 20%;">النسبة المئوية (%)</th>
+                        <th class="text-center" style="width: 12%;">الرمز</th>
+                        <th class="text-center" style="width: 24%;">التقدير بالعربية</th>
+                        <th class="text-center" style="width: 24%;">Grade (EN)</th>
+                        <th class="text-center" style="width: 20%;">الحالة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for g in grading_scales %}
+                    <tr>
+                        <td class="text-center bold">{{ g.range_display }} %</td>
+                        <td class="text-center"><span class="badge-code">{{ g.symbol }}</span></td>
+                        <td class="text-center"><strong>{{ g.grade_ar }}</strong></td>
+                        <td class="text-center">{{ g.grade_en|default:"—" }}</td>
+                        <td class="text-center">{% if g.is_passing %}ناجح (Pass){% else %}راسب (Fail){% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+            {% endif %}
         </div>
 
         <!-- ========================================== -->
@@ -1062,12 +1090,8 @@
                             {% for a in assessments %}
                             <tr>
                                 <td class="text-center bold">{{ forloop.counter }}</td>
-                                <td>
-                                    {% for t in a.assessment_type %}
-                                        <strong>{{ t }}</strong>
-                                    {% endfor %}
-                                </td>
-                                <td>{{ a.instruments_used }}</td>
+                                <td><strong>{{ a.assessment_type }}</strong></td>
+                                <td>{{ a.instruments_display }}</td>
                                 <td class="text-center"><span class="badge-type">{{ a.sample }}</span></td>
                             </tr>
                             {% empty %}
@@ -1152,16 +1176,16 @@
                         </thead>
                         <tbody>
                             {% for off in sem.items %}
-                            <tr>
+                            <tr {% if off.is_elective %}style="background: #f0fdf4;"{% endif %}>
                                 <td class="text-center bold">{{ forloop.counter }}</td>
                                 <td class="text-center"><span class="badge-code">{{ off.course.course_code }}</span></td>
                                 <td class="text-left bold">{{ off.course.english_name }}</td>
-                                <td>{{ off.course.arabic_name }}</td>
+                                <td><strong>{{ off.course.arabic_name }}</strong></td>
                                 <td class="text-center bold" style="color: #065f46;">{{ off.course.credit_hours }}</td>
                                 <td class="text-center">{{ off.course.lecture_hours }}</td>
                                 <td class="text-center">{{ off.course.tutorial_hours }}</td>
-                                <td class="text-center">{{ off.course.practical_hours }}</td>
-                                <td style="font-size: 10px; direction: ltr; text-align: left;">{{ off.prerequisite }}</td>
+                                <td class="text-center">{{ off.p_hours|default:off.course.practical_hours }}</td>
+                                <td style="font-size: 10px; {% if off.is_elective %}color: #047857; font-weight: 700;{% else %}direction: ltr; text-align: left;{% endif %}">{{ off.prerequisite }}</td>
                             </tr>
                             {% endfor %}
                             <tr style="background: #f1f5f9; font-weight: 800;">
@@ -1180,6 +1204,62 @@
                     لا توجد خطة دراسية أو مقررات مسجلة لهذا البرنامج بعد.
                 </div>
             {% endfor %}
+
+            <div class="sub-heading" style="margin-top: 24px;">• جدول المقررات الاختيارية للبرنامج (مقرر اختياري 1 ومقرر اختياري 2):</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" rowspan="2" style="width: 4%;">م.</th>
+                        <th class="text-center" rowspan="2" style="width: 9%;">المستوى-الفصل</th>
+                        <th class="text-center" rowspan="2" style="width: 10%;">كود المقرر</th>
+                        <th rowspan="2" style="width: 21%;">اسم المقرر بالإنجليزية</th>
+                        <th rowspan="2" style="width: 21%;">اسم المقرر بالعربية</th>
+                        <th class="text-center" rowspan="2" style="width: 7%;">الساعات<br>المعتمدة</th>
+                        <th class="text-center" colspan="3" style="width: 15%;">ساعات الاتصال</th>
+                        <th rowspan="2" style="width: 13%;">المتطلب السابق</th>
+                    </tr>
+                    <tr>
+                        <th class="text-center" style="width: 5%;">نظري L</th>
+                        <th class="text-center" style="width: 5%;">تمارين T</th>
+                        <th class="text-center" style="width: 5%;">عملي P</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for grp in elective_groups %}
+                        <tr style="background: #dcfce7; color: #065f46; font-weight: 800;">
+                            <td colspan="10" style="padding: 7px 12px; font-size: 11.5px; border-top: 2px solid #059669; border-bottom: 1.5px solid #10b981; text-align: right;">
+                                📌 {{ grp.slot_name_ar }} &mdash; {{ grp.title_ar }} (<span style="font-size: 10.5px; color: #047857;">{{ grp.instruction_ar }}</span>)
+                            </td>
+                        </tr>
+                        {% for c in grp.courses %}
+                        <tr>
+                            <td class="text-center bold">{{ forloop.counter }}</td>
+                            <td class="text-center bold">{{ c.term }}</td>
+                            <td class="text-center"><span class="badge-code">{{ c.code }}</span></td>
+                            <td class="text-left bold">{{ c.name_en }}</td>
+                            <td>{{ c.name_ar }}</td>
+                            <td class="text-center bold" style="color: #065f46;">{{ c.ch }}</td>
+                            <td class="text-center">{{ c.l }}</td>
+                            <td class="text-center">{{ c.t }}</td>
+                            <td class="text-center">{{ c.p }}</td>
+                            <td style="font-size: 10px; direction: ltr; text-align: left;">{{ c.prereq }}</td>
+                        </tr>
+                        {% endfor %}
+                    {% empty %}
+                        <tr>
+                            <td colspan="10" class="text-center" style="padding: 10px; color: #64748b;">لا توجد مقررات اختيارية مسجلة لهذا البرنامج بعد.</td>
+                        </tr>
+                    {% endfor %}
+                    <tr style="background: #f1f5f9; font-weight: 800;">
+                        <td colspan="5" class="text-center">إجمالي الساعات المطلوبة للمقررات الاختيارية ({{ elective_groups|length }} مجموعات)</td>
+                        <td class="text-center bold" style="color: #065f46;">{{ prog_elec_total.ch }}</td>
+                        <td class="text-center">{{ prog_elec_total.l }}</td>
+                        <td class="text-center">{{ prog_elec_total.t }}</td>
+                        <td class="text-center">{{ prog_elec_total.p }}</td>
+                        <td>مقرر واحد من كل مجموعة</td>
+                    </tr>
+                </tbody>
+            </table>
         </div>
 
         <!-- ========================================== -->
@@ -1209,7 +1289,7 @@
                 </div>
 
                 <div class="sig-box">
-                    <div class="sig-title">عميد كلية {{ faculty.arabic_name|default:"الكلية" }}</div>
+                    <div class="sig-title">عميد كلية {{ faculty.arabic_name|default:"—" }}</div>
                     <div class="sig-line"></div>
                     <div class="sig-name">—</div>
                 </div>

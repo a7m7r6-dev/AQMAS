@@ -5,6 +5,7 @@
 {% block page_heading %}بوابة تسكين وتعيين الكوادر الأكاديمية (Faculty Onboarding){% endblock %}
 
 {% block topbar_actions %}
+    <a href="{% url 'qa_dean_system_setup' %}?tab=staff" class="aqmas-btn aqmas-btn-primary">إدارة التهيئة والصلاحيات (SSOT)</a>
     <a href="{% url 'actor_qa_dean_home' %}" class="aqmas-btn aqmas-btn-outline">العودة لبوابة عميد الجودة</a>
 {% endblock %}
 
@@ -30,8 +31,7 @@
                 </div>
                 <div class="aqmas-field">
                     <label>كلمة المرور (Password) *</label>
-                    <input type="password" name="password" class="aqmas-input" value="123456" required>
-                    <small style="color: #64748b; font-size: 11px;">الافتراضية: 123456</small>
+                    <input type="password" name="password" class="aqmas-input" placeholder="أدخل كلمة المرور" required>
                 </div>
                 <div class="aqmas-field">
                     <label>الاسم الرباعي واللقب (Full Name) *</label>
@@ -39,7 +39,7 @@
                 </div>
                 <div class="aqmas-field">
                     <label>البريد الإلكتروني المؤسسي</label>
-                    <input type="email" name="email" class="aqmas-input" placeholder="khalid@aqmas.edu.ye">
+                    <input type="email" name="email" class="aqmas-input" placeholder="{% if institution and institution.email_domain %}name@{{ institution.email_domain }}{% else %}name@university.edu.ye{% endif %}">
                 </div>
             </div>
 
@@ -59,7 +59,7 @@
                 </div>
                 <div class="aqmas-field">
                     <label>المؤهل الأكاديمي (Qualification)</label>
-                    <input type="text" name="qualification" class="aqmas-input" value="دكتوراه / PhD">
+                    <input type="text" name="qualification" class="aqmas-input" placeholder="مثال: دكتوراه / PhD">
                 </div>
                 <div class="aqmas-field">
                     <label>التخصص العلمي الدقيق (Specialization)</label>
@@ -84,11 +84,11 @@
                     </select>
                 </div>
                 <div class="aqmas-field">
-                    <label>الوحدة الأكاديمية (القسم / الكلية / المركز)</label>
+                    <label>الوحدة الأكاديمية (الجامعة ⟵ الكلية ⟵ القسم)</label>
                     <select name="academic_unit" class="aqmas-select">
                         <option value="">— اختر الوحدة الأكاديمية —</option>
-                        {% for u in all_units %}
-                            <option value="{{ u.pk }}">{{ u.arabic_name }} ({{ u.english_name }})</option>
+                        {% for item in unit_tree %}
+                            <option value="{{ item.unit.pk }}">{{ item.indent_label }}{% if item.type_label %} — {{ item.type_label }}{% endif %}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -96,19 +96,27 @@
 
             <div class="aqmas-form-grid" style="grid-template-columns: 1fr 1fr; margin-top: 10px;">
                 <div class="aqmas-field">
-                    <label>البرامج المسندة (للموصّف أو رئيس القسم):</label>
-                    <select name="assigned_programs" class="aqmas-select" multiple style="height: 90px;">
-                        {% for p in all_programs %}
-                            <option value="{{ p.pk }}">{{ p.program_code }} — {{ p.program_name }}</option>
+                    <label>البرامج المسندة (مصنفة حسب الكلية والقسم):</label>
+                    <select name="assigned_programs" class="aqmas-select" multiple style="height: 110px;">
+                        {% for grp in programs_grouped %}
+                            <optgroup label="{{ grp.unit_label }}">
+                                {% for p in grp.programs %}
+                                    <option value="{{ p.pk }}">{{ p.program_code }} — {{ p.program_name }}</option>
+                                {% endfor %}
+                            </optgroup>
                         {% endfor %}
                     </select>
                     <small style="color: #64748b; font-size: 11px;">يمكنك اختيار أكثر من برنامج باستخدام Ctrl</small>
                 </div>
                 <div class="aqmas-field">
-                    <label>المقررات المسندة (للأستاذ وموصّف المقرر):</label>
-                    <select name="assigned_courses" class="aqmas-select" multiple style="height: 90px;">
-                        {% for c in all_courses %}
-                            <option value="{{ c.pk }}">{{ c.course_code }} — {{ c.english_name }} ({{ c.arabic_name }})</option>
+                    <label>المقررات المسندة (مصنفة حسب البرنامج):</label>
+                    <select name="assigned_courses" class="aqmas-select" multiple style="height: 110px;">
+                        {% for grp in courses_grouped %}
+                            <optgroup label="{{ grp.label }}">
+                                {% for c in grp.courses %}
+                                    <option value="{{ c.pk }}">{{ c.course_code }} — {{ c.arabic_name|default:c.english_name }}</option>
+                                {% endfor %}
+                            </optgroup>
                         {% endfor %}
                     </select>
                     <small style="color: #64748b; font-size: 11px;">يمكنك اختيار أكثر من مقرر باستخدام Ctrl</small>
@@ -160,7 +168,14 @@
                         <td>
                             <span class="aqmas-badge aqmas-badge-approved">{{ s.get_role_display }}</span>
                         </td>
-                        <td>{{ s.academic_unit.arabic_name|default:"—" }}</td>
+                        <td>
+                            {% if s.academic_unit %}
+                                <strong>{{ s.academic_unit.arabic_name }}</strong><br>
+                                <small style="color: #64748b;">{{ s.lineage.label }}</small>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </td>
                         <td>
                             {% for c in s.assigned_courses.all %}
                                 <span class="aqmas-badge aqmas-badge-code" style="margin: 2px;">{{ c.course_code }}</span>

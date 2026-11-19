@@ -1,9 +1,9 @@
-<!-- 1. اعتماد وترقية وثائق توصيف البرامج الأكاديمية -->
+<!-- وثائق توصيف البرامج الأكاديمية (app1 & app2) -->
 <div class="aqmas-card">
     <div class="aqmas-card-header">
         <div class="aqmas-card-title">
             <span class="step-num-circle">1</span>
-            <span>وثائق توصيف البرامج الأكاديمية (Program Specifications Review & Promotion)</span>
+            <span>وثائق توصيف البرامج الأكاديمية (Program Specifications — app1 &amp; app2)</span>
         </div>
     </div>
     <div class="aqmas-table-wrap">
@@ -14,40 +14,20 @@
                     <th>الإصدار والعام</th>
                     <th>الحالة الحالية</th>
                     <th>فحص بوابة الجودة (Validation Gate)</th>
-                    <th>ملاحظات المراجعة وقرار الاعتماد النهائي / الترقية</th>
+                    <th>المعاينة وإجراء المراجعة / الاعتماد</th>
                 </tr>
             </thead>
             <tbody>
                 {% for ps in program_specs %}
                 <tr>
                     <td>
-                        <strong>{{ ps.academic_program_id.program_name }}</strong> ({{
-                        ps.academic_program_id.program_code }})<br>
-                        <a href="{% url 'print_program_specification' ps.pk %}" target="_blank"
-                            style="font-size: 11px; display: inline-flex; align-items: center; gap: 4px;">
-                            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"
-                                viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round"
-                                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
-                                </path>
-                            </svg>
-                            معاينة التوصيف
-                        </a> |
-                        <a href="{% url 'print_program_annexes' ps.pk %}?annex=all" target="_blank"
-                            style="font-size: 11px; display: inline-flex; align-items: center; gap: 4px;">
-                            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"
-                                viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round"
-                                    d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253">
-                                </path>
-                            </svg>
-                            معاينة الملاحق (1–19)
-                        </a>
+                        <strong>{{ ps.academic_program_id.program_name }}</strong> ({{ ps.academic_program_id.program_code }})<br>
+                        <a href="{% url 'program_workspace' ps.pk %}" style="font-size: 11px;">فتح مساحة التوصيف</a> |
+                        <a href="{% url 'print_program_specification' ps.pk %}" target="_blank" style="font-size: 11px;">معاينة التوصيف PDF</a> |
+                        <a href="{% url 'print_program_annexes' ps.pk %}?annex=all" target="_blank" style="font-size: 11px;">الملاحق (1–19)</a>
                     </td>
                     <td>v{{ ps.version_number }} ({{ ps.academic_year }})</td>
-                    <td><span
-                            class="aqmas-badge {% if ps.status == 'approved' %}aqmas-badge-approved{% else %}aqmas-badge-draft{% endif %}">{{
-                            ps.get_status_display }}</span></td>
+                    <td><span class="aqmas-badge {% if ps.status == 'approved' %}aqmas-badge-approved{% else %}aqmas-badge-draft{% endif %}">{{ ps.get_status_display }}</span></td>
                     <td>
                         {% if ps.validation_errors %}
                         <span class="aqmas-badge aqmas-badge-returned">{{ ps.validation_errors|length }} أخطاء</span>
@@ -56,159 +36,48 @@
                         {% endif %}
                     </td>
                     <td>
-                        <form method="post" style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-                            {% csrf_token %}
-                            <input type="hidden" name="doc_type" value="program">
-                            <input type="hidden" name="doc_id" value="{{ ps.pk }}">
-                            <input type="text" name="review_notes" class="aqmas-input"
-                                placeholder="ملاحظات الاعتماد أو الإرجاع..." value="{{ ps.review_notes|default:'' }}"
-                                style="width: 210px;">
-                            {% if ps.status == 'submitted_dean' or user.is_superuser %}
-                            <button type="submit" name="decision" value="approve" class="aqmas-btn aqmas-btn-emerald">
-                                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"
-                                    viewBox="0 0 24 24">
-                                    <polyline points="20 6 9 17 4 12"></polyline>
-                                </svg>
-                                اعتماد وترقية الخريطة
-                            </button>
-                            <button type="submit" name="decision" value="return_by_dean"
-                                class="aqmas-btn aqmas-btn-amber">
-                                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
-                                    viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round"
-                                        d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path>
-                                </svg>
-                                إرجاع
-                            </button>
+                        {% if staff.role == 'qa_officer' %}
+                            {% if ps.status == 'submitted_qa' or ps.status == 'submitted_dean' %}
+                            <form method="post" style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                                {% csrf_token %}
+                                <input type="hidden" name="doc_type" value="program">
+                                <input type="hidden" name="doc_id" value="{{ ps.pk }}">
+                                <input type="text" name="review_notes" class="aqmas-input" placeholder="ملاحظات الاعتماد أو الإرجاع..." value="{{ ps.review_notes|default:'' }}" style="width: 200px;">
+                                <button type="submit" name="decision" value="final_approve" class="aqmas-btn aqmas-btn-emerald">اعتماد نهائي وترقية</button>
+                                <button type="submit" name="decision" value="return_by_qa" class="aqmas-btn aqmas-btn-amber">إرجاع للتصحيح</button>
+                            </form>
                             {% elif ps.status == 'approved' %}
-                            <button type="submit" name="decision" value="reopen_for_revision"
-                                class="aqmas-btn aqmas-btn-sky">
-                                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
-                                    viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round"
-                                        d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z">
-                                    </path>
-                                </svg>
-                                فتح تحديث جديد
-                            </button>
+                            <form method="post" style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                                {% csrf_token %}
+                                <input type="hidden" name="doc_type" value="program">
+                                <input type="hidden" name="doc_id" value="{{ ps.pk }}">
+                                <input type="text" name="review_notes" class="aqmas-input" placeholder="سبب إعادة الفتح..." style="width: 180px;">
+                                <button type="submit" name="decision" value="reopen_for_revision" class="aqmas-btn aqmas-btn-sky">فتح تحديث جديد</button>
+                            </form>
                             {% else %}
-                            <span class="aqmas-badge aqmas-badge-draft">في محطة أخرى</span>
+                            <span class="aqmas-badge aqmas-badge-draft">بانتظار رفع المراجع</span>
                             {% endif %}
-                        </form>
-                    </td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="5" style="text-align: center; padding: 24px; color: #64748b;">لا توجد وثائق برامج مسجلة
-                        حالياً.</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-
-<!-- 2. اعتماد وثائق توصيف وخطط المقررات الدراسية -->
-<div class="aqmas-card">
-    <div class="aqmas-card-header">
-        <div class="aqmas-card-title">
-            <span class="step-num-circle">2</span>
-            <span>وثائق توصيف وخطط المقررات الدراسية (Course Specifications Review Queue)</span>
-        </div>
-    </div>
-    <div class="aqmas-table-wrap">
-        <table class="aqmas-table">
-            <thead>
-                <tr>
-                    <th>المقرر الدراسي</th>
-                    <th>أستاذ المقرر</th>
-                    <th>الحالة الحالية</th>
-                    <th>فحص بوابة الجودة</th>
-                    <th>ملاحظات المراجعة وقرار الاعتماد</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for cs in course_specs %}
-                <tr>
-                    <td>
-                        <strong>{{ cs.course_id.course_code }} — {{ cs.course_id.english_name }}</strong><br>
-                        <a href="{% url 'print_course_specification' cs.pk %}?mode=spec" target="_blank"
-                            style="font-size: 11px; display: inline-flex; align-items: center; gap: 4px;">
-                            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"
-                                viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round"
-                                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
-                                </path>
-                            </svg>
-                            التوصيف
-                        </a> |
-                        <a href="{% url 'print_course_specification' cs.pk %}?mode=plan" target="_blank"
-                            style="font-size: 11px; display: inline-flex; align-items: center; gap: 4px;">
-                            <svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"
-                                viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round"
-                                    d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z">
-                                </path>
-                            </svg>
-                            خطة الطالب
-                        </a>
-                    </td>
-                    <td>{{ cs.instructor.full_name|default:cs.course_id.prepared_by }}</td>
-                    <td><span
-                            class="aqmas-badge {% if cs.status == 'approved' %}aqmas-badge-approved{% else %}aqmas-badge-draft{% endif %}">{{
-                            cs.get_status_display }}</span></td>
-                    <td>
-                        {% if cs.validation_errors %}
-                        <span class="aqmas-badge aqmas-badge-returned">{{ cs.validation_errors|length }} أخطاء</span>
+                        {% elif staff.role == 'head_of_department' %}
+                            {% if ps.status == 'submitted_hod' or ps.status == 'under_review' %}
+                            <form method="post" style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                                {% csrf_token %}
+                                <input type="hidden" name="doc_type" value="program">
+                                <input type="hidden" name="doc_id" value="{{ ps.pk }}">
+                                <input type="text" name="review_notes" class="aqmas-input" placeholder="ملاحظات المراجعة الأكاديمية..." value="{{ ps.review_notes|default:'' }}" style="width: 200px;">
+                                <button type="submit" name="decision" value="endorse_to_qa" class="aqmas-btn aqmas-btn-emerald">تأكيد ورفع لضابط الجودة</button>
+                                <button type="submit" name="decision" value="return_by_hod" class="aqmas-btn aqmas-btn-amber">إرجاع للتصحيح</button>
+                            </form>
+                            {% else %}
+                            <span class="aqmas-badge aqmas-badge-draft">{{ ps.get_status_display }}</span>
+                            {% endif %}
                         {% else %}
-                        <span class="aqmas-badge aqmas-badge-approved">مستوفٍ (0 أخطاء)</span>
+                            <span class="aqmas-badge aqmas-badge-draft">للعرض فقط — الاعتماد من صلاحيات ضابط الجودة</span>
                         {% endif %}
                     </td>
-                    <td>
-                        <form method="post" style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-                            {% csrf_token %}
-                            <input type="hidden" name="doc_type" value="course">
-                            <input type="hidden" name="doc_id" value="{{ cs.pk }}">
-                            <input type="text" name="review_notes" class="aqmas-input" placeholder="ملاحظات الاعتماد..."
-                                value="{{ cs.review_notes|default:'' }}" style="width: 210px;">
-                            {% if cs.status == 'submitted_dean' or user.is_superuser %}
-                            <button type="submit" name="decision" value="approve" class="aqmas-btn aqmas-btn-emerald">
-                                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"
-                                    viewBox="0 0 24 24">
-                                    <polyline points="20 6 9 17 4 12"></polyline>
-                                </svg>
-                                اعتماد توصيف المقرر
-                            </button>
-                            <button type="submit" name="decision" value="return_by_dean"
-                                class="aqmas-btn aqmas-btn-amber">
-                                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
-                                    viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round"
-                                        d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"></path>
-                                </svg>
-                                إرجاع
-                            </button>
-                            {% elif cs.status == 'approved' %}
-                            <button type="submit" name="decision" value="reopen_for_revision"
-                                class="aqmas-btn aqmas-btn-sky">
-                                <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
-                                    viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round"
-                                        d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z">
-                                    </path>
-                                </svg>
-                                فتح تحديث جديد
-                            </button>
-                            {% else %}
-                            <span class="aqmas-badge aqmas-badge-draft">في محطة أخرى</span>
-                            {% endif %}
-                        </form>
-                    </td>
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="5" style="text-align: center; padding: 24px; color: #64748b;">لا توجد توصيفات مقررات
-                        مسجلة حالياً.</td>
+                    <td colspan="5" style="text-align: center; padding: 24px; color: #64748b;">لا توجد وثائق برامج مسجلة حالياً.</td>
                 </tr>
                 {% endfor %}
             </tbody>

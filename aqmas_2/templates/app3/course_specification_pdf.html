@@ -115,14 +115,18 @@
         <table style="margin-bottom: 16px; border: 2px solid #0f2942;">
             <tr>
                 <td style="width: 35%; font-weight: 800;">
-                    <div>الجمهورية اليمنية — وزارة التعليم العالي</div>
-                    <div>{{ univ.arabic_name|default:"الجامعة اليمنية" }}</div>
-                    <div>{{ faculty.arabic_name }} — {{ dept.arabic_name }}</div>
+                    <div>{{ institution.country_name_ar|default:"الجمهورية اليمنية" }} — {{ institution.ministry_name_ar|default:"وزارة التعليم العالي والبحث العلمي" }}</div>
+                    <div>{{ institution.accreditation_council_ar|default:"مجلس الاعتماد الأكاديمي وضمان الجودة (CAQA)" }}</div>
+                    <div>{{ aqmas_university_name|default:univ.arabic_name|default:"—" }} — {{ aqmas_qa_center_name|default:"مركز التطوير وضمان الجودة" }}</div>
+                    <div>{{ faculty.arabic_name|default:"—" }} — {{ dept.arabic_name|default:"—" }}</div>
                 </td>
                 <td class="text-center" style="width: 30%; background: #0f2942; color: white;">
+                    {% if aqmas_university_logo_url %}
+                        <img src="{{ aqmas_university_logo_url }}" alt="شعار الجامعة" style="max-height: 36px; object-fit: contain; background: #fff; border-radius: 4px; padding: 2px; margin-bottom: 4px;">
+                    {% endif %}
                     <div style="font-size: 14px; font-weight: 900;">وثيقة توصيف المقرر الدراسي</div>
                     <div style="font-size: 11px;">Course Specification Document</div>
-                    <div style="font-size: 11px; color: #38bdf8;">v{{ spec.version_number }} ({{ spec.academic_year }})</div>
+                    <div style="font-size: 11px; color: #38bdf8;">v{{ spec.version_number }} ({{ spec.academic_year|default:"2025/2026" }})</div>
                 </td>
                 <td class="text-left" style="width: 35%; font-weight: 700;">
                     <div><strong>Course:</strong> {{ course.english_name }} ({{ course.course_code }})</div>
@@ -169,7 +173,7 @@
 
             <div class="panel-box">
                 <h4>• وصف المقرر وأهدافه (Course General Description & Aims):</h4>
-                <p class="text-left">{{ spec.general_description|default:course.description }}</p>
+                <p class="text-left">{{ spec.general_description|default:course.description|default:"—" }}</p>
                 {% if spec.course_aims %}
                 <p class="text-left" style="margin-top: 6px;"><strong>Course Aims:</strong> {{ spec.course_aims }}</p>
                 {% endif %}
@@ -212,7 +216,7 @@
                         </td>
                         <td class="text-left">
                             {% for ts in c.teaching_strategy_id.all %}
-                                <div>• {{ ts.strategy_type }}</div>
+                                <div>• {{ ts.teaching_strategy_name }}</div>
                             {% empty %}—{% endfor %}
                         </td>
                         <td class="text-left">
@@ -291,7 +295,7 @@
                         <td class="text-left">{{ pt.task_description }}</td>
                         <td class="text-center">{{ pt.number_of_weeks }}</td>
                         <td class="text-center bold">{{ pt.contact_hours }}</td>
-                        <td class="text-center"><span class="badge-code">{{ pt.cilos }}</span></td>
+                        <td class="text-center"><span class="badge-code">{{ pt.cilo_codes|default:"—" }}</span></td>
                     </tr>
                     {% endfor %}
                     <tr style="background: #e2e8f0; font-weight: 800;">
@@ -349,7 +353,7 @@
                 <tbody>
                     {% for r in resources %}
                     <tr>
-                        <td><span class="badge-domain">{{ r.get_source_type_display }}</span></td>
+                        <td><span class="badge-domain">{{ r.get_source_type_display|default:r.resource_type|default:"—" }}</span></td>
                         <td class="text-left bold">{{ r.resource_title }}</td>
                         <td class="text-left">{{ r.resource_details }}</td>
                     </tr>
@@ -367,7 +371,7 @@
             <table style="margin-bottom: 16px; border: 2px solid #0284c7;">
                 <tr>
                     <td style="width: 35%; font-weight: 800;">
-                        <div>{{ univ.arabic_name|default:"الجامعة اليمنية" }}</div>
+                        <div>{{ univ.arabic_name|default:aqmas_university_name|default:"—" }}</div>
                         <div>{{ faculty.arabic_name }} — {{ dept.arabic_name }}</div>
                     </td>
                     <td class="text-center" style="width: 30%; background: #0284c7; color: white;">

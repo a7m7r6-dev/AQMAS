@@ -3,7 +3,7 @@
 {% block title %}{{ portal_title|default:"بوابة العمل — AQMAS" }}{% endblock %}
 {% block actor_badge %}{{ actor_badge|default:"AQ" }}{% endblock %}
 {% block portal_name %}{{ portal_name|default:"نظام إدارة وضمان الجودة الأكاديمية" }}{% endblock %}
-{% block portal_subtitle %}الجامعة اليمنية — مركز التطوير وضمان الجودة{% endblock %}
+{% block portal_subtitle %}{% if aqmas_university_name %}{{ aqmas_university_name }} — {% endif %}مركز التطوير وضمان الجودة{% endblock %}
 
 {% block page_heading %}{{ empty_title|default:"لا توجد بيانات مسجلة حالياً" }}{% endblock %}
 {% block page_subheading_wrapper %}

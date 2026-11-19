@@ -21,6 +21,7 @@ from core.docx_styler import (
     DARK_TEXT,
 )
 from app1.models import CourseOffering
+from app2.models import ProgramSpecification
 from app3.models import (
     CourseSpecification,
     CourseOutcomes,
@@ -50,13 +51,35 @@ def generate_course_specification_docx(spec_id=None):
         return out
 
     course = spec.course_id
-    offering = CourseOffering.objects.filter(course=course).select_related("academic_level", "study_plan__academic_program_id").first()
+    offering = (
+        CourseOffering.objects.filter(course=course)
+        .select_related(
+            "academic_level",
+            "study_plan__academic_program_id__academic_unit_id__parent_unit_id__parent_unit_id",
+        )
+        .first()
+    )
     program = offering.study_plan.academic_program_id if offering else None
+    dept = program.academic_unit_id if program else None
+    faculty = dept.parent_unit_id if dept else None
+    univ = faculty.parent_unit_id if faculty else None
     level = offering.academic_level if offering else None
 
-    cilos = CourseOutcomes.objects.filter(course_id=course).order_by("order", "learning_outcome_code")
-    theory_topics = TheoreticalTopic.objects.filter(course_id=course).order_by("topic_order")
-    practical_tasks = PracticalTask.objects.filter(course_id=course).order_by("task_order")
+    cilos = (
+        CourseOutcomes.objects.filter(course_id=course)
+        .select_related("pilo")
+        .order_by("order", "learning_outcome_code")
+    )
+    theory_topics = (
+        TheoreticalTopic.objects.filter(course_id=course)
+        .prefetch_related("theoretical_topic_mapping_course_outcomes")
+        .order_by("topic_order")
+    )
+    practical_tasks = (
+        PracticalTask.objects.filter(course_id=course)
+        .prefetch_related("practical_task_mapping")
+        .order_by("task_order")
+    )
     assessments = ActivitiesAndAssessmentMethod.objects.filter(course_id=course).order_by("order", "week_due")
     resources = LearningResource.objects.filter(course_id=course).order_by("order")
     policies = CoursePolicy.objects.filter(course_id=course).order_by("order")
@@ -64,10 +87,18 @@ def generate_course_specification_docx(spec_id=None):
     doc = docx.Document()
 
     # الترويسة والعنوان الرئيسي
+    course_ar = course.arabic_name or course.english_name or course.course_name or course.course_code
+    course_en = course.english_name or course.course_name or course.course_code
     add_document_header(
         doc,
-        f"وثيقة توصيف مقرر: {course.arabic_name or course.name} ({course.course_code})",
-        f"Course Specification — {course.english_name or course.course_name} — الإصدار المعتمد {spec.version_number}",
+        f"وثيقة توصيف مقرر: {course_ar} ({course.course_code})",
+        f"Course Specification — {course_en} — الإصدار v{spec.version_number}",
+        university_name=univ.arabic_name if univ else None,
+        issue_date=spec.academic_year,
+        faculty_name=faculty.arabic_name if faculty else "",
+        dept_name=dept.arabic_name if dept else "",
+        faculty_name_en=(faculty.english_name or "") if faculty else "",
+        dept_name_en=(dept.english_name or "") if dept else "",
     )
 
     # ---------------------------------------------------------
@@ -80,18 +111,43 @@ def generate_course_specification_docx(spec_id=None):
     t1.rows[0].cells[0].paragraphs[0].text = "البيان الأكاديمي"
     t1.rows[0].cells[1].paragraphs[0].text = "المعلومات والمواصفات المعتمدة"
 
+    prog_lang = (
+        ProgramSpecification.objects.filter(academic_program_id=program)
+        .values_list("language_of_instruction", flat=True)
+        .first()
+        if program
+        else None
+    )
+    level_num = level.level_number if level else course.level_number
+    sem_num = level.semester_number if level else course.semester_number
+    level_str = (
+        f"المستوى {level_num} — الفصل الدراسي {sem_num}"
+        if level_num is not None and sem_num is not None
+        else "—"
+    )
+    instructor_name = (
+        spec.instructor.full_name
+        if spec.instructor
+        else (course.prepared_by or "—")
+    )
+    office_hours_str = (
+        spec.office_hours
+        or (spec.instructor.office_hours if spec.instructor and spec.instructor.office_hours else "")
+        or "—"
+    )
+
     t1_info = [
-        ("اسم المقرر باللغة العربية", course.arabic_name or course.name),
-        ("Course Title (English)", course.english_name or course.course_name),
+        ("اسم المقرر باللغة العربية", course.arabic_name or "—"),
+        ("Course Title (English)", course.english_name or course.course_name or "—"),
         ("رمز ورقم المقرر (Course Code)", course.course_code),
         ("الساعات المعتمدة (Credit Hours)", f"{course.credit_hours} ساعات معتمدة"),
         ("توزيع الساعات التدريسية الأسبوعية", f"نظري: {course.lecture_hours} س | عملي/معمل: {course.practical_hours or course.lab_hours} س | تمارين: {course.tutorial_hours} س"),
-        ("المستوى الدراسي والفصل", f"المستوى {level.level_number if level else '3'} — الفصل الدراسي {level.semester_number if level else '2'}"),
+        ("المستوى الدراسي والفصل", level_str),
         ("المتطلب السابق للمقرر (Pre-requisite)", course.pre_request.course_code if course.pre_request else "لا يوجد"),
-        ("البرنامج الأكاديمي الذي يُدرس فيه المقرر", program.name if program else "برنامج تكنولوجيا المعلومات"),
-        ("لغة تدريس المقرر", "الإنجليزية والعربية"),
-        ("أستاذ المقرر (Instructor)", spec.instructor.full_name if spec.instructor else (course.prepared_by or "د. جميل سعد حمزة")),
-        ("الساعات المكتبية والتواصل", spec.office_hours or "الأحد والثلاثاء: 10:00 ص - 12:00 م (مكتب 312)"),
+        ("البرنامج الأكاديمي الذي يُدرس فيه المقرر", program.program_name if program else "—"),
+        ("لغة تدريس المقرر", prog_lang or "—"),
+        ("أستاذ المقرر (Instructor)", instructor_name),
+        ("الساعات المكتبية والتواصل", office_hours_str),
     ]
     for label, val in t1_info:
         r = t1.add_row()
@@ -108,13 +164,13 @@ def generate_course_specification_docx(spec_id=None):
     set_rtl(p_desc)
     r_dh = p_desc.add_run("• وصف المقرر (Course Description):\n")
     r_dh.bold = True
-    p_desc.add_run(spec.general_description or course.description)
+    p_desc.add_run(spec.general_description or course.description or "—")
 
     p_aims = doc.add_paragraph()
     set_rtl(p_aims)
     r_ah = p_aims.add_run("\n• أهداف المقرر (Course Aims):\n")
     r_ah.bold = True
-    p_aims.add_run(spec.course_aims or "إكساب الطلبة المهارات والتقنيات اللازمة لبناء وتكامل النظم والبرمجيات غير المتجانسة.")
+    p_aims.add_run(spec.course_aims or "—")
 
     # ---------------------------------------------------------
     # 3. مخرجات تعلم المقرر (CILOs)
@@ -144,7 +200,7 @@ def generate_course_specification_docx(spec_id=None):
             r.cells[0].paragraphs[0].text = co.learning_outcome_code
             r.cells[1].paragraphs[0].text = domain_names.get(co.cilo_domain, co.cilo_domain)
             r.cells[2].paragraphs[0].text = co.learning_outcome_text
-            r.cells[3].paragraphs[0].text = co.link_type or "A1"
+            r.cells[3].paragraphs[0].text = co.pilo.plo_code if co.pilo else "—"
 
     # ---------------------------------------------------------
     # 4. محتوى المقرر النظري والعملي (Course Contents)
@@ -167,7 +223,14 @@ def generate_course_specification_docx(spec_id=None):
             r.cells[0].paragraphs[0].text = f"الأسبوع {tt.topic_order}"
             r.cells[1].paragraphs[0].text = tt.topic_units
             r.cells[2].paragraphs[0].text = str(tt.contact_hours)
-            r.cells[3].paragraphs[0].text = "A1, B1" if tt.topic_order <= 7 else "B2, C1, C2"
+            linked_cilos = ", ".join(
+                sorted(
+                    c.learning_outcome_code
+                    for c in tt.theoretical_topic_mapping_course_outcomes.all()
+                    if c.learning_outcome_code
+                )
+            )
+            r.cells[3].paragraphs[0].text = linked_cilos or "—"
 
     add_section_heading(doc, "5- المهام والتطبيقات العملية المعملية (Practical / Laboratory Tasks)")
     if practical_tasks.exists():
@@ -187,7 +250,14 @@ def generate_course_specification_docx(spec_id=None):
             r.cells[0].paragraphs[0].text = f"معمل {pt.task_order}"
             r.cells[1].paragraphs[0].text = pt.task_description
             r.cells[2].paragraphs[0].text = str(pt.contact_hours)
-            r.cells[3].paragraphs[0].text = pt.cilos or "C1"
+            pt_cilos = pt.cilos or ", ".join(
+                sorted(
+                    c.learning_outcome_code
+                    for c in pt.practical_task_mapping.all()
+                    if c.learning_outcome_code
+                )
+            )
+            r.cells[3].paragraphs[0].text = pt_cilos or "—"
 
     # ---------------------------------------------------------
     # 6. مهام التقييم وجدول الدرجات (Assessment Schedule)

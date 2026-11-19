@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>وثيقة توصيف {{ program.program_name }} - {{ univ.arabic_name|default:faculty.arabic_name }}</title>
+    <title>وثيقة توصيف {{ program.program_name }} - {% if univ %}{{ univ.arabic_name }}{% elif faculty %}{{ faculty.arabic_name }}{% endif %}</title>
     <link rel="stylesheet" href="{% static 'css/thmanyah-fonts.css' %}">
     <style>
         * {
@@ -572,26 +572,32 @@
         <div class="cover-page">
             <div class="cover-top">
                 <div class="ar-side">
-                    <div>الجمهورية اليمنية</div>
-                    <div>وزارة التعليم العالي والبحث العلمي</div>
-                    <div>مجلس الاعتماد الأكاديمي وضمان الجودة (CAQA)</div>
-                    <div>{{ univ.arabic_name }}</div>
-                    <div>{{ faculty.arabic_name }}</div>
-                    <div>{{ dept.arabic_name }}</div>
+                    <div>{{ institution.country_name_ar|default:"الجمهورية اليمنية" }}</div>
+                    <div>{{ institution.ministry_name_ar|default:"وزارة التعليم العالي والبحث العلمي" }}</div>
+                    <div>{{ institution.accreditation_council_ar|default:"مجلس الاعتماد الأكاديمي وضمان الجودة (CAQA)" }}</div>
+                    <div>{{ aqmas_university_name|default:univ.arabic_name|default:"" }}</div>
+                    <div>{{ faculty.arabic_name|default:"" }}</div>
+                    <div>{{ dept.arabic_name|default:"" }}</div>
                 </div>
 
                 <div class="logos-side">
-                    <img src="{% static 'images/image1.png' %}" alt="University Crest" onerror="this.style.display='none'">
-                    <img src="{% static 'images/image3.jpeg' %}" alt="Republic Emblem" onerror="this.style.display='none'">
+                    {% if aqmas_university_logo_url %}
+                        <img src="{{ aqmas_university_logo_url }}" alt="University Crest" onerror="this.style.display='none'">
+                    {% endif %}
+                    {% if aqmas_ministry_logo_url %}
+                        <img src="{{ aqmas_ministry_logo_url }}" alt="Republic Emblem" onerror="this.style.display='none'">
+                    {% else %}
+                        <img src="{% static 'images/image3.jpeg' %}" alt="Republic Emblem" onerror="this.style.display='none'">
+                    {% endif %}
                 </div>
 
                 <div class="en-side">
-                    <div>Republic of Yemen</div>
-                    <div>Ministry of Higher Education & Scientific Research</div>
-                    <div>Council for Accreditation & Quality Assurance</div>
-                    <div>{{ univ.english_name }}</div>
-                    <div>{{ faculty.english_name }}</div>
-                    <div>{{ dept.english_name }}</div>
+                    <div>{{ institution.country_name_en|default:"Republic of Yemen" }}</div>
+                    <div>{{ institution.ministry_name_en|default:"Ministry of Higher Education & Scientific Research" }}</div>
+                    <div>{{ institution.accreditation_council_en|default:"Council for Accreditation & Quality Assurance" }}</div>
+                    <div>{{ aqmas_university_name_en|default:univ.english_name|default:"" }}</div>
+                    <div>{{ faculty.english_name|default:"" }}</div>
+                    <div>{{ dept.english_name|default:"" }}</div>
                 </div>
             </div>
 
@@ -603,7 +609,7 @@
                 <div class="cover-spec-details">
                     <div>• <strong>الدرجة العلمية الممنوحة:</strong> {{ program.degree_awarded }}</div>
                     <div>• <strong>إجمالي الساعات المعتمدة:</strong> {{ program.total_credit_hours|default:"—" }} ساعة معتمدة</div>
-                    <div>• <strong>نظام ومدة الدراسة:</strong> {{ program.duration_years }} سنوات ({{ spec.duration_semesters|default:"—" }} فصول دراسية) - {{ spec.get_study_system_display|default:"فصلي" }}</div>
+                    <div>• <strong>نظام ومدة الدراسة:</strong> {{ program.duration_years }} سنوات ({{ spec.duration_semesters|default:"—" }} فصول دراسية) - {{ spec.get_study_system_display|default:"—" }}</div>
                     <div>• <strong>القسم الأكاديمي المسؤول:</strong> {{ dept.arabic_name|default:"—" }} ({{ dept.english_name|default:"—" }})</div>
                     <div>• <strong>الكلية المانحة:</strong> {{ faculty.arabic_name|default:"—" }} ({{ faculty.english_name|default:"—" }})</div>
                 </div>
@@ -634,7 +640,7 @@
         <!-- ========================================== -->
         <div class="section-block">
             <div class="page-running-header">
-                <div>{{ univ.arabic_name|default:faculty.arabic_name }} - {{ faculty.arabic_name }}</div>
+                <div>{% if univ %}{{ univ.arabic_name }}{% elif faculty %}{{ faculty.arabic_name }}{% endif %}{% if faculty %} - {{ faculty.arabic_name }}{% endif %}</div>
                 <div class="center-title">وثيقة توصيف {{ program.program_name }}</div>
                 <div class="text-left">CAQA - Template T3</div>
             </div>
@@ -666,7 +672,7 @@
                     </tr>
                     <tr>
                         <td class="bold">4. طبيعة ونوع البرنامج الأكاديمي<br><span style="font-size: 10px; color: #475569;">Program Type</span></td>
-                        <td>برنامج مستقل (Independent Program)</td>
+                        <td>{{ spec.program_type|default:"—" }}</td>
                     </tr>
                     <tr>
                         <td class="bold">5. الكليات والأقسام العلمية المشاركة في التدريس<br><span style="font-size: 10px; color: #475569;">Participating Faculties / Departments</span></td>
@@ -688,7 +694,7 @@
                     </tr>
                     <tr>
                         <td class="bold">8. نظام الحضور في البرنامج<br><span style="font-size: 10px; color: #475569;">Program Attendance System</span></td>
-                        <td><span class="badge-type">{{ spec.get_attendance_system_display|default:"إلزامي منتظم" }}</span></td>
+                        <td><span class="badge-type">{{ spec.get_attendance_system_display|default:"—" }}</span></td>
                     </tr>
                     <tr>
                         <td class="bold">9. مقر ومكان تنفيذ البرنامج الأكاديمي<br><span style="font-size: 10px; color: #475569;">Place of Implementation</span></td>
@@ -696,7 +702,7 @@
                     </tr>
                     <tr>
                         <td class="bold">10. نظام الدراسة المتبع<br><span style="font-size: 10px; color: #475569;">Program Study System</span></td>
-                        <td>{{ spec.get_study_system_display|default:"نظام الفصول الدراسية" }}</td>
+                        <td>{{ spec.get_study_system_display|default:"—" }}</td>
                     </tr>
                     <tr>
                         <td class="bold">11. المدة الزمنية والساعات المطلوبة للتخرج<br><span style="font-size: 10px; color: #475569;">Time & Credit Hours Required to Graduate</span></td>
@@ -741,7 +747,7 @@
 
             <div class="panel-box">
                 <h4>مقدمة البرنامج الأكاديمي (Program Introduction):</h4>
-                <p style="white-space: pre-line; text-align: justify; direction: ltr; font-size: 11.5px; line-height: 1.7;">{{ spec.introduction }}</p>
+                <p style="white-space: pre-line; text-align: justify; direction: ltr; font-size: 11.5px; line-height: 1.7;">{{ spec.introduction|default:"—" }}</p>
             </div>
 
             <div class="sub-heading">جدول الفرص والوظائف الواعدة لخريجي البرنامج (Promising Jobs & Responsibilities):</div>
@@ -780,9 +786,9 @@
 
             <!-- University -->
             <div class="panel-box">
-                <h4>1. الجامعة: {{ univ.arabic_name }} ({{ univ.english_name }})</h4>
-                <p><strong>• الرؤية (University Vision):</strong> {{ univ.vision }}</p>
-                <p><strong>• الرسالة (University Mission):</strong> {{ univ.mission }}</p>
+                <h4>1. الجامعة: {{ univ.arabic_name|default:"—" }} ({{ univ.english_name|default:"—" }})</h4>
+                <p><strong>• الرؤية (University Vision):</strong> {{ univ.vision|default:"—" }}</p>
+                <p><strong>• الرسالة (University Mission):</strong> {{ univ.mission|default:"—" }}</p>
                 <p><strong>• أهداف الجامعة (University Goals):</strong></p>
                 <table style="margin-top: 6px;">
                     <thead>
@@ -928,6 +934,41 @@
                     {% endfor %}
                 </tbody>
             </table>
+
+            {% if bodies_refs or nars_refs %}
+            <div class="sub-heading" style="margin-top: 10px;">• الهيئات المهنية والمعايير الوطنية والدولية المعتمدة (Standards & Benchmarks):</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 5%;">م</th>
+                        <th style="width: 14%;">التصنيف</th>
+                        <th style="width: 28%;">المرجع / المعيار</th>
+                        <th style="width: 18%;">الجهة المانحة / القانون</th>
+                        <th>المخرجات / الملاحظات المرجعية</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ref in bodies_refs %}
+                    <tr>
+                        <td class="text-center bold">{{ forloop.counter }}</td>
+                        <td class="text-center"><span class="badge-domain">معيار دولي (Bodies)</span></td>
+                        <td><strong>{{ ref.university_name|default:ref.program_accrediting_body }}</strong>{% if ref.url %}<br><small style="direction:ltr;">{{ ref.url }}</small>{% endif %}</td>
+                        <td>{{ ref.program_accrediting_body|default:"—" }}</td>
+                        <td style="font-size:10px;">{{ ref.program_takeaways|default:"—" }}</td>
+                    </tr>
+                    {% endfor %}
+                    {% for ref in nars_refs %}
+                    <tr>
+                        <td class="text-center bold">{{ forloop.counter }}</td>
+                        <td class="text-center"><span class="badge-type">معيار وطني (NARS)</span></td>
+                        <td><strong>{{ ref.university_name|default:ref.program_accrediting_body }}</strong></td>
+                        <td>{{ ref.program_accrediting_body|default:"—" }}</td>
+                        <td style="font-size:10px;">{{ ref.program_takeaways|default:"—" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
         </div>
 
         <!-- ========================================== -->
@@ -1097,6 +1138,82 @@
                     {% endfor %}
                 </tbody>
             </table>
+
+            <!-- Section 12: PILOs × Teaching & Assessment Strategies Matrix -->
+            <div class="sub-heading" style="margin-top: 14px;">• ثالثاً: مواءمة مخرجات التعلم مع استراتيجيات التدريس والتقييم (القسم 12):</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 20%;">المجال / Domain</th>
+                        <th style="width: 22%;">مخرجات التعلم المرتبطة</th>
+                        <th style="width: 29%;">استراتيجيات التدريس الموائمة</th>
+                        <th style="width: 29%;">استراتيجيات وأساليب التقييم</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for grp in pilo_domain_strategy_groups %}
+                    <tr>
+                        <td><strong>{{ grp.domain_label }}</strong></td>
+                        <td>
+                            {% for p in grp.pilos %}
+                                <span class="badge-domain">{{ p.plo_code }}</span>
+                            {% endfor %}
+                        </td>
+                        <td style="font-size: 10.5px;">
+                            {% for ts in grp.teaching_strategies %}
+                                <div>• {{ ts.teaching_strategy_name }}</div>
+                            {% empty %}—{% endfor %}
+                        </td>
+                        <td style="font-size: 10.5px;">
+                            {% for as_item in grp.assessment_strategies %}
+                                <div>• {{ as_item.assessment_strategy_name }}</div>
+                            {% empty %}—{% endfor %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="text-center" style="color: #64748b;">لم يتم ربط المخرجات بالاستراتيجيات بعد.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+
+            <!-- Section 13: Graduation Project Assessment (100 Marks) -->
+            <div class="sub-heading" style="margin-top: 14px;">• رابعاً: آلية ومعايير تقييم مشروع التخرج (القسم 13 — إجمالي {{ project_total_marks }} درجة):</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 8%;">م</th>
+                        <th>بند تقييم مشروع التخرج</th>
+                        <th class="text-center" style="width: 20%;">الدرجة المخصصة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in project_assessment_items %}
+                    <tr>
+                        <td class="text-center bold">{{ item.display_order }}</td>
+                        <td><strong>{{ item.item_title }}</strong></td>
+                        <td class="text-center bold">{{ item.marks_distribution }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="3" class="text-center" style="color:#64748b;">لا توجد بنود تقييم مضافة.</td></tr>
+                    {% endfor %}
+                    {% if project_assessment_items %}
+                    <tr style="background: #f1f5f9; font-weight: 800;">
+                        <td colspan="2" class="text-center">المجموع الكلي لدرجات مشروع التخرج</td>
+                        <td class="text-center">{{ project_total_marks }}</td>
+                    </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+
+            <!-- Section 14: Training Course Assessment -->
+            {% if spec.training_assessment %}
+            <div class="sub-heading" style="margin-top: 12px;">• خامساً: نظام تقييم مقرر التدريب الميداني (القسم 14):</div>
+            <div style="padding: 10px 14px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 11px; line-height: 1.7;">
+                {{ spec.training_assessment|linebreaksbr }}
+            </div>
+            {% endif %}
         </div>
 
         <!-- ========================================== -->
@@ -1285,7 +1402,7 @@
             <div class="table-footnote">* L= lecture ** T=tutorial/seminar, *** P= lab/workshop/training/clinical</div>
 
             <!-- 16-4, 16-5, 16-6 Electives, Training, Projects -->
-            <div class="sub-heading page-break">16-4- المقررات الاختيارية (يختار الطالب مقررين = 6 ساعات معتمدة):</div>
+            <div class="sub-heading page-break">16-4- المقررات الاختيارية (يختار الطالب مقرراً واحداً من كل مجموعة = {{ prog_elec_total.ch }} ساعات معتمدة):</div>
             <table>
                 <thead>
                     <tr>
@@ -1350,7 +1467,7 @@
                         <td class="text-center">{{ prog_elec_total.l }}</td>
                         <td class="text-center">{{ prog_elec_total.t }}</td>
                         <td class="text-center">{{ prog_elec_total.p }}</td>
-                        <td>يختار الطالب مقررين (مقرر واحد من كل مجموعة = 6 ساعات معتمدة)</td>
+                        <td>يختار الطالب مقرراً واحداً من كل مجموعة ({{ elective_groups|length }} مجموعات = {{ prog_elec_total.ch }} ساعات معتمدة)</td>
                     </tr>
                 </tbody>
             </table>
@@ -1457,16 +1574,16 @@
                         </thead>
                         <tbody>
                             {% for off in sem.items %}
-                            <tr>
+                            <tr {% if off.is_elective %}style="background: #f0fdf4;"{% endif %}>
                                 <td class="text-center bold">{{ forloop.counter }}</td>
                                 <td class="text-center"><span class="badge-code">{{ off.course.course_code }}</span></td>
                                 <td class="text-left bold">{{ off.course.english_name }}</td>
-                                <td>{{ off.course.arabic_name }}</td>
+                                <td><strong>{{ off.course.arabic_name }}</strong></td>
                                 <td class="text-center bold" style="color: #1e3a8a;">{{ off.course.credit_hours }}</td>
                                 <td class="text-center">{{ off.course.lecture_hours }}</td>
                                 <td class="text-center">{{ off.course.tutorial_hours }}</td>
-                                <td class="text-center">{{ off.course.practical_hours }}</td>
-                                <td style="font-size: 10px; direction: ltr; text-align: left;">{{ off.prerequisite }}</td>
+                                <td class="text-center">{{ off.p_hours|default:off.course.practical_hours }}</td>
+                                <td style="font-size: 10px; {% if off.is_elective %}color: #047857; font-weight: 700;{% else %}direction: ltr; text-align: left;{% endif %}">{{ off.prerequisite }}</td>
                             </tr>
                             {% endfor %}
                             <tr style="background: #f1f5f9; font-weight: 800;">
@@ -1485,6 +1602,47 @@
                     لا توجد خطة دراسية أو فصول دراسية مسجلة لهذا البرنامج بعد.
                 </div>
             {% endfor %}
+
+            {% if credit_distribution.rows %}
+            <div class="sub-heading" style="margin-top: 14px;">• توزيع الساعات المعتمدة حسب المتطلبات والفصول الدراسية (القسم 18):</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 24%;">فئة المتطلب / التصنيف</th>
+                        <th class="text-center">ف1</th>
+                        <th class="text-center">ف2</th>
+                        <th class="text-center">ف3</th>
+                        <th class="text-center">ف4</th>
+                        <th class="text-center">ف5</th>
+                        <th class="text-center">ف6</th>
+                        <th class="text-center">ف7</th>
+                        <th class="text-center">ف8</th>
+                        <th class="text-center" style="width: 9%;">المجموع</th>
+                        <th class="text-center" style="width: 9%;">النسبة %</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in credit_distribution.rows %}
+                    <tr>
+                        <td><strong>{{ r.category }}</strong></td>
+                        {% for h in r.sem_hours %}
+                            <td class="text-center">{% if h %}{{ h }}{% else %}—{% endif %}</td>
+                        {% endfor %}
+                        <td class="text-center bold">{{ r.total }}</td>
+                        <td class="text-center">{{ r.percentage }}%</td>
+                    </tr>
+                    {% endfor %}
+                    <tr style="background: #f1f5f9; font-weight: 800;">
+                        <td>المجموع الكلي للساعات المعتمدة</td>
+                        {% for st in credit_distribution.sem_totals %}
+                            <td class="text-center">{{ st }}</td>
+                        {% endfor %}
+                        <td class="text-center">{{ credit_distribution.grand_total }}</td>
+                        <td class="text-center">100%</td>
+                    </tr>
+                </tbody>
+            </table>
+            {% endif %}
         </div>
 
         <!-- ========================================== -->
@@ -1496,16 +1654,19 @@
                 <span>10- نظام التقديرات ولوائح وسياسات البرنامج (Grading System & Policies)</span>
             </div>
 
-            <div class="sub-heading">• أولاً: نظام التقديرات واحتساب الدرجات (Grading System - Table 51):</div>
+            <div class="sub-heading">• أولاً: نظام التقديرات واحتساب الدرجات (Grading System){% if effective_passing_grade is not None %} — الحد الأدنى للنجاح: {{ effective_passing_grade|floatformat:"-2" }}%{% endif %}:</div>
             {% if grading_scale %}
             <table>
                 <thead>
                     <tr>
                         <th class="text-center" style="width: 20%;">النسبة المئوية (Score Range)</th>
-                        <th class="text-center" style="width: 25%;">التقدير بالعربية</th>
-                        <th class="text-center" style="width: 25%;">التقدير بالإنجليزية (Grade)</th>
-                        <th class="text-center" style="width: 12%;">الرمز (Symbol)</th>
-                        <th class="text-center" style="width: 18%;">الحالة الأكاديمية</th>
+                        <th class="text-center" style="width: 22%;">التقدير بالعربية</th>
+                        <th class="text-center" style="width: 22%;">التقدير بالإنجليزية (Grade)</th>
+                        <th class="text-center" style="width: 11%;">الرمز (Symbol)</th>
+                        {% if has_grading_gpa %}
+                        <th class="text-center" style="width: 10%;">المعدل (GPA)</th>
+                        {% endif %}
+                        <th class="text-center" style="width: 15%;">الحالة الأكاديمية</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -1515,6 +1676,9 @@
                         <td class="text-center"><strong>{{ g.grade_ar }}</strong></td>
                         <td class="text-center text-left"><strong>{{ g.grade_en }}</strong></td>
                         <td class="text-center"><span class="badge-code">{{ g.symbol }}</span></td>
+                        {% if has_grading_gpa %}
+                        <td class="text-center">{{ g.gpa_points|default:"—" }}</td>
+                        {% endif %}
                         <td class="text-center">{{ g.status }}</td>
                     </tr>
                     {% endfor %}
@@ -1650,7 +1814,7 @@
                 </div>
 
                 <div class="sig-box">
-                    <div class="sig-title">عميد كلية {{ faculty.arabic_name|default:"الكلية" }}<br><span style="font-size: 10px; color: #64748b;">(Dean of Faculty)</span></div>
+                    <div class="sig-title">عميد كلية {{ faculty.arabic_name|default:"—" }}<br><span style="font-size: 10px; color: #64748b;">(Dean of Faculty)</span></div>
                     <div class="sig-line"></div>
                     <div class="sig-name">—</div>
                 </div>

@@ -104,7 +104,7 @@
             <h1>📚 الملاحق المرجعية الرسمية لوثيقة توصيف البرنامج (ملحق 1 – ملحق 19) | {{ program.program_name }} ({{ program.program_code }})</h1>
             <div class="btn-group">
                 <button class="btn btn-print" onclick="window.print()">🖨️ طباعة الملحق المعروض (PDF)</button>
-                {% if selected_annex and selected_annex != 'all' %}
+                {% if selected_annex and selected_annex != 'all' and selected_annex != '-' %}
                 <a href="{% url 'export_single_annex' spec.pk selected_annex %}" class="btn" style="background:#0f766e; color:#fff;">📥 تحميل هذا الملحق Word (.docx)</a>
                 {% else %}
                 <a href="{% url 'export_program_annexes' spec.pk %}" class="btn" style="background:#0f766e; color:#fff;">📥 تحميل كامل الملحقات Word (.docx)</a>
@@ -123,18 +123,22 @@
     </div>
 
     <div class="document-wrapper">
-        <!-- ترويسة رسمية موحدة -->
+        <!-- ترويسة رسمية موحدة (SSOT) -->
         <table style="margin-bottom: 18px; border: 2px solid #0f2942;">
             <tr>
                 <td style="width: 35%; font-weight: 800;">
-                    <div>الجمهورية اليمنية — وزارة التعليم العالي والبحث العلمي</div>
-                    <div>{{ univ.arabic_name|default:"الجامعة اليمنية" }}</div>
-                    <div>{{ faculty.arabic_name|default:"كلية الهندسة وعلوم الحاسوب" }} — {{ dept.arabic_name }}</div>
+                    <div>{{ institution.country_name_ar|default:"الجمهورية اليمنية" }} — {{ institution.ministry_name_ar|default:"وزارة التعليم العالي والبحث العلمي" }}</div>
+                    <div>{{ institution.accreditation_council_ar|default:"مجلس الاعتماد الأكاديمي وضمان الجودة (CAQA)" }}</div>
+                    <div>{{ aqmas_university_name|default:univ.arabic_name|default:"—" }} — {{ aqmas_qa_center_name|default:"مركز التطوير وضمان الجودة" }}</div>
+                    <div>{{ faculty.arabic_name|default:"—" }} — {{ dept.arabic_name|default:"—" }}</div>
                 </td>
                 <td class="text-center" style="width: 30%; background: #0f2942; color: white;">
+                    {% if aqmas_university_logo_url %}
+                        <img src="{{ aqmas_university_logo_url }}" alt="شعار الجامعة" style="max-height: 36px; object-fit: contain; background: #fff; border-radius: 4px; padding: 2px; margin-bottom: 4px;">
+                    {% endif %}
                     <div style="font-size: 14px; font-weight: 900;">مجلد الملاحق المرجعية للبرنامج</div>
                     <div style="font-size: 11px;">Program Specification Official Annexes (1–19)</div>
-                    <div style="font-size: 11px; color: #38bdf8;">إصدار v{{ spec.version_number }} ({{ spec.academic_year }})</div>
+                    <div style="font-size: 11px; color: #38bdf8;">إصدار v{{ spec.version_number }} ({{ spec.academic_year|default:"2025/2026" }})</div>
                 </td>
                 <td class="text-left" style="width: 35%; font-weight: 700;">
                     <div><strong>Program:</strong> {{ program.program_name }} ({{ program.program_code }})</div>
@@ -148,22 +152,22 @@
         {% if selected_annex == 'all' or selected_annex == '1' %}
         <div class="annex-block">
             <div class="annex-header">
-                <span>ملحق (1): إرشادات الهيئات الدولية والجمعيات العلمية المحكمة (ABET / ACM-IEEE IT 2008 Guidelines)</span>
+                <span>ملحق (1): إرشادات الهيئات الدولية والجمعيات العلمية المحكمة</span>
                 <span class="annex-badge">Annex 1</span>
             </div>
-            <div class="panel-box">
-                <p>يستند تصميم برنامج <strong>{{ program.program_name }}</strong> إلى الإطار المرجعي للجمعية العلمية للحوسبة <strong>ACM/IEEE-CS Information Technology Curricula (IT 2008)</strong> ومعايير هيئة الاعتماد الأكاديمي للهندسة والتكنولوجيا <strong>ABET Computing Accreditation Commission (CAC)</strong>، والتي تركز على ربط البنية التحتية التقنية باحتياجات المؤسسات والمستخدمين عبر خمسة دعائم أساسية (IT Pillars): البرمجة، الشبكات، قواعد البيانات، الويب، وتفاعل الإنسان مع الحاسوب، بجانب الأمن السيبراني وإدارة الأنظمة.</p>
-            </div>
             {% for br in bodies_refs %}
+            <div class="panel-box">
+                <p>يستند برنامج <strong>{{ program.program_name }}</strong> إلى <strong>{{ br.university_name|default:br.program_accrediting_body }}</strong>{% if br.program_takeaways %}: {{ br.program_takeaways }}{% endif %}</p>
+            </div>
             <table>
                 <thead>
                     <tr>
-                        <th colspan="4" class="th-dark">{{ br.university_name }} — {{ br.faculty }} ({{ br.country }}) | {{ br.url }}</th>
+                        <th colspan="4" class="th-dark">{{ br.university_name|default:br.program_accrediting_body }}{% if br.faculty %} — {{ br.faculty }}{% endif %}{% if br.country %} ({{ br.country }}){% endif %}{% if br.url %} | {{ br.url }}{% endif %}</th>
                     </tr>
                     <tr>
                         <th style="width: 8%;" class="text-center">الرمز</th>
                         <th style="width: 18%;">المجال (Domain)</th>
-                        <th>نص المعيار المرجعي الدولي (ABET / ACM-IEEE Criterion)</th>
+                        <th>نص المعيار المرجعي الدولي</th>
                         <th style="width: 12%;" class="text-center">المستوى</th>
                     </tr>
                 </thead>
@@ -178,6 +182,10 @@
                     {% endfor %}
                 </tbody>
             </table>
+            {% empty %}
+            <div class="panel-box">
+                <p>لا توجد معايير هيئات دولية مسجلة لبرنامج <strong>{{ program.program_name }}</strong> في قاعدة البيانات.</p>
+            </div>
             {% endfor %}
         </div>
         {% endif %}
@@ -186,7 +194,7 @@
         {% if selected_annex == 'all' or selected_annex == '2' %}
         <div class="annex-block">
             <div class="annex-header">
-                <span>ملحق (2): البرامج الأكاديمية المرجعية المقارنة (6 جامعات إقليمية ودولية)</span>
+                <span>ملحق (2): البرامج الأكاديمية المرجعية المقارنة ({{ uni_refs|length }} برنامجاً)</span>
                 <span class="annex-badge">Annex 2</span>
             </div>
             <table>
@@ -222,7 +230,7 @@
         {% if selected_annex == 'all' or selected_annex == '3' %}
         <div class="annex-block">
             <div class="annex-header">
-                <span>ملحق (3): مصفوفة مواءمة مخرجات تعلم البرنامج (PILOs A1–D2) مع البرامج المرجعية الـ 6</span>
+                <span>ملحق (3): مصفوفة مواءمة مخرجات تعلم البرنامج (PILOs) مع البرامج المرجعية ({{ uni_refs|length }})</span>
                 <span class="annex-badge">Annex 3</span>
             </div>
             <table>
@@ -256,7 +264,7 @@
         {% if selected_annex == 'all' or selected_annex == '4' %}
         <div class="annex-block">
             <div class="annex-header">
-                <span>ملحق (4): مسح ومقارنة الساعات المعتمدة للبرامج المرجعية الـ 6 مع البرنامج الحالي</span>
+                <span>ملحق (4): مسح ومقارنة الساعات المعتمدة للبرامج المرجعية ({{ uni_refs|length }}) مع البرنامج الحالي</span>
                 <span class="annex-badge">Annex 4</span>
             </div>
             <table>
@@ -283,8 +291,8 @@
                     {% endfor %}
                     <tr style="background: #dcfce7; font-weight: 900;">
                         <td class="text-center">★</td>
-                        <td>{{ univ.arabic_name }} — {{ program.program_name }} (البرنامج الحالي المعتمد)</td>
-                        <td class="text-center">Yemen</td>
+                        <td>{{ univ.arabic_name|default:aqmas_university_name|default:"—" }} — {{ program.program_name }} (البرنامج الحالي المعتمد)</td>
+                        <td class="text-center">—</td>
                         <td class="text-center">{{ spec.study_system }}</td>
                         <td class="text-center">{{ spec.study_duration }}</td>
                         <td class="text-center">{{ program.total_credit_hours }} ساعة معتمدة ({{ all_totals_courses }} مقرراً)</td>
@@ -298,7 +306,7 @@
         {% if selected_annex == 'all' or selected_annex == '5' %}
         <div class="annex-block">
             <div class="annex-header">
-                <span>ملحق (5): مسح ومقارنة المقررات الدراسية للبرنامج مع الجامعات الـ 6 المرجعية</span>
+                <span>ملحق (5): مسح ومقارنة المقررات الدراسية للبرنامج مع الجامعات المرجعية ({{ uni_refs|length }})</span>
                 <span class="annex-badge">Annex 5</span>
             </div>
             <table>
@@ -336,7 +344,7 @@
         {% if selected_annex == 'all' or selected_annex == '6' %}
         <div class="annex-block">
             <div class="annex-header">
-                <span>ملحق (6): مصفوفة مواءمة أهداف البرنامج (POs 1–4) مع أهداف البرامج المرجعية الـ 6</span>
+                <span>ملحق (6): مصفوفة مواءمة أهداف البرنامج (POs) مع أهداف البرامج المرجعية ({{ uni_refs|length }})</span>
                 <span class="annex-badge">Annex 6</span>
             </div>
             <table>
@@ -370,7 +378,7 @@
         {% if selected_annex == 'all' or selected_annex == '7' %}
         <div class="annex-block">
             <div class="annex-header">
-                <span>ملحق (7): مصفوفة مواءمة مخرجات التعلم (PILOs A1–D2) مع أهداف البرنامج (POs 1–4)</span>
+                <span>ملحق (7): مصفوفة مواءمة مخرجات التعلم (PILOs) مع أهداف البرنامج (POs)</span>
                 <span class="annex-badge">Annex 7</span>
             </div>
             <table>
@@ -379,10 +387,11 @@
                         <th class="text-center" style="width: 8%;">رمز PILO</th>
                         <th style="width: 18%;">المجال (Domain)</th>
                         <th>نص مخرج تعلم البرنامج (PILO Description)</th>
-                        <th class="text-center" style="width: 8%;">PO 1</th>
-                        <th class="text-center" style="width: 8%;">PO 2</th>
-                        <th class="text-center" style="width: 8%;">PO 3</th>
-                        <th class="text-center" style="width: 8%;">PO 4</th>
+                        {% for obj in prog_objectives %}
+                        <th class="text-center" style="width: 8%;">{{ obj.objective_id|default:forloop.counter }}</th>
+                        {% empty %}
+                        <th class="text-center">—</th>
+                        {% endfor %}
                     </tr>
                 </thead>
                 <tbody>
@@ -391,10 +400,11 @@
                         <td class="text-center"><span class="badge-code">{{ row.code }}</span></td>
                         <td><strong>{{ row.domain }}</strong></td>
                         <td class="text-left">{{ row.text }}</td>
-                        <td class="{% if row.po1 %}check-cell{% else %}text-center{% endif %}">{% if row.po1 %}✔{% else %}—{% endif %}</td>
-                        <td class="{% if row.po2 %}check-cell{% else %}text-center{% endif %}">{% if row.po2 %}✔{% else %}—{% endif %}</td>
-                        <td class="{% if row.po3 %}check-cell{% else %}text-center{% endif %}">{% if row.po3 %}✔{% else %}—{% endif %}</td>
-                        <td class="{% if row.po4 %}check-cell{% else %}text-center{% endif %}">{% if row.po4 %}✔{% else %}—{% endif %}</td>
+                        {% for matched in row.matches %}
+                        <td class="{% if matched %}check-cell{% else %}text-center{% endif %}">{% if matched %}✔{% else %}—{% endif %}</td>
+                        {% empty %}
+                        <td class="text-center">—</td>
+                        {% endfor %}
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -406,7 +416,7 @@
         {% if selected_annex == 'all' or selected_annex == '-' %}
         <div class="annex-block">
             <div class="annex-header">
-                <span>ملحق (-): مخرجات التعلم المقصودة للبرنامج (PILOs A1–D2) واستراتيجيات التدريس والتقييم المرتبطة بها</span>
+                <span>ملحق (-): مخرجات التعلم المقصودة للبرنامج (PILOs) واستراتيجيات التدريس والتقييم المرتبطة بها</span>
                 <span class="annex-badge">Annex (-)</span>
             </div>
             <table>
@@ -420,18 +430,18 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {% for p in pilos %}
+                    {% for row in pilo_strategy_rows %}
                     <tr>
-                        <td class="text-center"><span class="badge-code">{{ p.plo_code }}</span></td>
-                        <td class="bold">{{ p.get_pilos_type_display }}</td>
-                        <td class="text-left">{{ p.pilos_text }}</td>
+                        <td class="text-center"><span class="badge-code">{{ row.pilo.plo_code }}</span></td>
+                        <td class="bold">{{ row.pilo.get_pilos_type_display }}</td>
+                        <td class="text-left">{{ row.pilo.pilos_text }}</td>
                         <td class="text-left">
-                            {% for ts in p.teaching_strategies.all %}
-                                <div>• {{ ts.strategy_type }}</div>
+                            {% for ts in row.teaching_strategies %}
+                                <div>• {{ ts.teaching_strategy_name }}</div>
                             {% empty %}—{% endfor %}
                         </td>
                         <td class="text-left">
-                            {% for as_item in p.assessment_strategies.all %}
+                            {% for as_item in row.assessment_strategies %}
                                 <div>• {{ as_item.assessment_strategy_name }}</div>
                             {% empty %}—{% endfor %}
                         </td>
@@ -446,7 +456,7 @@
         {% if selected_annex == 'all' or selected_annex == '8' %}
         <div class="annex-block">
             <div class="annex-header">
-                <span>ملحق (8): مواصفات وسمات الخريج (Graduate Attributes G1–G10)</span>
+                <span>ملحق (8): مواصفات وسمات الخريج (Graduate Attributes)</span>
                 <span class="annex-badge">Annex 8</span>
             </div>
             <table>
@@ -474,7 +484,7 @@
         {% if selected_annex == 'all' or selected_annex == '9' %}
         <div class="annex-block">
             <div class="annex-header">
-                <span>ملحق (9): مصفوفة مواءمة سمات الخريج (G1–G10) مع مخرجات تعلم البرنامج (PILOs A1–D2)</span>
+                <span>ملحق (9): مصفوفة مواءمة سمات الخريج (GA) مع مخرجات تعلم البرنامج (PILOs)</span>
                 <span class="annex-badge">Annex 9</span>
             </div>
             <table>
@@ -540,7 +550,7 @@
         {% if selected_annex == 'all' or selected_annex == '11' %}
         <div class="annex-block">
             <div class="annex-header">
-                <span>ملحق (11): مصفوفة مواءمة مخرجات البرنامج (PILOs A1–D2) مع معايير الاعتماد الدولي ABET (a–m)</span>
+                <span>ملحق (11): مصفوفة مواءمة مخرجات البرنامج (PILOs) مع معايير الاعتماد الدولي ({{ abet_los|length }})</span>
                 <span class="annex-badge">Annex 11</span>
             </div>
             <table>
@@ -595,7 +605,9 @@
                         <td class="text-center bold">{{ row.no }}</td>
                         <td class="text-center"><span class="badge-code">{{ row.domain.theme_code|default:row.no }}</span></td>
                         <td class="text-left bold">{{ row.domain.domain_name }}</td>
-                        <td class="text-left">{{ row.domain.description }}</td>
+                        <td style="font-size: 10.5px;">
+                            {% for c in row.courses %}<span class="badge-code" style="margin:2px;">{{ c.course_code }}</span> {{ c.arabic_name }}{% if not forloop.last %}، {% endif %}{% empty %}—{% endfor %}
+                        </td>
                         <td class="text-center bold">{{ row.courses_count }}</td>
                         <td class="text-center bold">{{ row.credit_hours }}</td>
                         <td class="text-center bold">{{ row.weight_pct }} %</td>
@@ -647,7 +659,7 @@
         {% if selected_annex == 'all' or selected_annex == '14' %}
         <div class="annex-block">
             <div class="annex-header">
-                <span>ملحق (14): خريطة المنهج الشاملة وتسكين المقررات على مخرجات تعلم البرنامج (Curriculum Map: 46 Courses × PILOs A1–D2)</span>
+                <span>ملحق (14): خريطة المنهج الشاملة وتسكين المقررات على مخرجات تعلم البرنامج (Curriculum Map: {{ curriculum_matrix_rows|length }} Courses × {{ pilos|length }} PILOs)</span>
                 <span class="annex-badge">Annex 14</span>
             </div>
             <table>
@@ -664,16 +676,16 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {% for row in curriculum_map_rows %}
+                    {% for row in curriculum_matrix_rows %}
                     <tr>
-                        <td class="text-center bold">{{ row.no }}</td>
-                        <td class="text-center">{{ row.term }}</td>
-                        <td class="text-center"><span class="badge-code">{{ row.code }}</span></td>
-                        <td class="text-left"><strong>{{ row.name_en }}</strong> ({{ row.name_ar }})</td>
-                        <td class="text-center bold">{{ row.ch }}</td>
+                        <td class="text-center bold">{{ forloop.counter }}</td>
+                        <td class="text-center">م{{ row.offering.academic_level.level_number }}/ف{{ row.offering.semester_number }}</td>
+                        <td class="text-center"><span class="badge-code">{{ row.course.course_code }}</span></td>
+                        <td class="text-left"><strong>{{ row.course.english_name }}</strong> ({{ row.course.arabic_name }})</td>
+                        <td class="text-center bold">{{ row.course.credit_hours }}</td>
                         {% for c in row.cells %}
-                        <td class="{% if c.mapped %}check-cell{% else %}text-center{% endif %}">
-                            {% if c.mapped %}✔{% else %}—{% endif %}
+                        <td class="{% if c.code %}check-cell{% else %}text-center{% endif %}" style="{% if c.code == 'A' %}background:#dcfce7; font-weight:800; color:#166534;{% elif c.code == 'M' %}background:#dbeafe; font-weight:800; color:#1e40af;{% elif c.code == 'I' %}background:#fef9c3; font-weight:800; color:#854d0e;{% endif %}">
+                            {% if c.code %}{{ c.code }}{% else %}—{% endif %}
                         </td>
                         {% endfor %}
                     </tr>
@@ -687,7 +699,7 @@
         {% if selected_annex == 'all' or selected_annex == '15' %}
         <div class="annex-block">
             <div class="annex-header">
-                <span>ملحق (15): الخطة الدراسية الفصلية المتقابلة (Side-by-Side Semester Study Plan - 141 Credit Hours)</span>
+                <span>ملحق (15): الخطة الدراسية الفصلية المتقابلة (Side-by-Side Semester Study Plan - {{ all_totals_ch|default:program.total_credit_hours }} Credit Hours)</span>
                 <span class="annex-badge">Annex 15</span>
             </div>
             {% for lvl in annex15_levels %}
@@ -788,7 +800,7 @@
         {% if selected_annex == 'all' or selected_annex == '17' %}
         <div class="annex-block">
             <div class="annex-header">
-                <span>ملحق (17): دليل توصيفات المقررات المختصر (Course Catalog Descriptions - 46 Courses)</span>
+                <span>ملحق (17): دليل توصيفات المقررات المختصر (Course Catalog Descriptions - {{ offerings|length }} Courses)</span>
                 <span class="annex-badge">Annex 17</span>
             </div>
             <table>
@@ -876,10 +888,10 @@
                     <tr>
                         <td class="text-center bold">{{ forloop.counter }}</td>
                         <td class="bold">{{ member.full_name }}</td>
-                        <td class="text-center">{{ member.academic_rank }}</td>
-                        <td class="text-left">{{ member.qualification }}<br><small>{{ member.specialization }}</small></td>
-                        <td class="text-left">{{ member.email }}<br>{{ member.phone }}<br>{{ member.office_location }}</td>
-                        <td>{{ member.office_hours }}<br><span class="badge-code">{{ member.get_role_display }}</span></td>
+                        <td class="text-center">{{ member.academic_rank|default:"—" }}</td>
+                        <td class="text-left">{{ member.qualification|default:"—" }}<br><small>{{ member.specialization|default:"—" }}</small></td>
+                        <td class="text-left">{{ member.email|default:"—" }}<br>{{ member.phone|default:"—" }}<br>{{ member.office_location|default:"—" }}</td>
+                        <td>{{ member.office_hours|default:"—" }}<br><span class="badge-code">{{ member.get_role_display }}</span></td>
                     </tr>
                     {% endfor %}
                 </tbody>
