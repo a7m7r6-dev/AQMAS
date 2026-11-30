@@ -213,7 +213,7 @@ class AcademicStaff(BaseModel):
         verbose_name="الدور (Role)",
     )
     academic_unit = models.ForeignKey(
-        "app1.AcademicUnit",
+        "academic_structure.AcademicUnit",
         null=True,
         blank=True,
         on_delete=models.PROTECT,
@@ -221,13 +221,13 @@ class AcademicStaff(BaseModel):
         verbose_name="الوحدة الأكاديمية (نطاق الصلاحية)",
     )
     assigned_programs = models.ManyToManyField(
-        "app1.AcademicProgram",
+        "academic_structure.AcademicProgram",
         blank=True,
         related_name="specifiers",
         verbose_name="البرامج المسندة (للموصّف)",
     )
     assigned_courses = models.ManyToManyField(
-        "app1.Course",
+        "academic_structure.Course",
         blank=True,
         related_name="instructors",
         verbose_name="المقررات المسندة (للأستاذ)",
@@ -344,7 +344,7 @@ class InstitutionProfile(BaseModel):
 
     singleton_key = models.PositiveSmallIntegerField(default=1, unique=True, editable=False)
     root_university = models.OneToOneField(
-        "app1.AcademicUnit",
+        "academic_structure.AcademicUnit",
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
@@ -465,7 +465,7 @@ class InstitutionProfile(BaseModel):
 
     def sync_root_university(self, *, vision=None, mission=None, values=None):
         """مزامنة بيانات الجامعة مع الوحدة الأكاديمية الجذر في app1 بدون تكرار."""
-        from app1.models import AcademicUnit
+        from academic_structure.models import AcademicUnit
 
         univ = self.root_university
         if not univ:
@@ -563,7 +563,7 @@ class WorkflowNotification(BaseModel):
         verbose_name="المرسل",
     )
     program_spec = models.ForeignKey(
-        "app2.ProgramSpecification",
+        "program_specs.ProgramSpecification",
         null=True,
         blank=True,
         on_delete=models.CASCADE,
@@ -615,7 +615,7 @@ class ProgramReviewNote(BaseModel):
         DECISION = "decision", "قرار مراجعة / اعتماد رسمي"
 
     program_spec = models.ForeignKey(
-        "app2.ProgramSpecification",
+        "program_specs.ProgramSpecification",
         on_delete=models.CASCADE,
         related_name="review_thread_notes",
         verbose_name="وثيقة توصيف البرنامج",

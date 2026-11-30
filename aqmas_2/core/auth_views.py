@@ -1,0 +1,55 @@
+"""
+واجهات تسجيل الدخول والخروج الرسمية الموحدة بهوية المؤسسة (SSOT).
+"""
+
+from django.contrib.auth import authenticate, login, logout
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
+
+from core.context_processors import get_ssot_context
+
+
+def aqmas_login_view(request):
+    """شاشة تسجيل دخول أكاديمية عربية مبسطة تحمل هوية الجامعة المركزية."""
+    next_url = request.POST.get("next") or request.GET.get("next") or ""
+    if next_url and not url_has_allowed_host_and_scheme(
+        url=next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        next_url = ""
+
+    if request.user.is_authenticated:
+        return redirect(next_url or reverse("academic_structure:programs_hub"))
+
+    error_message = ""
+    username_val = ""
+
+    if request.method == "POST":
+        username_val = (request.POST.get("username") or "").strip()
+        password_val = request.POST.get("password") or ""
+        if not username_val or not password_val:
+            error_message = "يرجى إدخال اسم المستخدم وكلمة المرور."
+        else:
+            user = authenticate(request, username=username_val, password=password_val)
+            if user is not None and user.is_active:
+                login(request, user)
+                return redirect(next_url or reverse("academic_structure:programs_hub"))
+            error_message = "بيانات الدخول غير صحيحة، يرجى التأكد من اسم المستخدم وكلمة المرور."
+
+    context = get_ssot_context()
+    context.update(
+        {
+            "error_message": error_message,
+            "username_val": username_val,
+            "next": next_url,
+        }
+    )
+    return render(request, "core/login.html", context)
+
+
+def aqmas_logout_view(request):
+    """تسجيل الخروج الآمن والعودة لشاشة الدخول الرسمية."""
+    logout(request)
+    return redirect("aqmas_login")

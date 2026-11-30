@@ -1,0 +1,225 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}الخطوة 4: خريطة المنهج التفاعلية ومواءمة المقررات — {{ program.program_name }}{% endblock %}
+
+{% block content %}
+<div class="aq-guide-banner">
+    <strong>إرشاد سريع للدكتور الموصّف:</strong>
+    في <strong>خريطة المنهج الشاملة</strong> أدناه، يكفي <strong>الضغط مرة واحدة بالماوس على أي خلية</strong> للتبديل بين:
+    <span class="aq-badge" style="background:#dbeafe; color:#1d4ed8;">I — تمهيدي</span> &larr;
+    <span class="aq-badge aq-badge-warning">M — متوسط</span> &larr;
+    <span class="aq-badge aq-badge-success">A — متقدم (إتقان)</span> &larr;
+    <code>فارغ</code>، ويتم الحفظ فوراً بالخلفية! لاجتياز <strong>البوابة الرابعة</strong> تأكد أن كل عمود مخرج يحتوي على مقرر واحد على الأقل بمستوى <strong>(A)</strong>.
+</div>
+
+<!-- تبويبا الخطوة الرابعة -->
+<div class="aq-subtabs">
+    <a href="?tab=cmap" class="aq-subtab {% if subtab == 'cmap' %}is-active{% endif %}">
+        1. خريطة المنهج التفاعلية بالنقرة الواحدة (I / M / A — ملحق 14)
+    </a>
+    <a href="?tab=courses" class="aq-subtab {% if subtab == 'courses' %}is-active{% endif %}">
+        2. مقارنة ومواءمة المقررات مع الجامعات المرجعية (ملحق 5)
+        <span class="aq-badge {% if subtab == 'courses' %}aq-badge-warning{% else %}aq-badge-navy{% endif %}">{{ course_alignments|length }}</span>
+    </a>
+</div>
+
+{% if subtab == 'cmap' %}
+<!-- ======================================================================
+     التبويب 4.1: خريطة المنهج الشاملة بالنقرة الواحدة (المقررات × PILOs)
+     ====================================================================== -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div>
+            <h2>خريطة المنهج الشاملة — تسكين المقررات مع مخرجات التعلم (ملحق 14)</h2>
+            <p>مرّر الماوس فوق رمز المخرج في رأس الجدول لقراءة نصه الكامل، واستخدم أزرار المستوى لتصفية الجدول بسهولة</p>
+        </div>
+        <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 4 %}" style="margin:0;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="resync_study_plan_courses">
+            <input type="hidden" name="subtab" value="cmap">
+            <button type="submit" class="aq-btn aq-btn-outline aq-btn-sm">
+                تحديث قائمة مقررات الخطة الدراسية
+            </button>
+        </form>
+    </div>
+
+    {% if draft_pilo_summary %}
+    <!-- شريط مراقبة إتقان المخرجات (Gate 4 Live Monitor) -->
+    <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:12px; padding:14px 16px; margin-bottom:16px;">
+        <div style="font-size:13.5px; font-weight:800; color:var(--aq-navy-900); margin-bottom:8px;">
+            ملخص تغطية مخرجات المسودة في المنهج (الأخضر = وصل لمستوى الإتقان A ✓):
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:10px;">
+            {% for ps in draft_pilo_summary %}
+            <div style="background:#ffffff; border:1px solid var(--aq-border); border-radius:9px; padding:6px 12px; display:flex; align-items:center; gap:8px;" title="{{ ps.lol.final_version }}">
+                <span class="aq-code-tag">{{ ps.lol.plo_code }}</span>
+                <span id="pilo-mastery-{{ ps.lol.pk }}" class="aq-badge {% if ps.has_advanced %}aq-badge-success{% else %}aq-badge-warning{% endif %}">
+                    I:{{ ps.I }} | M:{{ ps.M }} | A:{{ ps.A }}
+                </span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- شريط التصفية السريعة حسب المستوى أو اسم المقرر -->
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="aq-subtab is-active js-cmap-level-filter" data-level-filter="all" style="padding:7px 14px; font-size:13.5px;">كل المستويات ({{ draft_curriculum_rows|length }})</button>
+            <button type="button" class="aq-subtab js-cmap-level-filter" data-level-filter="1" style="padding:7px 14px; font-size:13.5px;">المستوى الأول</button>
+            <button type="button" class="aq-subtab js-cmap-level-filter" data-level-filter="2" style="padding:7px 14px; font-size:13.5px;">المستوى الثاني</button>
+            <button type="button" class="aq-subtab js-cmap-level-filter" data-level-filter="3" style="padding:7px 14px; font-size:13.5px;">المستوى الثالث</button>
+            <button type="button" class="aq-subtab js-cmap-level-filter" data-level-filter="4" style="padding:7px 14px; font-size:13.5px;">المستوى الرابع</button>
+        </div>
+        <div style="min-width:260px;">
+            <input type="text" id="aq-cmap-search" class="aq-input" style="padding:8px 12px; font-size:14px;" placeholder="ابحث برمز أو اسم المقرر...">
+        </div>
+    </div>
+
+    {% if draft_curriculum_rows and pilo_alignments %}
+    <div class="aq-matrix-wrap" style="max-height:680px; overflow-y:auto;">
+        <table class="aq-matrix-table" id="aq-cmap-table" data-api-url="{% url 'program_specs:api_cycle_curriculum_cell' spec.pk %}">
+            <thead>
+                <tr>
+                    <th style="width:75px;">المستوى</th>
+                    <th style="width:105px;">رمز المقرر</th>
+                    <th style="text-align:right; min-width:230px;">اسم المقرر الدراسي</th>
+                    {% for lol in pilo_alignments %}
+                    <th style="width:74px;" title="{{ lol.plo_code }}: {{ lol.final_version }}">
+                        <div>{{ lol.plo_code }}</div>
+                        <div style="font-size:10.5px; font-weight:400; color:#cbd5e1;">({{ lol.pilos_type }})</div>
+                    </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in draft_curriculum_rows %}
+                <tr
+                    data-course-row
+                    data-level-num="{{ row.course.level_number }}"
+                    data-search-text="{{ row.course.course_code }} {{ row.course.arabic_name }} {{ row.course.english_name }}"
+                >
+                    <td style="text-align:center; font-weight:700; color:var(--aq-muted);">
+                        {{ row.course.level_number }}-{{ row.course.semester_number }}
+                    </td>
+                    <td style="text-align:center;">
+                        <span class="aq-code-tag">{{ row.course.course_code }}</span>
+                    </td>
+                    <td>
+                        <div style="font-weight:700; color:var(--aq-navy-900);">{{ row.course.arabic_name|default:row.course.course_name }}</div>
+                        <div style="font-size:12.5px; color:var(--aq-muted);" dir="ltr">{{ row.course.english_name }}</div>
+                    </td>
+                    {% for cell in row.cells %}
+                    <td style="text-align:center;">
+                        <button
+                            type="button"
+                            class="aq-cmap-btn js-cmap-cell"
+                            data-course-id="{{ row.course.pk }}"
+                            data-pilo-id="{{ cell.lol_id }}"
+                            data-level="{{ cell.code }}"
+                            title="{{ row.course.course_code }} × {{ cell.lol.plo_code }}: {{ cell.lol.final_version }}"
+                        >{{ cell.code|default:"—" }}</button>
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="aq-alert aq-alert-warning" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <span>يرجى التأكد من وجود مقررات مسكّنة في الخطة الدراسية المعتمدة وإدخال مخرجات التعلم (PILOs) في الخطوة 3 أولاً.</span>
+        <a href="{% url 'academic_structure:program_setup' program.pk %}?tab=plan" class="aq-btn aq-btn-outline aq-btn-sm">إعداد الخطة الدراسية &larr;</a>
+    </div>
+    {% endif %}
+</section>
+
+{% else %}
+<!-- ======================================================================
+     التبويب 4.2: مواءمة مقررات الخطة مع الجامعات المرجعية المقارنة (ملحق 5)
+     ====================================================================== -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div>
+            <h2>مسح ومقارنة المقررات الدراسية مع الجامعات المرجعية (ملحق 5)</h2>
+            <p>اضغط (اختيار المقررات المكافئة) أمام أي مقرر وأشّر بعلامة (✓) على ما يقابله في الجامعات المرجعية — يُحفظ تلقائياً!</p>
+        </div>
+        <div style="min-width:270px;">
+            <input type="text" class="aq-input js-local-filter" data-filter-target="#aq-courses-linking-list" placeholder="ابحث عن مقرر في الخطة...">
+        </div>
+    </div>
+
+    <div id="aq-courses-linking-list">
+        {% for cl in course_alignments %}
+        <div class="aq-card" id="cl-{{ cl.pk }}" data-filter-item style="background:var(--aq-surface-alt); padding:15px 20px; margin-bottom:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap;">
+                <div>
+                    <span class="aq-code-tag">{{ cl.course_code }}</span>
+                    <strong style="font-size:16px; margin-right:8px; color:var(--aq-navy-900);">{{ cl.final_course_name }}</strong>
+                    {% if cl.program_course and cl.program_course.english_name %}
+                    <span style="color:var(--aq-muted); font-size:13.5px; margin-right:6px;">({{ cl.program_course.english_name }})</span>
+                    {% endif %}
+                    <span id="crs-ref-count-{{ cl.pk }}" class="aq-badge aq-badge-success" style="margin-right:8px;">
+                        مرتبط بـ ({{ cl.linked_ref_course_ids|length }}) مراجع
+                    </span>
+                </div>
+                <button type="button" class="aq-btn aq-btn-primary aq-btn-sm" data-toggle-panel="refs-crs-{{ cl.pk }}">
+                    اختيار المقررات المكافئة في الجامعات المرجعية
+                </button>
+            </div>
+
+            <div id="refs-crs-{{ cl.pk }}" style="display:none; margin-top:14px; padding-top:14px; border-top:1px dashed var(--aq-border-strong);">
+                {% if ref_courses_grouped %}
+                <div class="aq-ref-picker-grid">
+                    {% for grp in ref_courses_grouped %}
+                    <div class="aq-ref-picker-box">
+                        <div class="aq-ref-picker-head">
+                            <span>{{ grp.label }}</span>
+                            <input type="text" class="aq-input js-local-filter" style="width:125px; padding:4px 8px; font-size:12px;" placeholder="بحث مقرر...">
+                        </div>
+                        <div class="aq-ref-picker-list">
+                            {% for rc in grp.items %}
+                            <label class="aq-ref-check-item {% if rc.pk in cl.linked_ref_course_ids %}is-selected{% endif %}" data-filter-item>
+                                <input
+                                    type="checkbox"
+                                    value="{{ rc.pk }}"
+                                    class="js-instant-ref-checkbox"
+                                    data-api-url="{% url 'program_specs:api_toggle_ref_link' spec.pk %}"
+                                    data-kind="course_ref"
+                                    data-mapping-id="{{ cl.pk }}"
+                                    data-counter-target="crs-ref-count-{{ cl.pk }}"
+                                    {% if rc.pk in cl.linked_ref_course_ids %}checked{% endif %}
+                                >
+                                <span>
+                                    <strong>{{ rc.course_name }}</strong>
+                                    <span style="color:var(--aq-muted); font-size:12px;">({{ rc.theory_hours }} نظري + {{ rc.practical_hours }} عملي)</span>
+                                </span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="aq-alert aq-alert-warning" style="margin:0;">
+                    لم تُضف مقررات للجامعات المرجعية بعد في الخطوة 2. <a href="{% url 'program_specs:wizard_step' spec.pk 2 %}">انتقل للخطوة 2 لإضافتها</a>.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% empty %}
+        <div class="aq-alert aq-alert-info">لا توجد مقررات مسكّنة بعد في الخطة الدراسية لهذا البرنامج.</div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+<div class="aq-step-footer-nav">
+    <a href="{% url 'program_specs:wizard_step' spec.pk 3 %}" class="aq-btn aq-btn-outline">
+        &rarr; الخطوة 3: الأهداف والمخرجات والمصفوفات
+    </a>
+    <a href="{% url 'program_specs:wizard_step' spec.pk 5 %}" class="aq-btn aq-btn-primary aq-btn-lg">
+        المتابعة إلى الخطوة 5 (فحص بوابات الجودة الـ 5، الاعتماد، والملاحق 1–19) &larr;
+    </a>
+</div>
+{% endblock %}

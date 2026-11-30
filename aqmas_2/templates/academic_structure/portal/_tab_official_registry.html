@@ -1,0 +1,175 @@
+<!-- التبويب 4: السجل الرسمي المعتمد للبرنامج للبرنامج (للقراءة والمعاينة الرسمية فقط — يُرحّل من ورشة توصيف البرنامج) -->
+
+<section class="aq-card" style="background:{% if approved_spec %}var(--aq-emerald-50){% else %}var(--aq-gold-50){% endif %}; border:1.5px solid {% if approved_spec %}#6ee7b7{% else %}#fcd34d{% endif %};">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap;">
+        <div style="max-width:760px;">
+            <span class="aq-badge {% if approved_spec %}aq-badge-success{% else %}aq-badge-warning{% endif %}" style="margin-bottom:6px;">
+                سياسة السجل المعتمد الرسمي (Read-Only Official Registry)
+            </span>
+            {% if approved_spec %}
+            <h2 style="margin:0 0 6px; color:var(--aq-emerald-700);">
+                البيانات المعروضة أدناه هي الصيغة النهائية المعتمدة والمُرحّلة من وثيقة التوصيف (الإصدار v{{ approved_spec.version_number }})
+            </h2>
+            <p style="margin:0; font-size:14.5px; color:#065f46;">
+                تاريخ الاعتماد والترحيل: <strong>{{ approved_spec.last_approval_date|date:"Y-m-d"|default:"معتمد" }}</strong>.
+                تُحفظ هذه العناصر مقفلة ضد التعديل اليدوي لضمان تطابق توصيف المقررات الدراسية والتقويم وقياس المخرجات مع وثيقة البرنامج المعتمدة.
+                لإجراء أي تحديث، افتح مسودة في ورشة توصيف البرنامج ثم اعتمدها لترحيلها هنا.
+            </p>
+            {% else %}
+            <h2 style="margin:0 0 6px; color:#92400e;">
+                لم تُرحّل صيغة نهائية معتمدة من ورشة توصيف البرنامج بعد
+            </h2>
+            <p style="margin:0; font-size:14.5px; color:#78350f;">
+                تتم صياغة أهداف البرنامج (POs) ومخرجات التعلم (PILOs) وسمات الخريج (GAs) وتسكين خريطة المنهج (I/M/A) ومقارنتها بالمراجع داخل <strong>ورشة توصيف البرنامج</strong>، وبمجرد اعتمادها في الخطوة الخامسة تنتقل صيغتها النهائية إلى هذا السجل تلقائياً!
+            </p>
+            {% endif %}
+        </div>
+
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            {% if primary_spec %}
+            <a href="{% url 'program_specs:wizard_step' primary_spec.pk 3 %}" class="aq-btn aq-btn-primary">
+                فتح ورشة توصيف البرنامج والمواءمات &larr;
+            </a>
+            {% else %}
+            <form method="post" action="{% url 'program_specs:create_spec_version' program.pk %}" style="margin:0;">
+                {% csrf_token %}
+                <button type="submit" class="aq-btn aq-btn-gold">
+                    بدء إعداد وثيقة توصيف البرنامج &larr;
+                </button>
+            </form>
+            {% endif %}
+            <a href="{% url 'academic_structure:print_academic_program' program.pk %}" target="_blank" class="aq-btn aq-btn-outline">
+                طباعة سجل الهيكل ومخرجات البرنامج
+            </a>
+        </div>
+    </div>
+</section>
+
+<!-- 1. أهداف البرنامج المعتمدة (POs) + 2. سمات الخريج المعتمدة (GAs) -->
+<div class="aq-grid-2">
+    <section class="aq-card">
+        <div class="aq-card-head">
+            <div>
+                <h2>1. أهداف البرنامج الأكاديمي المعتمدة (POs — {{ official_pos|length }})</h2>
+            </div>
+            <span class="aq-badge aq-badge-navy">معتمد للقراءة</span>
+        </div>
+        {% for po in official_pos %}
+        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:10px; padding:11px 14px; margin-bottom:8px;">
+            <span class="aq-code-tag">{{ po.objective_id }}</span>
+            <span style="margin-right:8px; font-weight:600;">{{ po.objective_text }}</span>
+        </div>
+        {% empty %}
+        <p style="color:var(--aq-muted);">لا توجد أهداف مُرحّلة بعد في السجل الرسمي.</p>
+        {% endfor %}
+    </section>
+
+    <section class="aq-card">
+        <div class="aq-card-head">
+            <div>
+                <h2>2. مواصفات وسمات الخريج المعتمدة (GAs — {{ official_gas|length }})</h2>
+            </div>
+            <span class="aq-badge aq-badge-navy">معتمد للقراءة</span>
+        </div>
+        {% for ga in official_gas %}
+        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:10px; padding:11px 14px; margin-bottom:8px;">
+            <span class="aq-code-tag">{{ ga.attribute_code }}</span>
+            <strong style="margin-right:8px; color:var(--aq-navy-900);">{{ ga.attribute_name }}</strong>
+            {% if ga.description %}<div style="font-size:13px; color:var(--aq-muted); margin-top:4px;">{{ ga.description }}</div>{% endif %}
+        </div>
+        {% empty %}
+        <p style="color:var(--aq-muted);">لا توجد سمات خريج مُرحّلة بعد في السجل الرسمي.</p>
+        {% endfor %}
+    </section>
+</div>
+
+<!-- 3. مخرجات التعلم المعتمدة للبرنامج (PILOs) ومصفوفة ارتباطها بالأهداف -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div>
+            <h2>3. مخرجات التعلم المعتمدة للبرنامج (PILOs — {{ official_pilos|length }})</h2>
+            <p>الصيغة الرسمية المعتمدة التي ترتبط بها مخرجات المقررات (CILOs) في توصيف المقررات الدراسية وأدوات التقويم والقياس</p>
+        </div>
+        <span class="aq-badge aq-badge-navy">معتمد للقراءة</span>
+    </div>
+
+    {% if official_pilos %}
+    <div class="aq-matrix-wrap">
+        <table class="aq-matrix-table">
+            <thead>
+                <tr>
+                    <th style="width:85px;">الرمز</th>
+                    <th style="width:190px;">المجال الأكاديمي</th>
+                    <th style="text-align:right;">الصياغة المعتمدة لمخرج التعلم</th>
+                    {% for po in official_pos %}
+                    <th style="width:80px;" title="{{ po.objective_text }}">{{ po.objective_id }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in official_pilos %}
+                <tr>
+                    <td style="text-align:center;"><span class="aq-code-tag">{{ p.plo_code }}</span></td>
+                    <td style="font-size:13px; font-weight:700;">{{ p.domain_name }}</td>
+                    <td>{{ p.pilos_text }}</td>
+                    {% for flag in p.po_flags %}
+                    <td style="text-align:center; font-weight:900; color:var(--aq-emerald-700);">{% if flag %}✓{% else %}—{% endif %}</td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p style="color:var(--aq-muted);">لا توجد مخرجات تعلم مُرحّلة بعد في السجل الرسمي.</p>
+    {% endif %}
+</section>
+
+<!-- 4. خريطة المنهج الرسمية المعتمدة (المقررات × PILOs) -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div>
+            <h2>4. خريطة المنهج الرسمية المعتمدة (I / M / A)</h2>
+        </div>
+        <span class="aq-badge aq-badge-navy">معتمد للقراءة</span>
+    </div>
+
+    {% if official_pilos and official_cmap_rows %}
+    <div class="aq-matrix-wrap" style="max-height:520px; overflow-y:auto;">
+        <table class="aq-matrix-table">
+            <thead>
+                <tr>
+                    <th style="width:105px;">رمز المقرر</th>
+                    <th style="text-align:right; min-width:220px;">اسم المقرر الدراسي</th>
+                    {% for p in official_pilos %}
+                    <th style="width:68px;" title="{{ p.pilos_text }}">{{ p.plo_code }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in official_cmap_rows %}
+                <tr>
+                    <td style="text-align:center;"><span class="aq-code-tag">{{ row.course.course_code }}</span></td>
+                    <td style="font-weight:700;">{{ row.course.arabic_name|default:row.course.course_name }}</td>
+                    {% for code in row.cells %}
+                    <td style="text-align:center;">
+                        {% if code == 'A' %}
+                        <span class="aq-badge aq-badge-success">A</span>
+                        {% elif code == 'M' %}
+                        <span class="aq-badge aq-badge-warning">M</span>
+                        {% elif code == 'I' %}
+                        <span class="aq-badge" style="background:#dbeafe; color:#1d4ed8;">I</span>
+                        {% else %}
+                        <span style="color:#cbd5e1;">—</span>
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p style="color:var(--aq-muted);">ستظهر خريطة المنهج المعتمدة هنا فور ترحيل التوصيف من ورشة توصيف البرنامج.</p>
+    {% endif %}
+</section>

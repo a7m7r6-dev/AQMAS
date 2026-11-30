@@ -9,7 +9,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('app1', '0018_academicprogram_passing_grade_programgradingscale'),
+        ('academic_structure', '0018_academicprogram_passing_grade_programgradingscale'),
         ('core', '0004_remove_academicstaff_name_and_more'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
@@ -50,7 +50,7 @@ class Migration(migrations.Migration):
                 ('initialized_at', models.DateTimeField(blank=True, null=True, verbose_name='تاريخ اعتماد التهيئة')),
                 ('created_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='%(app_label)s_%(class)s_created', to=settings.AUTH_USER_MODEL, verbose_name='أُنشئ بواسطة')),
                 ('initialized_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='initialized_institutions', to=settings.AUTH_USER_MODEL, verbose_name='اعتمده')),
-                ('root_university', models.OneToOneField(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='institution_profile', to='app1.academicunit', verbose_name='الوحدة الأكاديمية الجذر (الجامعة)')),
+                ('root_university', models.OneToOneField(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='institution_profile', to='academic_structure.academicunit', verbose_name='الوحدة الأكاديمية الجذر (الجامعة)')),
                 ('updated_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='%(app_label)s_%(class)s_updated', to=settings.AUTH_USER_MODEL, verbose_name='عُدِّل بواسطة')),
             ],
             options={

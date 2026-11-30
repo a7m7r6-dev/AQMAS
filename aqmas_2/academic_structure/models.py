@@ -1,0 +1,1211 @@
+from decimal import Decimal, ROUND_HALF_UP
+
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+
+from core.models import BaseModel
+
+
+class AcademicUnit(BaseModel):
+    class UnitType1(models.TextChoices):
+        ACADEMIC = "academic", "أكاديمي (Academic)"
+        ADMINISTRATION = "administration", "إداري (Administration)"
+
+    class UnitType2(models.TextChoices):
+        UNIVERSITY = "university", "جامعة (University)"
+        FACULTY = "faculty", "كلية (Faculty)"
+        DEPARTMENT = "department", "قسم (Department)"
+        GENERAL_MANAGEMENT = "generalmanagement", "إدارة عامة (General Management)"
+        MANAGEMENT = "management", "إدارة (Management)"
+
+    parent_unit_id = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="children",
+        verbose_name="الوحدة الأعلى (Parent Unit)",
+    )
+
+    code = models.CharField(
+        max_length=20, unique=True, verbose_name="رمز الوحدة (Code)"
+    )
+    arabic_name = models.CharField(
+        max_length=150, verbose_name="الاسم بالعربية"
+    )
+    english_name = models.CharField(
+        max_length=150, verbose_name="الاسم بالإنجليزية"
+    )
+
+    vision = models.TextField(
+        null=True, blank=True, verbose_name="الرؤية (Vision)"
+    )
+    mission = models.TextField(
+        null=True, blank=True, verbose_name="الرسالة (Mission)"
+    )
+    values = models.TextField(
+        null=True, blank=True, verbose_name="القيم (Values)"
+    )
+
+    unit_type_1 = models.CharField(
+        max_length=20,
+        choices=UnitType1.choices,
+        null=True,
+        blank=True,
+        verbose_name="التصنيف العام (أكاديمي/إداري)",
+    )
+    unit_type_2 = models.CharField(
+        max_length=20,
+        choices=UnitType2.choices,
+        null=True,
+        blank=True,
+        verbose_name="المستوى التنظيمي (نوع الوحدة)",
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "وحدة أكاديمية / إدارية"
+        verbose_name_plural = "الوحدات الأكاديمية والإدارية"
+
+    def __str__(self):
+        return f"{self.code} - {self.english_name}"
+
+    @property
+    def objectives(self):
+        """خاصية توافقية للوصول إلى أهداف الوحدة عبر unit.objectives."""
+        return self.academic_unit_objective
+
+
+class AcademicUnitObjective(BaseModel):
+    academic_unit_id = models.ForeignKey(
+        AcademicUnit,
+        on_delete=models.PROTECT,
+        related_name="academic_unit_objective",
+        verbose_name="الوحدة الأكاديمية",
+    )
+    objective_code = models.CharField(
+        max_length=20, verbose_name="رمز الهدف"
+    )
+    objective_text = models.TextField(verbose_name="نص الهدف")
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "هدف وحدة أكاديمية"
+        verbose_name_plural = "أهداف الوحدات الأكاديمية"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["academic_unit_id", "objective_code"],
+                name="unique_unit_objective_code",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.objective_code} - {self.objective_text}"
+
+
+class AcademicProgram(BaseModel):
+    academic_unit_id = models.ForeignKey(
+        AcademicUnit,
+        on_delete=models.PROTECT,
+        related_name="academic_program",
+        verbose_name="القسم / الوحدة الأكاديمية",
+    )
+    program_code = models.CharField(
+        max_length=20, verbose_name="رمز البرنامج"
+    )
+    program_name = models.CharField(
+        max_length=150, verbose_name="اسم البرنامج"
+    )
+    degree_awarded = models.CharField(
+        max_length=150, verbose_name="الدرجة العلمية الممنوحة"
+    )
+
+    # محسوبة تلقائياً — لا تُدخَل يدوياً (تُحدَّث عند كل حفظ)
+    total_credit_hours = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+        editable=False,
+        verbose_name="إجمالي الساعات المعتمدة (محسوبة تلقائياً)",
+    )
+
+    duration_years = models.PositiveSmallIntegerField(
+        default=4, verbose_name="مدة الدراسة (سنوات)"
+    )
+    passing_grade = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="درجة النجاح الصغرى (%)",
+        help_text="الحد الأدنى لنسبة النجاح في مقررات هذا البرنامج (مثال: 50 أو 60)",
+    )
+    approval_date = models.DateField(
+        null=True, blank=True, verbose_name="تاريخ الاعتماد"
+    )
+    mission = models.TextField(
+        null=True, blank=True, verbose_name="رسالة البرنامج"
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "برنامج أكاديمي"
+        verbose_name_plural = "البرامج الأكاديمية"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["academic_unit_id", "program_code"],
+                name="unique_program_code_per_unit",
+            )
+        ]
+
+    def get_effective_passing_grade(self):
+        """إرجاع الحد الأدنى المعتمد للنجاح في البرنامج من حقل البرنامج أو من سلم تقديراته."""
+        if self.passing_grade is not None:
+            return float(self.passing_grade)
+        first_pass = (
+            self.grading_scales.filter(is_passing=True)
+            .order_by("min_score", "pk")
+            .first()
+        )
+        return float(first_pass.min_score) if first_pass else None
+
+    def evaluate_percentage(self, pct):
+        """تقييم نسبة الطالب المئوية استناداً إلى سلم تقديرات ودرجة نجاح هذا البرنامج فقط."""
+        pass_threshold = self.get_effective_passing_grade()
+        scales = list(self.grading_scales.order_by("-min_score", "-max_score", "pk"))
+        matched = None
+        for row in scales:
+            if float(row.min_score) - 1e-9 <= pct <= float(row.max_score) + 1e-9:
+                matched = row
+                break
+        if matched is None and scales:
+            # Handle fractional boundary between adjacent integer bands (e.g. 89.5 between 89 and 90)
+            for row in scales:
+                if pct + 1e-9 >= float(row.min_score):
+                    matched = row
+                    break
+            if matched is None:
+                matched = scales[-1]
+
+        if matched is not None:
+            is_passing = matched.is_passing
+        elif pass_threshold is not None:
+            is_passing = (pct + 1e-9) >= pass_threshold
+        else:
+            is_passing = None
+
+        return {
+            "scale": matched,
+            "grade_ar": matched.grade_ar if matched else "",
+            "grade_en": matched.grade_en if matched else "",
+            "is_passing": is_passing,
+            "pass_threshold": pass_threshold,
+        }
+
+    def compute_total_credit_hours(self):
+        """
+        يحسب إجمالي الساعات المعتمدة من الخطة الدراسية النشطة للبرنامج
+        (مع احتساب كل مجموعة اختيارية مرة واحدة فقط).
+        """
+        from academic_structure.services.study_plan_helpers import calculate_study_plan_credit_hours
+
+        try:
+            active_plan = (
+                self.study_plan.order_by("-is_active", "pk").first()
+            )
+            if not active_plan:
+                return Decimal("0.00")
+            return calculate_study_plan_credit_hours(active_plan)
+        except Exception:
+            return None
+
+    def save(self, *args, **kwargs):
+        # احسب الساعات تلقائياً قبل الحفظ (فقط إذا كان السجل موجوداً)
+        if self.pk:
+            self.total_credit_hours = self.compute_total_credit_hours()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.program_code} - {self.program_name}"
+
+
+class ProgramObjective(BaseModel):
+    academic_program_id = models.ForeignKey(
+        AcademicProgram,
+        on_delete=models.PROTECT,
+        related_name="program_objective",
+        verbose_name="البرنامج الأكاديمي",
+    )
+    objective_id = models.CharField(
+        max_length=30, verbose_name="رمز الهدف"
+    )
+    objective_text = models.TextField(verbose_name="نص هدف البرنامج")
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "هدف برنامج"
+        verbose_name_plural = "أهداف البرامج الأكاديمية"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["academic_program_id", "objective_id"],
+                name="unique_program_objective_code",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.objective_id} - {self.objective_text}"
+
+
+class ProgramPILOs(BaseModel):
+    """مخرج تعلم واحد للبرنامج (مثل A1) كسجل مستقل."""
+
+    class PILOsType(models.TextChoices):
+        A = "A", "A - المعرفة والفهم (Knowledge & Understanding)"
+        B = "B", "B - المهارات الذهنية والفكرية (Cognitive/Intellectual Skills)"
+        C = "C", "C - المهارات المهنية والعملية (Practical & Professional Skills)"
+        D = "D", "D - المهارات العامة والقابلة للنقل (General & Transferable Skills)"
+
+    academic_program_id = models.ForeignKey(
+        AcademicProgram,
+        on_delete=models.PROTECT,
+        related_name="program_pilos",
+        verbose_name="البرنامج الأكاديمي",
+    )
+
+    plo_code = models.CharField(
+        max_length=20,
+        verbose_name="رمز المخرج",
+        help_text="رمز المخرج (مثال: A1, A2, B1...)",
+    )
+    pilos_type = models.CharField(
+        max_length=40,
+        choices=PILOsType.choices,
+        verbose_name="المجال الأكاديمي (Academic Domain)",
+    )
+    pilos_text = models.TextField(
+        verbose_name="نص مخرج التعلم المقصود (PILOs Statement)"
+    )
+    objectives = models.ManyToManyField(
+        ProgramObjective,
+        blank=True,
+        related_name="pilos",
+        verbose_name="أهداف البرنامج المرتبطة (Program Objectives)",
+    )
+
+    @property
+    def domain_code(self):
+        val = (self.pilos_type or "").strip()
+        low = val.lower()
+        if low in ("a", "knowledge and understanding"):
+            return "A"
+        if low in ("b", "cognitive/intellectual skills"):
+            return "B"
+        if low in ("c", "practical and professional skills"):
+            return "C"
+        if low in ("d", "general and transferable skills"):
+            return "D"
+        if self.plo_code:
+            prefix = self.plo_code.strip()[:1].upper()
+            if prefix in ("A", "B", "C", "D"):
+                return prefix
+        return "A"
+
+    @property
+    def domain_name(self):
+        names = {
+            "A": "المعرفة والفهم (Knowledge & Understanding)",
+            "B": "المهارات الذهنية والفكرية (Cognitive/Intellectual Skills)",
+            "C": "المهارات المهنية والعملية (Practical & Professional Skills)",
+            "D": "المهارات العامة والقابلة للنقل (General & Transferable Skills)",
+        }
+        return names.get(self.domain_code, self.pilos_type)
+
+    @property
+    def program_objectives(self):
+        """خاصية توافقية لدعم الوصول عبر program_objectives."""
+        return self.objectives
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "مخرج تعلم برنامج (PILO)"
+        verbose_name_plural = "مخرجات تعلم البرامج (PILOs)"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["academic_program_id", "plo_code"],
+                name="unique_program_plo_code",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.plo_code} - {self.domain_name}"
+
+    def save(self, *args, **kwargs):
+        # مواءمة المجال الأكاديمي تلقائياً مع رمز المخرج إذا كان مناسباً
+        if self.plo_code:
+            prefix = self.plo_code.strip()[:1].upper()
+            if prefix in ("A", "B", "C", "D"):
+                if not self.pilos_type or self.pilos_type in ("A", "B", "C", "D"):
+                    self.pilos_type = prefix
+        super().save(*args, **kwargs)
+
+
+class TeachingStrategy(BaseModel):
+    academic_program_id = models.ForeignKey(
+        AcademicProgram,
+        on_delete=models.PROTECT,
+        related_name="teaching_strategy",
+        verbose_name="البرنامج الأكاديمي",
+    )
+
+    teaching_strategy_name = models.CharField(
+        max_length=150, verbose_name="اسم استراتيجية التدريس"
+    )
+    teaching_strategy_description = models.TextField(
+        null=True, blank=True, verbose_name="وصف الاستراتيجية"
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "استراتيجية تدريس"
+        verbose_name_plural = "استراتيجيات التدريس والتعلم"
+
+    def __str__(self):
+        return f"{self.academic_program_id} - {self.teaching_strategy_name}"
+
+
+class AssessmentStrategy(BaseModel):
+    academic_program_id = models.ForeignKey(
+        AcademicProgram,
+        on_delete=models.PROTECT,
+        related_name="assessment_strategy",
+        verbose_name="البرنامج الأكاديمي",
+    )
+
+    assessment_strategy_name = models.CharField(
+        max_length=150, verbose_name="اسم استراتيجية التقييم"
+    )
+    assessment_strategy_description = models.TextField(
+        null=True, blank=True, verbose_name="وصف الاستراتيجية"
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "استراتيجية تقييم"
+        verbose_name_plural = "استراتيجيات التقييم"
+
+    def __str__(self):
+        return f"{self.academic_program_id} - {self.assessment_strategy_name}"
+
+
+class ProgramPolicy(BaseModel):
+    academic_program_id = models.ForeignKey(
+        AcademicProgram,
+        on_delete=models.PROTECT,
+        related_name="program_policy",
+        verbose_name="البرنامج الأكاديمي",
+    )
+
+    policy_title = models.CharField(
+        max_length=150, verbose_name="عنوان السياسة"
+    )
+    policy_text = models.TextField(verbose_name="نص السياسة والضوابط")
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "سياسة برنامج"
+        verbose_name_plural = "سياسات ولوائح البرامج"
+
+    def __str__(self):
+        return f"{self.academic_program_id} - {self.policy_title}"
+
+
+class GraduateAttribute(BaseModel):
+    academic_program_id = models.ForeignKey(
+        AcademicProgram,
+        on_delete=models.PROTECT,
+        related_name="graduate_attribute",
+        verbose_name="البرنامج الأكاديمي",
+    )
+    attribute_code = models.CharField(
+        max_length=20, verbose_name="رمز السمة"
+    )
+    attribute_name = models.CharField(
+        max_length=150, verbose_name="عنوان سمة المتخرج"
+    )
+    description = models.TextField(
+        null=True, blank=True, verbose_name="الوصف التفصيلي"
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "سمة متخرج"
+        verbose_name_plural = "مواصفات وسمات المتخرج"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["academic_program_id", "attribute_code"],
+                name="unique_graduate_attribute_code",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.attribute_code} - {self.attribute_name}"
+
+
+class ProgramAssessment(BaseModel):
+    class AssessmentType(models.TextChoices):
+        DEAN_AND_PROFESSORS = (
+            "Dean and Professors",
+            "العميد وأعضاء هيئة التدريس (Dean & Professors)",
+        )
+        LABOR_MARKET_REPS = (
+            "Representatives of the labor market",
+            "ممثلو سوق العمل (Labor Market Reps)",
+        )
+        GRADUATES = "Graduates", "الخريجون (Graduates)"
+        LAST_LEVEL_STUDENTS = (
+            "Last level Students",
+            "طلبة المستوى الأخير (Last Level Students)",
+        )
+        QA_CENTER_AND_DEPT = (
+            "Quality Assurance Center at the University and IT Department",
+            "مركز ضمان الجودة والقسم الأكاديمي (QA Center & Department)",
+        )
+
+    class SampleType(models.TextChoices):
+        ALL = "All", "الكل (All)"
+        FIVE = "5", "5"
+        TEN = "10", "10"
+        TWENTY = "20", "20"
+        THIRTY = "30", "30"
+        NOT_SPECIFIED = "—", "غير محدد (—)"
+        RANDOM_SAMPLE = "Random Sample", "عينة عشوائية (Random Sample)"
+        REPRESENTATIVE = (
+            "Representative Sample",
+            "عينة ممثلة (Representative Sample)",
+        )
+
+    academic_program_id = models.ForeignKey(
+        AcademicProgram,
+        on_delete=models.PROTECT,
+        related_name="program_assessment",
+        verbose_name="البرنامج الأكاديمي",
+    )
+    assessment_type = models.CharField(
+        max_length=150,
+        choices=AssessmentType.choices,
+        default=AssessmentType.DEAN_AND_PROFESSORS,
+        verbose_name="الجهة / الفئة المقيمة",
+    )
+    instruments_used = models.TextField(
+        null=True, blank=True, verbose_name="أدوات التقييم المستخدمة"
+    )
+    sample = models.CharField(
+        max_length=100,
+        choices=SampleType.choices,
+        default=SampleType.ALL,
+        null=True,
+        blank=True,
+        verbose_name="حجم / نوع العينة",
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "تقييم برنامج"
+        verbose_name_plural = "خطة تقييم البرامج"
+
+    @property
+    def instruments_display(self):
+        return self.instruments_used or "—"
+
+    def __str__(self):
+        return f"{self.academic_program_id} - {self.assessment_type}"
+
+
+class FacilityRequired(BaseModel):
+    class FacilityType(models.TextChoices):
+        # ━━━ معامل ━━━
+        PROGRAMMING_LAB = "معمل", "معمل (Lab)"
+        NETWORKS_LAB = "معمل شبكات", "معمل شبكات (Networks Lab)"
+        COMPUTING_LAB = "معمل حاسوب", "معمل حاسوب (Computing Lab)"
+        ELECTRONICS_LAB = "معمل إلكترونيات", "معمل إلكترونيات (Electronics Lab)"
+        IOT_LAB = "معمل إنترنت الأشياء", "معمل إنترنت الأشياء (IoT Lab)"
+        SECURITY_LAB = "معمل أمن معلومات", "معمل أمن معلومات (Security Lab)"
+        AI_LAB = "معمل ذكاء اصطناعي", "معمل ذكاء اصطناعي (AI Lab)"
+        # ━━━ قاعات ━━━
+        CLASSROOM = "قاعة دراسية", "قاعة دراسية (Classroom)"
+        SMART_CLASSROOM = "قاعة ذكية", "قاعة ذكية (Smart Classroom)"
+        LECTURE_HALL = "قاعة محاضرات", "قاعة محاضرات (Lecture Hall)"
+        SEMINAR_ROOM = "قاعة ندوات", "قاعة ندوات (Seminar Room)"
+        # ━━━ مرافق تعليمية ━━━
+        E_LIBRARY = "مكتبة إلكترونية", "مكتبة إلكترونية (E-Library)"
+        LIBRARY = "مكتبة", "مكتبة (Library)"
+        TRAINING_CENTER = "مركز تدريب", "مركز تدريب (Training Center)"
+        SERVER_ROOM = "غرفة خوادم", "غرفة خوادم (Server Room)"
+        MEDIA_CENTER = "مركز وسائط", "مركز وسائط (Media Center)"
+        # ━━━ أخرى ━━━
+        OTHER = "أخرى", "أخرى (Other)"
+
+    academic_program_id = models.ForeignKey(
+        AcademicProgram,
+        on_delete=models.PROTECT,
+        related_name="facilities_required",
+        verbose_name="البرنامج الأكاديمي",
+    )
+    facility_name = models.CharField(
+        max_length=150, verbose_name="اسم / مواصفات المرفق"
+    )
+    facility_type = models.CharField(
+        max_length=100,
+        choices=FacilityType.choices,
+        default=FacilityType.CLASSROOM,
+        null=True,
+        blank=True,
+        verbose_name="نوع المرفق",
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "مرفق وتجهيز"
+        verbose_name_plural = "التجهيزات والمرافق المطلوبة"
+
+    def __str__(self):
+        return f"{self.facility_type} — {self.facility_name}"
+
+
+class StudyPlan(BaseModel):
+    academic_program_id = models.ForeignKey(
+        AcademicProgram,
+        on_delete=models.PROTECT,
+        related_name="study_plan",
+        verbose_name="البرنامج الأكاديمي",
+    )
+
+    study_name = models.CharField(
+        max_length=150, verbose_name="مسمى الخطة الدراسية"
+    )
+    start_year = models.PositiveIntegerField(
+        default=1, verbose_name="سنة البدء / الإصدار"
+    )
+    total_credit_hours = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        blank=True,
+        validators=[MinValueValidator(0)],
+        verbose_name="إجمالي الساعات المعتمدة",
+        help_text="يُحسب تلقائياً من المقررات المسكنة في هذه الخطة (مع احتساب كل مجموعة اختيارية مرة واحدة)",
+    )
+    course_hours = models.IntegerField(
+        null=True, blank=True, verbose_name="إجمالي ساعات الاتصال"
+    )
+
+    # The specification version this study plan belongs to (version/status live there).
+    program_specification = models.ForeignKey(
+        "program_specs.ProgramSpecification",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="study_plans",
+        verbose_name="إصدار توصيف البرنامج",
+    )
+    is_active = models.BooleanField(default=False, verbose_name="الخطة النشطة")
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "خطة دراسية"
+        verbose_name_plural = "الخطط الدراسية"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["academic_program_id", "study_name", "start_year"],
+                name="unique_study_plan_version",
+            ),
+            models.UniqueConstraint(
+                fields=["academic_program_id"],
+                condition=models.Q(is_active=True),
+                name="one_active_study_plan_per_program",
+            ),
+        ]
+
+    def compute_total_credit_hours(self):
+        from academic_structure.services.study_plan_helpers import calculate_study_plan_credit_hours
+
+        return calculate_study_plan_credit_hours(self)
+
+    def __str__(self):
+        return f"{self.study_name} - {self.start_year}"
+
+
+class Course(BaseModel):
+    class CourseType(models.TextChoices):
+        MANDATORY = "mandatory", "إجباري"
+        ELECTIVE = "elective", "اختياري"
+
+    class CourseSource(models.TextChoices):
+        UNIVERSITY = "university", "جامعة"
+        FACULTY = "faculty", "كلية"
+        DEPARTMENT = "department", "قسم"
+        PROGRAM = "program", "برنامج"
+
+    class CourseNature(models.TextChoices):
+        COURSE = "course", "مقرر"
+        TRAINING = "training", "تدريب"
+        PROJECT = "project", "مشروع"
+
+    class ElectiveMode(models.TextChoices):
+        NOT_ELECTIVE = "not_elective", "ليس اختياري"
+        PLAN_SLOT = "plan_slot", "اختياري يظهر في الخطة الدراسية"
+        ELECTIVE_OPTION = "elective_option", "أحد خيارات المقرر الاختياري"
+
+    course_code = models.CharField(
+        max_length=40, unique=True, blank=True, verbose_name="رمز المقرر"
+    )
+    arabic_name = models.CharField(
+        max_length=150, blank=True, verbose_name="اسم المقرر بالعربية"
+    )
+    english_name = models.CharField(
+        max_length=150, blank=True, verbose_name="اسم المقرر بالإنجليزية"
+    )
+    description = models.TextField(blank=True, verbose_name="وصف المقرر")
+
+    course_type = models.CharField(
+        max_length=20,
+        choices=CourseType.choices,
+        default=CourseType.MANDATORY,
+        verbose_name="نوع المقرر",
+    )
+    course_source = models.CharField(
+        max_length=20,
+        choices=CourseSource.choices,
+        default=CourseSource.PROGRAM,
+        verbose_name="مصدر المقرر",
+    )
+    course_nature = models.CharField(
+        max_length=20,
+        choices=CourseNature.choices,
+        default=CourseNature.COURSE,
+        verbose_name="طبيعة المقرر",
+    )
+    elective_mode = models.CharField(
+        max_length=25,
+        choices=ElectiveMode.choices,
+        default=ElectiveMode.NOT_ELECTIVE,
+        verbose_name="وضع المقرر الاختياري",
+    )
+    parent_elective_course = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="elective_options",
+        limit_choices_to={"elective_mode": "plan_slot"},
+        verbose_name="المقرر الاختياري التابع له في الخطة",
+    )
+
+    lecture_hours = models.PositiveSmallIntegerField(
+        default=0, verbose_name="ساعات النظري (L)"
+    )
+    practical_hours = models.PositiveSmallIntegerField(
+        default=0, verbose_name="ساعات العملي (P)"
+    )
+    tutorial_hours = models.PositiveSmallIntegerField(
+        default=0, verbose_name="ساعات التمارين (T)"
+    )
+    training_hours = models.PositiveSmallIntegerField(
+        default=0, verbose_name="ساعات التدريب"
+    )
+
+    credit_hours = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        blank=True,
+        validators=[MinValueValidator(0)],
+        verbose_name="الساعات المعتمدة",
+    )
+
+    @property
+    def course_name(self):
+        """خاصية توافقية تعيد اسم المقرر بالإنجليزية أو العربية أو الرمز."""
+        return self.english_name or self.arabic_name or self.course_code
+
+    def compute_credit_hours(self) -> Decimal:
+        """حساب الساعات المعتمدة تلقائياً: نظري + عملي/2 + تمارين/2 + تدريب/3."""
+        lec = Decimal(self.lecture_hours or 0)
+        prac = Decimal(self.practical_hours or 0) / Decimal(2)
+        tut = Decimal(self.tutorial_hours or 0) / Decimal(2)
+        trn = Decimal(self.training_hours or 0) / Decimal(3)
+        total = lec + prac + tut + trn
+        return total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    @property
+    def credit_hours_display(self) -> str:
+        val = (
+            Decimal(str(self.credit_hours))
+            if self.credit_hours is not None
+            else self.compute_credit_hours()
+        )
+        normalized = val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        text = format(normalized, "f")
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        return text or "0"
+
+    @property
+    def is_elective_course(self) -> bool:
+        return self.course_type == "elective" or self.elective_mode in (
+            "plan_slot",
+            "elective_option",
+        )
+
+    @property
+    def is_plan_elective_slot(self) -> bool:
+        return self.elective_mode == "plan_slot"
+
+    @property
+    def is_elective_option(self) -> bool:
+        return self.elective_mode == "elective_option"
+
+    level_number = models.PositiveSmallIntegerField(
+        default=1,
+        choices=[
+            (1, "1 - المستوى الأول"),
+            (2, "2 - المستوى الثاني"),
+            (3, "3 - المستوى الثالث"),
+            (4, "4 - المستوى الرابع"),
+        ],
+        verbose_name="المستوى الدراسي (Level)",
+    )
+    semester_number = models.PositiveSmallIntegerField(
+        default=1,
+        choices=[
+            (1, "1 - الفصل الأول (Term 1)"),
+            (2, "2 - الفصل الثاني (Term 2)"),
+        ],
+        verbose_name="الفصل الدراسي / الترم (Term)",
+    )
+    domain = models.ForeignKey(
+        "Domain",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="courses",
+        verbose_name="المجال المعرفي (Domain)",
+    )
+    order_in_domain = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(99)],
+        verbose_name="الترتيب داخل المجال (Order)",
+        help_text="الرقم التسلسلي للمقرر داخل هذا المجال المعرفي (1-99)",
+    )
+
+    pre_request = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="prerequisite_for",
+        verbose_name="المتطلب السابق (Pre-requisite)",
+    )
+
+    course_request = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="corequisite_for",
+        verbose_name="المتطلب المصاحب (Co-requisite)",
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "مقرر دراسي"
+        verbose_name_plural = "المقررات الدراسية"
+
+    def clean(self):
+        super().clean()
+        self.credit_hours = self.compute_credit_hours()
+        if self.elective_mode == self.ElectiveMode.ELECTIVE_OPTION:
+            if not self.parent_elective_course:
+                raise ValidationError(
+                    {
+                        "parent_elective_course": "يجب اختيار المقرر الاختياري التابع له في الخطة الدراسية عند تحديد الوضع كأحد خيارات المقرر الاختياري."
+                    }
+                )
+            if self.pk and self.parent_elective_course_id == self.pk:
+                raise ValidationError(
+                    {
+                        "parent_elective_course": "لا يمكن ربط المقرر الاختياري بنفسه."
+                    }
+                )
+            if self.parent_elective_course.elective_mode != self.ElectiveMode.PLAN_SLOT:
+                raise ValidationError(
+                    {
+                        "parent_elective_course": "المقرر المختار يجب أن يكون بوضع (اختياري يظهر في الخطة الدراسية)."
+                    }
+                )
+        else:
+            self.parent_elective_course = None
+
+    def generate_course_code(self):
+        """
+        توليد كود المقرر تلقائياً وفق القاعدة المعتمدة:
+        [أول حرفين من اسم المقرر] + [المستوى] + [الترم] + [المجال] + [الترتيب داخل المجال]
+        مثال: EN1101
+        """
+        src = (self.english_name or "").strip()
+        clean_letters = [c.upper() for c in src if c.isascii() and c.isalpha()]
+        if len(clean_letters) >= 2:
+            prefix = "".join(clean_letters[:2])
+        elif len(clean_letters) == 1:
+            prefix = clean_letters[0] + "X"
+        else:
+            ar = (self.arabic_name or "").strip()
+            if "إنجليز" in ar or "انجليز" in ar:
+                prefix = "EN"
+            elif "عرب" in ar:
+                prefix = "AR"
+            elif "رياض" in ar:
+                prefix = "MA"
+            elif "إسلام" in ar or "اسلام" in ar:
+                prefix = "IS"
+            elif "إدار" in ar or "ادار" in ar:
+                prefix = "MA"
+            elif "حاسوب" in ar:
+                prefix = "CS"
+            elif "شبك" in ar or "برمج" in ar or "تكنولوج" in ar:
+                prefix = "IT"
+            else:
+                prefix = "IT"
+
+        lvl = str(self.level_number or 1)
+        term = str(self.semester_number or 1)
+        dom = (
+            str(self.domain.theme_code)
+            if (self.domain and self.domain.theme_code is not None)
+            else "0"
+        )
+        if self.is_plan_elective_slot:
+            dom = "E"
+        ord_num = str(self.order_in_domain or 1)
+        return f"{prefix}{lvl}{term}{dom}{ord_num}"
+
+    def save(self, *args, **kwargs):
+        if self.elective_mode != self.ElectiveMode.ELECTIVE_OPTION:
+            self.parent_elective_course = None
+
+        self.credit_hours = self.compute_credit_hours()
+
+        if not self.course_code:
+            self.course_code = self.generate_course_code()
+
+        super().save(*args, **kwargs)
+
+        # تحديث ساعات الخطط والبرامج المرتبطة بهذا المقرر
+        try:
+            for offering in self.course_offering.select_related("study_plan__academic_program_id"):
+                offering._refresh_program_credit_hours()
+        except Exception:
+            pass
+
+    def __str__(self):
+        name_display = self.arabic_name or self.english_name or self.course_code
+        if self.elective_mode == self.ElectiveMode.ELECTIVE_OPTION:
+            return f"{self.course_code} - {name_display} (خيار اختياري)"
+        if (
+            self.course_type == self.CourseType.ELECTIVE
+            and self.elective_mode != self.ElectiveMode.PLAN_SLOT
+        ):
+            return f"{self.course_code} - {name_display} (اختياري)"
+        return f"{self.course_code} - {name_display}"
+
+
+class AcademicLevel(BaseModel):
+    level_code = models.CharField(
+        max_length=20, blank=True, verbose_name="رمز المستوى"
+    )
+    level_number = models.CharField(
+        max_length=20, blank=True, verbose_name="رقم المستوى"
+    )
+    academic_year_name = models.CharField(
+        max_length=150, blank=True, verbose_name="السنة الدراسية"
+    )
+    semester_name = models.CharField(
+        max_length=150, blank=True, verbose_name="اسم الفصل الدراسي"
+    )
+    semester_number = models.CharField(
+        max_length=20, blank=True, verbose_name="رقم الفصل"
+    )
+    total_level_credits = models.CharField(
+        max_length=20, blank=True, verbose_name="ساعات المستوى"
+    )
+
+    class Meta(BaseModel.Meta):
+        ordering = ["level_number", "semester_number", "order"]
+        verbose_name = "مستوى دراسي"
+        verbose_name_plural = "المستويات والفصول الدراسية"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["level_number", "semester_number"],
+                condition=models.Q(level_number__gt="", semester_number__gt=""),
+                name="unique_academic_level_semester",
+            )
+        ]
+
+    def __str__(self):
+        if self.academic_year_name or self.semester_name:
+            return f"{self.level_code} ({self.level_number}-{self.semester_number})"
+        return f"{self.level_code} - {self.level_number}"
+
+
+class Domain(BaseModel):
+    DOMAIN_CODE_CHOICES = [(str(i), str(i)) for i in range(10)]
+
+    academic_program_id = models.ForeignKey(
+        AcademicProgram,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="domains",
+        verbose_name="البرنامج الأكاديمي",
+    )
+    theme_code = models.CharField(
+        max_length=10,
+        choices=DOMAIN_CODE_CHOICES,
+        default="0",
+        verbose_name="رقم المجال (0-9)",
+    )
+    domain_name = models.CharField(
+        max_length=150, verbose_name="اسم المجال المعرفي"
+    )
+    order = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(10)],
+        verbose_name="الترتيب (1-10)",
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "مجال معرفي"
+        verbose_name_plural = "المجالات المعرفية للبرامج"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["academic_program_id", "theme_code"],
+                name="unique_domain_code_per_program",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.academic_program_id:
+            qs = Domain.objects.filter(academic_program_id=self.academic_program_id)
+            if self.pk:
+                qs = qs.exclude(pk=self.pk)
+            if qs.count() >= 10:
+                raise ValidationError(
+                    "لا يمكن إضافة أكثر من 10 مجالات معرفية لكل برنامج أكاديمي (من 0 إلى 9 فقط)."
+                )
+
+    def __str__(self):
+        return f"{self.theme_code} - {self.domain_name}" if self.theme_code else self.domain_name
+
+
+class CourseOffering(BaseModel):
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.PROTECT,
+        related_name="course_offering",
+        verbose_name="المقرر الدراسي",
+    )
+    study_plan = models.ForeignKey(
+        StudyPlan,
+        on_delete=models.PROTECT,
+        related_name="study_plan_offering",
+        verbose_name="الخطة الدراسية",
+    )
+    academic_level = models.ForeignKey(
+        AcademicLevel,
+        on_delete=models.PROTECT,
+        blank=True,
+        related_name="academic_level_offering",
+        verbose_name="المستوى والفصل الدراسي",
+    )
+    domain = models.ForeignKey(
+        Domain,
+        on_delete=models.PROTECT,
+        blank=True,
+        related_name="domain_offering",
+        verbose_name="المجال المعرفي",
+    )
+
+    semester_number = models.PositiveSmallIntegerField(
+        null=True, blank=True, verbose_name="رقم الفصل"
+    )
+
+    @property
+    def is_elective(self):
+        return self.course.is_elective_course if self.course else False
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "تسكين مقرر في خطة"
+        verbose_name_plural = "تسكين المقررات في الخطط الدراسية"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["course", "study_plan"], name="unique_course_in_study_plan"
+            )
+        ]
+
+    def _refresh_program_credit_hours(self):
+        """يُحدِّث إجمالي ساعات الخطة والبرنامج الأب بعد أي تغيير على CourseOffering."""
+        try:
+            if self.study_plan_id:
+                plan_hours = self.study_plan.compute_total_credit_hours()
+                StudyPlan.objects.filter(pk=self.study_plan_id).update(
+                    total_credit_hours=plan_hours
+                )
+            program = self.study_plan.academic_program_id
+            program.total_credit_hours = program.compute_total_credit_hours()
+            AcademicProgram.objects.filter(pk=program.pk).update(
+                total_credit_hours=program.total_credit_hours
+            )
+        except Exception:
+            pass
+
+    def save(self, *args, **kwargs):
+        if self.course_id:
+            if not self.academic_level_id:
+                lvl = AcademicLevel.objects.filter(
+                    level_number=str(self.course.level_number),
+                    semester_number=str(self.course.semester_number),
+                ).first()
+                if lvl:
+                    self.academic_level = lvl
+            if not self.domain_id:
+                if self.course.domain_id:
+                    self.domain = self.course.domain
+                elif self.study_plan_id:
+                    dom = Domain.objects.filter(
+                        academic_program_id=self.study_plan.academic_program_id
+                    ).order_by("order").first()
+                    if dom:
+                        self.domain = dom
+            if self.semester_number is None:
+                self.semester_number = self.course.semester_number
+
+        super().save(*args, **kwargs)
+        self._refresh_program_credit_hours()
+
+    def delete(self, *args, **kwargs):
+        study_plan = self.study_plan
+        result = super().delete(*args, **kwargs)
+        try:
+            plan_hours = study_plan.compute_total_credit_hours()
+            StudyPlan.objects.filter(pk=study_plan.pk).update(
+                total_credit_hours=plan_hours
+            )
+            program = study_plan.academic_program_id
+            program.total_credit_hours = program.compute_total_credit_hours()
+            AcademicProgram.objects.filter(pk=program.pk).update(
+                total_credit_hours=program.total_credit_hours
+            )
+        except Exception:
+            pass
+        return result
+
+
+class PromisingJob(BaseModel):
+    """
+    الوظائف الواعدة والمهن المتوقعة لخريجي البرنامج الأكاديمي.
+    تُدخَل من الأدمن وتظهر في وثيقة توصيف البرنامج (PDF) تلقائياً.
+    """
+
+    academic_program_id = models.ForeignKey(
+        AcademicProgram,
+        on_delete=models.CASCADE,
+        related_name="promising_jobs_list",
+        verbose_name="البرنامج الأكاديمي",
+    )
+
+    job_title = models.CharField(
+        max_length=200,
+        verbose_name="مسمى الوظيفة / المهنة",
+        help_text="مثال: مطوّر تطبيقات ويب، مهندس شبكات، محلل بيانات ...",
+    )
+    job_description = models.TextField(
+        null=True,
+        blank=True,
+        verbose_name="وصف الوظيفة (اختياري)",
+        help_text="وصف مختصر لطبيعة العمل أو بيئة العمل المتوقعة.",
+    )
+    job_order = models.PositiveSmallIntegerField(
+        default=0,
+        verbose_name="ترتيب العرض",
+        help_text="رقم أصغر = يظهر أولاً",
+    )
+
+    class Meta(BaseModel.Meta):
+        ordering = ["job_order", "job_title"]
+        verbose_name = "وظيفة واعدة"
+        verbose_name_plural = "الوظائف الواعدة للخريجين"
+
+    def __str__(self):
+        return f"{self.job_title} ({self.academic_program_id})"
+
+
+class ProgramGradingScale(BaseModel):
+    """سلم التقديرات والنجاح الخاص بكل برنامج أكاديمي على حدة."""
+
+    academic_program_id = models.ForeignKey(
+        AcademicProgram,
+        on_delete=models.CASCADE,
+        related_name="grading_scales",
+        verbose_name="البرنامج الأكاديمي",
+    )
+    grade_ar = models.CharField(
+        max_length=80,
+        verbose_name="التقدير بالعربية",
+        help_text="مثال: ممتاز، جيد جداً، راسب",
+    )
+    grade_en = models.CharField(
+        max_length=80,
+        blank=True,
+        default="",
+        verbose_name="التقدير بالإنجليزية",
+    )
+    min_score = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="من درجة (%)",
+    )
+    max_score = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="إلى درجة (%)",
+    )
+    is_passing = models.BooleanField(
+        default=True,
+        verbose_name="يُعد نجاحاً (Passing)",
+    )
+
+    class Meta(BaseModel.Meta):
+        ordering = ["-min_score", "order", "pk"]
+        verbose_name = "بند سلم التقديرات"
+        verbose_name_plural = "سلالم تقديرات البرامج"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["academic_program_id", "grade_ar"],
+                name="unique_grading_grade_ar_per_program",
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        if (
+            self.min_score is not None
+            and self.max_score is not None
+            and self.min_score > self.max_score
+        ):
+            raise ValidationError("الحد الأدنى للدرجة يجب أن يكون أقل من أو يساوي الحد الأعلى.")
+
+    @staticmethod
+    def _fmt_score(val):
+        f = float(val)
+        return str(int(f)) if f.is_integer() else f"{f:g}"
+
+    @property
+    def range_display(self):
+        return f"{self._fmt_score(self.min_score)} – {self._fmt_score(self.max_score)}"
+
+    def __str__(self):
+        return f"{self.academic_program_id.program_code} | {self.grade_ar} ({self.range_display}%)"

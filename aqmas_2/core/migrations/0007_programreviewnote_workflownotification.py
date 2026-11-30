@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('app2', '0008_alter_programspecification_status'),
+        ('program_specs', '0008_alter_programspecification_status'),
         ('core', '0006_alter_academicstaff_role_and_more'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
@@ -28,7 +28,7 @@ class Migration(migrations.Migration):
                 ('resolved_at', models.DateTimeField(blank=True, null=True, verbose_name='تاريخ المعالجة')),
                 ('author', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='authored_review_notes', to='core.academicstaff', verbose_name='كاتب الملاحظة')),
                 ('created_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='%(app_label)s_%(class)s_created', to=settings.AUTH_USER_MODEL, verbose_name='أُنشئ بواسطة')),
-                ('program_spec', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='review_thread_notes', to='app2.programspecification', verbose_name='وثيقة توصيف البرنامج')),
+                ('program_spec', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='review_thread_notes', to='program_specs.programspecification', verbose_name='وثيقة توصيف البرنامج')),
                 ('resolved_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='resolved_review_notes', to='core.academicstaff', verbose_name='أُغلقت بواسطة')),
                 ('updated_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='%(app_label)s_%(class)s_updated', to=settings.AUTH_USER_MODEL, verbose_name='عُدِّل بواسطة')),
             ],
@@ -53,7 +53,7 @@ class Migration(migrations.Migration):
                 ('is_read', models.BooleanField(default=False, verbose_name='مقروء')),
                 ('read_at', models.DateTimeField(blank=True, null=True, verbose_name='وقت القراءة')),
                 ('created_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='%(app_label)s_%(class)s_created', to=settings.AUTH_USER_MODEL, verbose_name='أُنشئ بواسطة')),
-                ('program_spec', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, related_name='notifications', to='app2.programspecification', verbose_name='وثيقة البرنامج المرتبطة')),
+                ('program_spec', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, related_name='notifications', to='program_specs.programspecification', verbose_name='وثيقة البرنامج المرتبطة')),
                 ('recipient', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='notifications_received', to='core.academicstaff', verbose_name='المستلم')),
                 ('sender', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='notifications_sent', to='core.academicstaff', verbose_name='المرسل')),
                 ('updated_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='%(app_label)s_%(class)s_updated', to=settings.AUTH_USER_MODEL, verbose_name='عُدِّل بواسطة')),

@@ -10,27 +10,27 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from app1.models import (
+from academic_structure.models import (
     Course,
     CourseOffering,
     ProgramObjective,
     ProgramPILOs,
     StudyPlan,
 )
-from app2.models import (
+from program_specs.models import (
     CoursesLinking,
     LearningOutcomesLinkingMapping,
     MappingPILOsWithCourse,
     ObjectivesLinkingMapping,
     ProgramSpecification,
 )
-from app3.models import (
+from course_specs.models import (
     ActivitiesAndAssessmentMethod,
     CourseOutcomes,
     CourseSpecification,
     TargetLevel,
 )
-from app4.models import Question, QuestionMark, SingleAssessment
+from assessments.models import Question, QuestionMark, SingleAssessment
 from core.models import ApprovalStatus
 
 
@@ -61,11 +61,19 @@ def audit_program_validation_gates(spec: ProgramSpecification) -> dict:
     else:
         g1_details.append("رسالة البرنامج الأكاديمي محددة ومستوفاة.")
 
+    derived_objectives = list(
+        ObjectivesLinkingMapping.objects.filter(program_specification_id=spec).prefetch_related(
+            "learning_outcomes_linking_id"
+        )
+    )
     objectives = list(ProgramObjective.objects.filter(academic_program_id=program))
-    if not objectives:
+    use_draft_objs = len(derived_objectives) > 0
+    effective_objs_count = len(derived_objectives) if use_draft_objs else len(objectives)
+
+    if effective_objs_count == 0:
         g1_errors.append("يجب إدخال أهداف البرنامج الأكاديمي (POs).")
     else:
-        g1_details.append(f"تم تحديد {len(objectives)} أهداف أكاديمية للبرنامج (POs).")
+        g1_details.append(f"تم تحديد {effective_objs_count} أهداف أكاديمية للبرنامج (POs).")
 
     gates.append({
         "id": 1,
@@ -83,12 +91,20 @@ def audit_program_validation_gates(spec: ProgramSpecification) -> dict:
     # -------------------------------------------------------------
     g2_errors = []
     g2_details = []
+    derived_pilos = list(
+        LearningOutcomesLinkingMapping.objects.filter(program_specification_id=spec)
+        .select_related("program_pilo")
+        .prefetch_related("mapping_learning_outcomes_linking")
+    )
     pilos = list(
         ProgramPILOs.objects.filter(academic_program_id=program).prefetch_related(
             "course_mappings", "objectives"
         )
     )
-    if not pilos:
+    use_draft_pilos = len(derived_pilos) > 0
+    active_pilo_items = derived_pilos if use_draft_pilos else pilos
+
+    if not active_pilo_items:
         g2_errors.append("يجب إدخال مخرجات التعلم المقصودة للبرنامج (PILOs).")
     else:
         domain_norm = {
@@ -98,7 +114,7 @@ def audit_program_validation_gates(spec: ProgramSpecification) -> dict:
             "d": "D", "general and transferable skills": "D",
         }
         domain_counts = {"A": 0, "B": 0, "C": 0, "D": 0}
-        for p in pilos:
+        for p in active_pilo_items:
             d_code = domain_norm.get(str(p.pilos_type).lower(), str(p.pilos_type).upper())
             if d_code in domain_counts:
                 domain_counts[d_code] += 1
@@ -114,7 +130,7 @@ def audit_program_validation_gates(spec: ProgramSpecification) -> dict:
 
         if not g2_errors:
             g2_details.append(
-                f"تم التحقق من تغطية المجالات الأربعة بإجمالي {len(pilos)} مخرجات "
+                f"تم التحقق من تغطية المجالات الأربعة بإجمالي {len(active_pilo_items)} مخرجات "
                 f"(المعرفة A: {domain_counts['A']} | الذهنية B: {domain_counts['B']} | "
                 f"العملية C: {domain_counts['C']} | العامة D: {domain_counts['D']})."
             )
@@ -124,8 +140,8 @@ def audit_program_validation_gates(spec: ProgramSpecification) -> dict:
         "title": "البوابة 2: تغطية مجالات مخرجات التعلم الأربعة (A, B, C, D)",
         "description": "التأكد من توزيع مخرجات التعلم المعتمدة على كافة المجالات الأربعة وفق معايير الاعتماد.",
         "passed": len(g2_errors) == 0,
-        "step": 2,
-        "step_link": "?step=2",
+        "step": 3,
+        "step_link": "?step=3",
         "errors": g2_errors,
         "details": g2_details,
     })
@@ -135,7 +151,25 @@ def audit_program_validation_gates(spec: ProgramSpecification) -> dict:
     # -------------------------------------------------------------
     g3_errors = []
     g3_details = []
-    if hasattr(ProgramPILOs, "objectives") and objectives and pilos:
+    if use_draft_objs and active_pilo_items:
+        covered_app1_po_ids = {
+            obj.pk for p in pilos for obj in p.objectives.all()
+        }
+        for dobj in derived_objectives:
+            has_draft_link = dobj.learning_outcomes_linking_id.exists()
+            has_app1_fallback = bool(
+                dobj.program_objective_id and dobj.program_objective_id in covered_app1_po_ids
+            )
+            if not (has_draft_link or has_app1_fallback):
+                code_lbl = dobj.objective_code or f"PO#{dobj.pk}"
+                g3_errors.append(
+                    f"هدف البرنامج ({code_lbl}) غير مرتبط بأي مخرج تعلم (PILO) في مصفوفة المواءمة."
+                )
+        if not g3_errors:
+            g3_details.append(
+                f"كافة أهداف البرنامج الـ ({len(derived_objectives)}) مرتبطة وموائمة مع مخرجات التعلم."
+            )
+    elif hasattr(ProgramPILOs, "objectives") and objectives and pilos:
         covered_po_ids = {
             obj.pk for p in pilos for obj in p.objectives.all()
         }
@@ -146,9 +180,9 @@ def audit_program_validation_gates(spec: ProgramSpecification) -> dict:
                 )
         if not g3_errors:
             g3_details.append(f"كافة أهداف البرنامج الـ ({len(objectives)}) مرتبطة وموائمة مع مخرجات التعلم.")
-    elif not objectives:
+    elif effective_objs_count == 0:
         g3_errors.append("لا توجد أهداف للبرنامج لمواءمتها مع المخرجات.")
-    elif not pilos:
+    elif not active_pilo_items:
         g3_errors.append("لا توجد مخرجات تعلم للبرنامج لمواءمتها مع الأهداف.")
 
     gates.append({
@@ -167,7 +201,29 @@ def audit_program_validation_gates(spec: ProgramSpecification) -> dict:
     # -------------------------------------------------------------
     g4_errors = []
     g4_details = []
-    if pilos:
+    if use_draft_pilos:
+        pilo_cells_by_app1_id = {p.pk: list(p.course_mappings.all()) for p in pilos}
+        for dp in derived_pilos:
+            dp_cells = list(dp.mapping_learning_outcomes_linking.all())
+            if dp.program_pilo_id:
+                seen_cell_ids = {c.pk for c in dp_cells}
+                for extra_c in pilo_cells_by_app1_id.get(dp.program_pilo_id, []):
+                    if extra_c.pk not in seen_cell_ids:
+                        dp_cells.append(extra_c)
+            code_lbl = dp.plo_code or f"PILO#{dp.pk}"
+            if not dp_cells:
+                g4_errors.append(
+                    f"مخرج البرنامج ({code_lbl}) غير مغطى بأي مقرر في خارطة المنهاج."
+                )
+            elif not any(cm.level == MappingPILOsWithCourse.Level.ADVANCED for cm in dp_cells):
+                g4_errors.append(
+                    f"مخرج البرنامج ({code_lbl}) غير مغطى بمستوى الإتقان/المتقدم (Advanced / A) في خارطة المنهاج."
+                )
+        if not g4_errors:
+            g4_details.append(
+                f"كافة مخرجات التعلم الـ ({len(derived_pilos)}) مغطاة بمقررات حتى مستوى الإتقان المتقدم (Advanced / A)."
+            )
+    elif pilos:
         for p in pilos:
             p_cm = list(p.course_mappings.all())
             if not p_cm:
@@ -334,7 +390,7 @@ def validate_assessment(assessment: SingleAssessment) -> list[str]:
     ).exists()
     if not approved_spec_exists:
         errors.append(
-            f"لا يُسمح برصد اختبارات للمقرر ({course.course_code}) قبل اعتماد توصيفه في app3."
+            f"لا يُسمح برصد اختبارات للمقرر ({course.course_code}) قبل اعتماد وثيقة توصيف المقرر الدراسي."
         )
 
     questions = list(
@@ -380,67 +436,135 @@ def promote_program_specification(spec: ProgramSpecification) -> dict[str, int]:
     spec.last_approval_date = today
     spec.save(update_fields=["status", "is_active", "last_approval_date", "updated"])
 
+    prog_update_fields = []
     if not program.approval_date:
         program.approval_date = today
-        program.save(update_fields=["approval_date", "updated"])
+        prog_update_fields.append("approval_date")
+    if spec.mission and program.mission != spec.mission:
+        program.mission = spec.mission
+        prog_update_fields.append("mission")
+    if prog_update_fields:
+        prog_update_fields.append("updated")
+        program.save(update_fields=prog_update_fields)
 
     # 1. Promote ObjectivesLinkingMapping -> app1.ProgramObjective
-    derived_objs = ObjectivesLinkingMapping.objects.filter(
-        program_specification_id=spec
-    ).order_by("order", "pk")
+    derived_objs = list(
+        ObjectivesLinkingMapping.objects.filter(
+            program_specification_id=spec
+        ).order_by("order", "pk")
+    )
+    po_by_dobj_id = {}
     for idx, dobj in enumerate(derived_objs, start=1):
         code = dobj.objective_code or f"PEO{idx}"
-        po_obj, _ = ProgramObjective.objects.update_or_create(
-            academic_program_id=program,
-            objective_id=code,
-            defaults={
-                "objective_text": dobj.final_objective_version,
-                "order": dobj.order or idx,
-            },
-        )
-        if dobj.program_objective_id != po_obj.pk:
+        if dobj.program_objective_id:
+            po_obj = dobj.program_objective
+            if (
+                po_obj.objective_id != code
+                and not ProgramObjective.objects.filter(
+                    academic_program_id=program, objective_id=code
+                )
+                .exclude(pk=po_obj.pk)
+                .exists()
+            ):
+                po_obj.objective_id = code
+            po_obj.objective_text = dobj.final_objective_version
+            po_obj.order = dobj.order or idx
+            po_obj.save()
+        else:
+            po_obj, _ = ProgramObjective.objects.update_or_create(
+                academic_program_id=program,
+                objective_id=code,
+                defaults={
+                    "objective_text": dobj.final_objective_version,
+                    "order": dobj.order or idx,
+                },
+            )
             dobj.program_objective = po_obj
             dobj.save(update_fields=["program_objective"])
+        if dobj.objective_code != po_obj.objective_id:
+            dobj.objective_code = po_obj.objective_id
+            dobj.save(update_fields=["objective_code"])
+        po_by_dobj_id[dobj.pk] = po_obj
         counts["objectives"] += 1
 
-    # 2. Promote LearningOutcomesLinkingMapping -> app1.ProgramPILOs
-    derived_pilos = LearningOutcomesLinkingMapping.objects.filter(
-        program_specification_id=spec
-    ).order_by("order", "pk")
+    # 2. Promote LearningOutcomesLinkingMapping -> app1.ProgramPILOs & PILOStrategyAlignment
+    from program_specs.models import PILOStrategyAlignment
+
+    derived_pilos = list(
+        LearningOutcomesLinkingMapping.objects.filter(
+            program_specification_id=spec
+        ).order_by("order", "pk")
+    )
     pilo_by_dpilo_id = {}
     for idx, dpilo in enumerate(derived_pilos, start=1):
         if not dpilo.plo_code or not dpilo.final_version:
             continue
-        pilo_obj, _ = ProgramPILOs.objects.update_or_create(
-            academic_program_id=program,
-            plo_code=dpilo.plo_code,
-            defaults={
-                "pilos_type": dpilo.pilos_type,
-                "pilos_text": dpilo.final_version,
-                "order": dpilo.order or idx,
-            },
-        )
-        pilo_by_dpilo_id[dpilo.pk] = pilo_obj
-        if dpilo.program_pilo_id != pilo_obj.pk:
+        if dpilo.program_pilo_id:
+            pilo_obj = dpilo.program_pilo
+            if (
+                pilo_obj.plo_code != dpilo.plo_code
+                and not ProgramPILOs.objects.filter(
+                    academic_program_id=program, plo_code=dpilo.plo_code
+                )
+                .exclude(pk=pilo_obj.pk)
+                .exists()
+            ):
+                pilo_obj.plo_code = dpilo.plo_code
+            pilo_obj.pilos_type = dpilo.pilos_type
+            pilo_obj.pilos_text = dpilo.final_version
+            pilo_obj.order = dpilo.order or idx
+            pilo_obj.save()
+        else:
+            pilo_obj, _ = ProgramPILOs.objects.update_or_create(
+                academic_program_id=program,
+                plo_code=dpilo.plo_code,
+                defaults={
+                    "pilos_type": dpilo.pilos_type,
+                    "pilos_text": dpilo.final_version,
+                    "order": dpilo.order or idx,
+                },
+            )
             dpilo.program_pilo = pilo_obj
             dpilo.save(update_fields=["program_pilo"])
-        # Sync PO links if ObjectivesLinkingMapping links to this PILO
-        linked_dobjs = ObjectivesLinkingMapping.objects.filter(
-            program_specification_id=spec,
-            learning_outcomes_linking_id=dpilo,
-        )
-        if linked_dobjs.exists():
-            linked_codes = [d.objective_code for d in linked_dobjs if d.objective_code]
-            promoted_pos = ProgramObjective.objects.filter(
-                academic_program_id=program, objective_id__in=linked_codes
+        pilo_by_dpilo_id[dpilo.pk] = pilo_obj
+
+        # ربط استراتيجيات التدريس والتقييم في التوصيف بالمخرج الرسمي المُرحّل
+        for strat_al in PILOStrategyAlignment.objects.filter(
+            program_specification=spec, pilo_linking=dpilo
+        ):
+            if strat_al.pilo_id != pilo_obj.pk:
+                existing_same = (
+                    PILOStrategyAlignment.objects.filter(
+                        program_specification=spec, pilo=pilo_obj
+                    )
+                    .exclude(pk=strat_al.pk)
+                    .first()
+                )
+                if existing_same:
+                    existing_same.teaching_strategies.add(*strat_al.teaching_strategies.all())
+                    existing_same.assessment_strategies.add(*strat_al.assessment_strategies.all())
+                    existing_same.pilo_linking = dpilo
+                    existing_same.save(update_fields=["pilo_linking"])
+                    strat_al.delete()
+                else:
+                    strat_al.pilo = pilo_obj
+                    strat_al.save(update_fields=["pilo"])
+
+        # Sync PO links from ObjectivesLinkingMapping.learning_outcomes_linking_id
+        if derived_objs and hasattr(pilo_obj, "objectives"):
+            linked_dobjs = ObjectivesLinkingMapping.objects.filter(
+                program_specification_id=spec,
+                learning_outcomes_linking_id=dpilo,
             )
-            if promoted_pos.exists() and hasattr(pilo_obj, "objectives"):
-                pilo_obj.objectives.set(promoted_pos)
+            promoted_pos = [
+                po_by_dobj_id[d.pk] for d in linked_dobjs if d.pk in po_by_dobj_id
+            ]
+            pilo_obj.objectives.set(promoted_pos)
         counts["pilos"] += 1
 
-    # 2b. Sync GraduateSpecification.pilos with promoted PILOs
-    from app1.models import GraduateAttribute
-    from app2.models import GraduateSpecification
+    # 2b. Sync GraduateSpecification -> app1.GraduateAttribute & pilos
+    from academic_structure.models import GraduateAttribute
+    from program_specs.models import GraduateSpecification
 
     for idx, gs in enumerate(
         GraduateSpecification.objects.filter(program_specification_id=spec)
@@ -448,20 +572,35 @@ def promote_program_specification(spec: ProgramSpecification) -> dict[str, int]:
         .order_by("order", "pk"),
         start=1,
     ):
-        if not gs.graduate_attribute_id:
+        if gs.graduate_attribute_id:
+            ga_obj = gs.graduate_attribute
+            ga_obj.attribute_name = gs.title
+            ga_obj.description = gs.description
+            ga_obj.order = gs.order or idx
+            ga_obj.save()
+        else:
             ga_obj = (
                 GraduateAttribute.objects.filter(
                     academic_program_id=program, attribute_name=gs.title
                 ).first()
             )
             if not ga_obj:
+                code_cand = f"GA{idx}"
+                while GraduateAttribute.objects.filter(
+                    academic_program_id=program, attribute_code=code_cand
+                ).exists():
+                    idx += 1
+                    code_cand = f"GA{idx}"
                 ga_obj = GraduateAttribute.objects.create(
                     academic_program_id=program,
-                    attribute_code=f"GA{idx}",
+                    attribute_code=code_cand,
                     attribute_name=gs.title,
                     description=gs.description,
                     order=gs.order or idx,
                 )
+            else:
+                ga_obj.description = gs.description
+                ga_obj.save(update_fields=["description", "updated"])
             gs.graduate_attribute = ga_obj
             gs.save(update_fields=["graduate_attribute"])
         mapped_pilos = [
@@ -469,19 +608,34 @@ def promote_program_specification(spec: ProgramSpecification) -> dict[str, int]:
             for dp in gs.learning_outcomes_linking_id.all()
             if dp.pk in pilo_by_dpilo_id
         ]
-        if mapped_pilos:
-            gs.pilos.add(*mapped_pilos)
+        if mapped_pilos or derived_pilos:
+            gs.pilos.set(mapped_pilos)
 
     # 3. Update MappingPILOsWithCourse (app2 matrix) links to course & pilo
-    draft_cells = MappingPILOsWithCourse.objects.filter(
-        learning_outcomes_linking_id__program_specification_id=spec
-    ).select_related("learning_outcomes_linking_id", "courses_linking_id")
+    draft_cells = list(
+        MappingPILOsWithCourse.objects.filter(
+            learning_outcomes_linking_id__program_specification_id=spec
+        ).select_related("learning_outcomes_linking_id", "courses_linking_id")
+    )
+    if draft_cells and pilo_by_dpilo_id:
+        # فصل أي خلايا قديمة من إصدارات سابقة عن مخرجات app1 حتى تعكس الخريطة المعتمدة هذا الإصدار فقط
+        MappingPILOsWithCourse.objects.filter(
+            pilo__in=list(pilo_by_dpilo_id.values())
+        ).exclude(pk__in=[c.pk for c in draft_cells]).update(pilo=None)
+
     for cell in draft_cells:
         p_code = cell.learning_outcomes_linking_id.plo_code if cell.learning_outcomes_linking_id else None
-        pilo_obj = ProgramPILOs.objects.filter(
-            academic_program_id=program,
-            plo_code=p_code,
-        ).first() if p_code else cell.pilo
+        pilo_obj = (
+            pilo_by_dpilo_id.get(cell.learning_outcomes_linking_id_id)
+            or (
+                ProgramPILOs.objects.filter(
+                    academic_program_id=program,
+                    plo_code=p_code,
+                ).first()
+                if p_code
+                else cell.pilo
+            )
+        )
         c_code = cell.courses_linking_id.course_code if cell.courses_linking_id else None
         course_obj = cell.course
         if not course_obj and cell.courses_linking_id and cell.courses_linking_id.program_course_id:

@@ -1,0 +1,191 @@
+<!-- التبويب 1: عرض تسلسل الجامعة/الكلية/القسم (للقراءة) + بيانات البرنامج + سلم التقديرات -->
+
+<!-- أ) التسلسل التنظيمي للوحدات الأكاديمية (للقراءة فقط) -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div>
+            <h2>1. المرجعية المؤسسية للبرنامج (الجامعة &larr; الكلية &larr; القسم)</h2>
+            <p>تُعرض هذه البيانات للقراءة فقط من الهيكل التنظيمي المعتمد وتظهر تلقائياً في مستهل وثيقة توصيف البرنامج</p>
+        </div>
+        <span class="aq-badge aq-badge-navy">للقراءة فقط</span>
+    </div>
+
+    <div class="aq-grid-3">
+        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:12px; padding:16px;">
+            <div style="font-size:12.5px; color:var(--aq-muted); font-weight:700;">الجامعة</div>
+            <h3 style="margin:4px 0 8px; font-size:16.5px;">{{ univ.arabic_name|default:ssot_university_ar }}</h3>
+            {% if univ and univ.mission %}<p style="font-size:13.5px; color:var(--aq-ink-soft); margin:0 0 8px;"><strong>الرسالة:</strong> {{ univ.mission }}</p>{% endif %}
+            {% if univ_objectives %}
+            <div style="font-size:12.5px; color:var(--aq-muted);">عدد الأهداف المسجلة: <strong>{{ univ_objectives|length }}</strong></div>
+            {% endif %}
+        </div>
+
+        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:12px; padding:16px;">
+            <div style="font-size:12.5px; color:var(--aq-muted); font-weight:700;">الكلية</div>
+            <h3 style="margin:4px 0 8px; font-size:16.5px;">{{ faculty.arabic_name|default:"—" }}</h3>
+            {% if faculty and faculty.mission %}<p style="font-size:13.5px; color:var(--aq-ink-soft); margin:0 0 8px;"><strong>الرسالة:</strong> {{ faculty.mission }}</p>{% endif %}
+            {% if faculty_objectives %}
+            <div style="font-size:12.5px; color:var(--aq-muted);">عدد الأهداف المسجلة: <strong>{{ faculty_objectives|length }}</strong></div>
+            {% endif %}
+        </div>
+
+        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:12px; padding:16px;">
+            <div style="font-size:12.5px; color:var(--aq-muted); font-weight:700;">القسم العلمي المسؤول</div>
+            <h3 style="margin:4px 0 8px; font-size:16.5px;">{{ dept.arabic_name|default:"—" }}</h3>
+            {% if dept and dept.mission %}<p style="font-size:13.5px; color:var(--aq-ink-soft); margin:0 0 8px;"><strong>الرسالة:</strong> {{ dept.mission }}</p>{% endif %}
+            {% if dept_objectives %}
+            <div style="font-size:12.5px; color:var(--aq-muted);">عدد الأهداف المسجلة: <strong>{{ dept_objectives|length }}</strong></div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<!-- ب) البيانات الأساسية للبرنامج الأكاديمي -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div>
+            <h2>2. البطاقة التأسيسية للبرنامج الأكاديمي</h2>
+            <p>ملاحظة: إجمالي الساعات المعتمدة للتخرج يُحسب تلقائياً من مجموع مقررات الخطة الفعالة دون إدخال يدوي</p>
+        </div>
+    </div>
+
+    <form method="post" action="?tab=overview">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_program_info">
+        <div class="aq-grid-3">
+            <div class="aq-field">
+                <label class="aq-label">القسم الأكاديمي</label>
+                <select name="academic_unit_id" class="aq-select">
+                    {% for u in selectable_units %}
+                    <option value="{{ u.pk }}" {% if program.academic_unit_id_id == u.pk %}selected{% endif %}>{{ u.arabic_name }} ({{ u.code }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">رمز البرنامج الأكاديمي</label>
+                <input type="text" name="program_code" value="{{ program.program_code }}" dir="ltr" class="aq-input" required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">اسم البرنامج الأكاديمي</label>
+                <input type="text" name="program_name" value="{{ program.program_name }}" class="aq-input" required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">الدرجة العلمية الممنوحة</label>
+                <input type="text" name="degree_awarded" value="{{ program.degree_awarded }}" class="aq-input" required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">مدة الدراسة (بالسنوات)</label>
+                <input type="number" name="duration_years" value="{{ program.duration_years }}" min="1" max="8" class="aq-input">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">درجة النجاح الصغرى للمقررات (%)</label>
+                <input type="number" step="0.01" name="passing_grade" value="{{ program.passing_grade|default:50 }}" min="0" max="100" class="aq-input">
+            </div>
+        </div>
+
+        <div class="aq-field">
+            <label class="aq-label">الرسالة المعتمدة في سجل البرنامج (تُحدّث تلقائياً أيضاً عند اعتماد وترحيل توصيف البرنامج)</label>
+            <textarea name="mission" class="aq-textarea" rows="3">{{ program.mission|default:"" }}</textarea>
+        </div>
+
+        <button type="submit" class="aq-btn aq-btn-primary">حفظ بيانات البرنامج الأساسية</button>
+    </form>
+</section>
+
+<!-- ج) سلم التقديرات ودرجات النجاح للبرنامج -->
+<section class="aq-card" id="grading-section">
+    <div class="aq-card-head">
+        <div>
+            <h2>3. سلم التقديرات ودرجات النجاح المعتمد للبرنامج</h2>
+            <p>يُستخدم في وثيقة التوصيف وفي احتساب نتائج الطلبة وتقارير التقويم وقياس المخرجات</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <form method="post" action="?tab=overview" style="margin:0;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="seed_standard_grading_scale">
+                <button type="submit" class="aq-btn aq-btn-gold aq-btn-sm">
+                    ⚡ إدراج سلم التقديرات الجامعي القياسي بضغطة واحدة
+                </button>
+            </form>
+            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="aq-add-scale-box">
+                + إضافة شريحة تقدير مخصصة
+            </button>
+        </div>
+    </div>
+
+    <div id="aq-add-scale-box" style="display:none; background:var(--aq-surface-alt); padding:16px; border-radius:10px; border:1px solid var(--aq-border); margin-bottom:16px;">
+        <form method="post" action="?tab=overview">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_grading_scale">
+            <div class="aq-grid-4">
+                <div class="aq-field">
+                    <label class="aq-label">التقدير بالعربية *</label>
+                    <input type="text" name="grade_ar" class="aq-input" placeholder="مثال: ممتاز" required>
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">التقدير بالإنجليزية</label>
+                    <input type="text" name="grade_en" class="aq-input" dir="ltr" placeholder="Excellent">
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">من درجة (%)</label>
+                    <input type="number" step="0.01" name="min_score" value="90" min="0" max="100" class="aq-input">
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">إلى درجة (%)</label>
+                    <input type="number" step="0.01" name="max_score" value="100" min="0" max="100" class="aq-input">
+                </div>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+                <label style="display:inline-flex; align-items:center; gap:8px; font-weight:700; cursor:pointer;">
+                    <input type="checkbox" name="is_passing" value="1" checked style="width:18px; height:18px;">
+                    <span>يُعدّ هذا التقدير نجاحاً في المقرر (Passing)</span>
+                </label>
+                <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">حفظ شريحة التقدير</button>
+            </div>
+        </form>
+    </div>
+
+    {% if grading_scales %}
+    <div class="aq-matrix-wrap">
+        <table class="aq-matrix-table">
+            <thead>
+                <tr>
+                    <th>التقدير بالعربية</th>
+                    <th>التقدير بالإنجليزية</th>
+                    <th>نطاق الدرجات (%)</th>
+                    <th>حالة الاجتياز</th>
+                    <th style="width:90px;">حذف</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for gs in grading_scales %}
+                <tr>
+                    <td style="text-align:center; font-weight:800;">{{ gs.grade_ar }}</td>
+                    <td style="text-align:center;" dir="ltr">{{ gs.grade_en|default:"—" }}</td>
+                    <td style="text-align:center;"><span class="aq-code-tag">{{ gs.range_display }}%</span></td>
+                    <td style="text-align:center;">
+                        {% if gs.is_passing %}
+                        <span class="aq-badge aq-badge-success">ناجح (Pass)</span>
+                        {% else %}
+                        <span class="aq-badge aq-badge-danger">راسب (Fail)</span>
+                        {% endif %}
+                    </td>
+                    <td style="text-align:center;">
+                        <form method="post" action="?tab=overview" style="margin:0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete_grading_scale">
+                            <input type="hidden" name="scale_id" value="{{ gs.pk }}">
+                            <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="aq-alert aq-alert-warning">
+        لم يُحدد سلم التقديرات بعد؛ اضغط زر <strong>(إدراج سلم التقديرات الجامعي القياسي)</strong> أعلاه لتعبئته في ثانية واحدة!
+    </div>
+    {% endif %}
+</section>

@@ -1,0 +1,538 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>وثيقة توصيف البرنامج الأكاديمي (القالب العربي) - {{ program.program_name }}</title>
+    <style>
+        @page {
+            size: A4 portrait;
+            margin: 12mm 10mm 15mm 10mm;
+            @bottom-center {
+                content: "صفحة " counter(page) " من " counter(pages);
+                font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+                font-size: 9pt;
+                color: #64748b;
+            }
+        }
+
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Cairo', Tahoma, Arial, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            margin: 0;
+            padding: 0;
+            line-height: 1.6;
+            direction: rtl;
+            text-align: right;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+
+        .document-wrapper {
+            max-width: 210mm;
+            margin: 20px auto;
+            background: #ffffff;
+            padding: 20px 24px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            border-radius: 4px;
+        }
+
+        @media print {
+            body {
+                background: #ffffff !important;
+            }
+            .document-wrapper {
+                max-width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .page-break {
+                page-break-after: always !important;
+                break-after: page !important;
+            }
+        }
+
+        /* Top Action Bar for Admin Users */
+        .admin-action-bar {
+            background: linear-gradient(135deg, #1e3a8a, #1b3b6f);
+            color: #ffffff;
+            padding: 12px 20px;
+            margin-bottom: 24px;
+            border-radius: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 10px rgba(30, 58, 138, 0.2);
+            direction: rtl;
+        }
+        .admin-action-bar .bar-title {
+            font-weight: 700;
+            font-size: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .admin-action-bar .bar-btns {
+            display: flex;
+            gap: 8px;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 14px;
+            border-radius: 6px;
+            font-size: 12.5px;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s;
+        }
+        .btn-pdf {
+            background-color: #ef4444;
+            color: #ffffff;
+        }
+        .btn-pdf:hover {
+            background-color: #dc2626;
+        }
+        .btn-print {
+            background-color: #3b82f6;
+            color: #ffffff;
+        }
+        .btn-print:hover {
+            background-color: #2563eb;
+        }
+        .btn-switch {
+            background-color: #ffffff;
+            color: #1e3a8a;
+            border: 1px solid #bfdbfe;
+        }
+        .btn-switch:hover {
+            background-color: #eff6ff;
+        }
+        .btn-back {
+            background-color: #475569;
+            color: #ffffff;
+        }
+        .btn-back:hover {
+            background-color: #334155;
+        }
+
+        /* Official University Header */
+        .header-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 12px;
+            direction: rtl;
+        }
+        .header-table td {
+            vertical-align: middle;
+            border: none;
+            padding: 4px;
+        }
+        .header-right {
+            width: 33%;
+            text-align: right;
+            font-size: 13px;
+            font-weight: 700;
+            line-height: 1.8;
+            color: #0f172a;
+        }
+        .header-center {
+            width: 34%;
+            text-align: center;
+        }
+        .header-left {
+            width: 33%;
+            text-align: left;
+            direction: ltr;
+            font-size: 12.5px;
+            font-weight: 700;
+            line-height: 1.5;
+            color: #0f172a;
+        }
+        .logo-img {
+            max-height: 95px;
+            max-width: 95px;
+            object-fit: contain;
+        }
+        .callig-img {
+            max-height: 38px;
+            max-width: 160px;
+            object-fit: contain;
+            display: block;
+            margin: 0 auto 4px auto;
+        }
+
+        .header-divider {
+            height: 2px;
+            background: linear-gradient(to left, #1e3a8a, #2563eb, #1e3a8a);
+            margin: 8px 0 16px 0;
+            border-radius: 2px;
+        }
+
+        /* Royal Banner */
+        .title-banner {
+            background-color: #1e3a8a;
+            color: #ffffff;
+            border-radius: 8px;
+            padding: 16px 20px;
+            text-align: center;
+            margin-bottom: 18px;
+            box-shadow: 0 3px 8px rgba(30, 58, 138, 0.15);
+            direction: rtl;
+        }
+        .title-banner h1 {
+            margin: 0 0 6px 0;
+            font-size: 21px;
+            font-weight: 800;
+        }
+        .title-banner h2 {
+            margin: 0 0 10px 0;
+            font-size: 15px;
+            font-weight: 600;
+            color: #e0e7ff;
+        }
+        .badge-template {
+            display: inline-block;
+            background-color: rgba(255, 255, 255, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            color: #ffffff;
+            padding: 4px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        /* Section Titles (Royal Blue Bar with Number Badge) */
+        .section-bar {
+            background-color: #1e3a8a;
+            color: #ffffff;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 14.5px;
+            font-weight: 700;
+            margin-top: 20px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 12px;
+            direction: rtl;
+            break-after: avoid;
+            page-break-after: avoid;
+        }
+        .section-bar .num-badge {
+            background-color: #ffffff;
+            color: #1e3a8a;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            font-weight: 800;
+            flex-shrink: 0;
+        }
+        .section-bar .sec-text {
+            flex-grow: 1;
+        }
+
+        /* Info Box */
+        .info-card {
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 14px 18px;
+            margin-bottom: 14px;
+            background-color: #ffffff;
+            break-inside: avoid;
+            page-break-inside: avoid;
+            direction: rtl;
+            text-align: right;
+        }
+        .info-card-title {
+            color: #1e3a8a;
+            font-weight: 700;
+            font-size: 14.5px;
+            margin-bottom: 8px;
+            border-bottom: 1px dashed #cbd5e1;
+            padding-bottom: 6px;
+        }
+        .info-card-content {
+            font-size: 13.8px;
+            line-height: 1.7;
+            color: #1e293b;
+            text-align: justify;
+        }
+
+        /* Tables */
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 16px;
+            font-size: 13.5px;
+            background-color: #ffffff;
+            break-inside: auto;
+            direction: rtl;
+        }
+        .data-table th, .data-table td {
+            border: 1px solid #cbd5e1;
+            padding: 8px 10px;
+            vertical-align: middle;
+        }
+        .data-table th {
+            background-color: #f1f5f9;
+            color: #0f172a;
+            font-weight: 700;
+            font-size: 13px;
+            text-align: center;
+        }
+        .data-table .label-col {
+            background-color: #f8fafc;
+            color: #0f172a;
+            font-weight: 700;
+            width: 44%;
+            text-align: right;
+        }
+        .data-table .val-col {
+            color: #1e293b;
+            width: 56%;
+            font-weight: 500;
+            text-align: right;
+        }
+        .data-table tr:hover {
+            background-color: #f8fafc;
+        }
+        .data-table tfoot td {
+            font-weight: 700;
+            background-color: #f1f5f9;
+        }
+
+        /* Checkmark and Badges for Matrices */
+        .check-mark {
+            color: #16a34a;
+            font-size: 16px;
+            font-weight: bold;
+            display: inline-block;
+        }
+        .cross-mark {
+            color: #94a3b8;
+            font-size: 14px;
+        }
+        .badge-level {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 4px;
+            font-size: 10.5px;
+            font-weight: 700;
+        }
+        .badge-intro { background-color: #dbeafe; color: #1e40af; }
+        .badge-prof { background-color: #e0e7ff; color: #3730a3; }
+        .badge-adv { background-color: #dcfce7; color: #166534; }
+
+        /* Signatures Grid */
+        .signatures-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            margin-top: 30px;
+            margin-bottom: 20px;
+            break-inside: avoid;
+            page-break-inside: avoid;
+            direction: rtl;
+        }
+        .signature-box {
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 12px 10px;
+            text-align: center;
+            background-color: #ffffff;
+        }
+        .signature-role {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #1e3a8a;
+            min-height: 34px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 30px;
+        }
+        .signature-line {
+            height: 1px;
+            background-color: #94a3b8;
+            margin: 0 10px 8px 10px;
+        }
+        .signature-name {
+            font-size: 12px;
+            color: #475569;
+            font-weight: 600;
+        }
+
+        /* Utility classes */
+        .text-center { text-align: center !important; }
+        .text-left { text-align: left !important; }
+        .text-right { text-align: right !important; }
+        .ltr { direction: ltr !important; }
+        .rtl { direction: rtl !important; }
+        .font-bold { font-weight: 700; }
+        .text-green { color: #16a34a !important; }
+        .text-blue { color: #1e3a8a !important; }
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .badge-success { background: #dcfce7; color: #15803d; }
+        .badge-warning { background: #fef3c7; color: #b45309; }
+        .badge-danger { background: #fee2e2; color: #b91c1c; }
+        .badge-info { background: #e0f2fe; color: #0369a1; }
+    </style>
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+    <div class="document-wrapper">
+        {% if not is_pdf %}
+        <!-- Admin Top Toolbar -->
+        <div class="admin-action-bar no-print">
+            <div class="bar-title">
+                <span>📄 وثيقة توصيف البرنامج الأكاديمي (القالب العربي المعتمد)</span>
+            </div>
+            <div class="bar-btns">
+                <a href="{% url 'academic_structure:program_specification_ar_pdf' program.id %}" class="btn btn-pdf" target="_blank">
+                    تحميل PDF 📥
+                </a>
+                <button onclick="window.print()" class="btn btn-print">
+                    طباعة الوثيقة 🖨️
+                </button>
+                <a href="{% url 'academic_structure:program_specification_detail' program.id %}" class="btn btn-switch">
+                    معاينة بالقالب الإنجليزي 🌐
+                </a>
+                <a href="{% url 'admin:index' %}" class="btn btn-back">
+                    لوحة الإدارة ⚙️
+                </a>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Main Header -->
+        {% firstof ssot_country_ar institution.country_name_ar as hdr_country_ar %}
+        {% firstof ssot_ministry_ar institution.ministry_name_ar as hdr_ministry_ar %}
+        {% firstof ssot_university_ar institution.university_name_ar aqmas_university_name university.arabic_name univ.arabic_name as hdr_univ_ar %}
+        {% firstof ssot_country_en institution.country_name_en as hdr_country_en %}
+        {% firstof ssot_ministry_en institution.ministry_name_en as hdr_ministry_en %}
+        {% firstof ssot_university_en institution.university_name_en aqmas_university_name_en university.english_name univ.english_name as hdr_univ_en %}
+        <table class="header-table">
+            <tr>
+                <td class="header-right">
+                    {% if hdr_country_ar %}{{ hdr_country_ar }}<br>{% endif %}
+                    {% if hdr_ministry_ar %}{{ hdr_ministry_ar }}<br>{% endif %}
+                    {% if hdr_univ_ar %}{{ hdr_univ_ar }}<br>{% endif %}
+                    {% if faculty.arabic_name %}{{ faculty.arabic_name }}<br>{% endif %}
+                    {% firstof department.arabic_name dept.arabic_name %}
+                </td>
+                <td class="header-center">
+                    {% if ssot_calligraphy_b64 %}
+                        <img src="{{ ssot_calligraphy_b64 }}" {% if aqmas_ministry_logo_url %}data-logo-url="{{ aqmas_ministry_logo_url }}"{% endif %} alt="{{ hdr_country_ar|default:'شعار الوزارة' }}" class="callig-img">
+                    {% elif aqmas_ministry_logo_url %}
+                        <img src="{{ aqmas_ministry_logo_url }}" alt="{{ hdr_country_ar|default:'شعار الوزارة' }}" class="callig-img">
+                    {% elif calligraphy_b64 %}
+                        <img src="{{ calligraphy_b64 }}" alt="{{ hdr_country_ar|default:'شعار الوزارة' }}" class="callig-img">
+                    {% else %}
+                        <img src="{% static 'images/republic_calligraphy.jpg' %}" alt="{{ hdr_country_ar|default:'شعار الوزارة' }}" class="callig-img">
+                    {% endif %}
+                    {% if ssot_logo_b64 %}
+                        <img src="{{ ssot_logo_b64 }}" {% if aqmas_university_logo_url %}data-logo-url="{{ aqmas_university_logo_url }}"{% endif %} alt="{{ hdr_univ_ar|default:'شعار الجامعة' }}" class="logo-img">
+                    {% elif aqmas_university_logo_url %}
+                        <img src="{{ aqmas_university_logo_url }}" alt="{{ hdr_univ_ar|default:'شعار الجامعة' }}" class="logo-img">
+                    {% elif logo_b64 %}
+                        <img src="{{ logo_b64 }}" alt="{{ hdr_univ_ar|default:'شعار الجامعة' }}" class="logo-img">
+                    {% else %}
+                        <img src="{% static 'images/al_yemenia.png' %}" alt="{{ hdr_univ_ar|default:'شعار الجامعة' }}" class="logo-img">
+                    {% endif %}
+                </td>
+                <td class="header-left">
+                    {% if hdr_country_en %}{{ hdr_country_en }}<br>{% endif %}
+                    {% if hdr_ministry_en %}{{ hdr_ministry_en }}<br>{% endif %}
+                    {% if hdr_univ_en %}{{ hdr_univ_en }}<br>{% endif %}
+                    {% if faculty.english_name %}{{ faculty.english_name }}<br>{% endif %}
+                    {% firstof department.english_name dept.english_name %}
+                </td>
+            </tr>
+        </table>
+
+        <div class="header-divider"></div>
+
+        <!-- Title Banner -->
+        <div class="title-banner">
+            <h1>{% block banner_title %}{{ program.program_name }}{% endblock %}</h1>
+            <h2>{% block banner_subtitle %}وثيقة توصيف البرنامج الأكاديمي - درجة البكالوريوس{% endblock %}</h2>
+            <div>
+                <span class="badge-template">{% block banner_badge %}{% firstof ssot_council_ar institution.accreditation_council_ar %}{% endblock %}</span>
+            </div>
+        </div>
+
+        <!-- Main Document Content -->
+        {% block content %}{% endblock %}
+
+        <!-- Signatures Section -->
+        {% block signatures %}
+        <div class="signatures-grid">
+            <div class="signature-box">
+                <div class="signature-role">فريق الإعداد والمراجعة</div>
+                <div class="signature-line"></div>
+                <div class="signature-name">
+                    {% if signature_prepared_by %}{{ signature_prepared_by|linebreaksbr }}{% else %}لجنة إعداد وتطوير البرنامج{% endif %}
+                </div>
+            </div>
+            <div class="signature-box">
+                <div class="signature-role">رئيس {{ department.arabic_name|default:"القسم الأكاديمي" }}</div>
+                <div class="signature-line"></div>
+                <div class="signature-name">{{ department_head_name|default:"رئيس القسم المختص" }}</div>
+            </div>
+            <div class="signature-box">
+                <div class="signature-role">عميد {{ faculty.arabic_name|default:"الكلية" }}</div>
+                <div class="signature-line"></div>
+                <div class="signature-name">{{ faculty_dean_name|default:"أ.د. عميد الكلية" }}</div>
+            </div>
+            <div class="signature-box">
+                <div class="signature-role">عميد {% firstof ssot_qa_center_ar institution.qa_center_name_ar qa_center_name aqmas_qa_center_name %}</div>
+                <div class="signature-line"></div>
+                <div class="signature-name">{{ qa_dean_name|default:"أ.د. عميد ضمان الجودة" }}</div>
+            </div>
+        </div>
+        {% endblock %}
+
+        <!-- Official SSOT Contact Footer -->
+        {% include 'academic_structure/_official_footer.html' %}
+
+    </div>
+
+    {% if auto_print %}
+    <script>
+        window.addEventListener('load', function() {
+            setTimeout(function() {
+                window.print();
+            }, 600);
+        });
+    </script>
+    {% endif %}
+
+</body>
+</html>

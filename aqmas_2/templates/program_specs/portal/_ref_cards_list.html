@@ -1,0 +1,234 @@
+{% if not active_refs %}
+<section class="aq-card" style="text-align:center; padding:38px 20px;">
+    <h3 style="margin-bottom:8px;">لا توجد مراجع مضافة في هذا التبويب حالياً</h3>
+    <p style="color:var(--aq-muted); margin-bottom:16px;">
+        اضغط على زر الإضافة بالبطاقة العلوية لإدخال أول مرجع، ثم الصق أهدافه ومخرجاته بضغطة واحدة.
+    </p>
+</section>
+{% endif %}
+
+{% for ref in active_refs %}
+<section class="aq-card" id="ref-{{ ref.pk }}" style="border-right:5px solid var(--aq-navy-800);">
+    <div class="aq-card-head">
+        <div>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <h2 style="margin:0;">{{ ref.university_name|default:ref.program_accrediting_body }}</h2>
+                {% if ref.country %}<span class="aq-badge aq-badge-navy">{{ ref.country }}</span>{% endif %}
+                {% if ref.total_credit_hours %}<span class="aq-badge aq-badge-success">{{ ref.total_credit_hours }} ساعة معتمدة</span>{% endif %}
+                {% if ref.program_accrediting_body %}<span class="aq-badge aq-badge-warning">{{ ref.program_accrediting_body }}</span>{% endif %}
+            </div>
+            <p style="margin-top:4px;">
+                {% if ref.faculty %}{{ ref.faculty }} — {% endif %}
+                {% if ref.department %}{{ ref.department }}{% endif %}
+                {% if ref.program_takeaways %}<br><strong>أوجه الاستفادة:</strong> {{ ref.program_takeaways }}{% endif %}
+            </p>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="edit-ref-{{ ref.pk }}">
+                تعديل بيانات المرجع
+            </button>
+            <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" onsubmit="return confirm('هل أنت متأكد من حذف هذا المرجع وكافة بنوده؟');">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="delete_reference">
+                <input type="hidden" name="ref_tab" value="{{ ref_tab }}">
+                <input type="hidden" name="ref_id" value="{{ ref.pk }}">
+                <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف المرجع</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- صندوق تعديل بيانات المرجع الأساسي (مخفي افتراضياً) -->
+    <div id="edit-ref-{{ ref.pk }}" style="display:none; background:var(--aq-surface-alt); padding:16px; border-radius:10px; border:1px solid var(--aq-border); margin-bottom:20px;">
+        <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_reference">
+            <input type="hidden" name="ref_tab" value="{{ ref_tab }}">
+            <input type="hidden" name="ref_id" value="{{ ref.pk }}">
+            <div class="aq-grid-3">
+                <div class="aq-field">
+                    <label class="aq-label">الجامعة / المرجع</label>
+                    <input type="text" name="university_name" value="{{ ref.university_name|default:'' }}" class="aq-input" required>
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">جهة الاعتماد</label>
+                    <input type="text" name="program_accrediting_body" value="{{ ref.program_accrediting_body|default:'' }}" class="aq-input">
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">الدولة</label>
+                    <input type="text" name="country" value="{{ ref.country|default:'' }}" class="aq-input">
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">الكلية</label>
+                    <input type="text" name="faculty" value="{{ ref.faculty|default:'' }}" class="aq-input">
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">القسم / التخصص</label>
+                    <input type="text" name="department" value="{{ ref.department|default:'' }}" class="aq-input">
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">إجمالي الساعات المعتمدة</label>
+                    <input type="number" name="total_credit_hours" value="{{ ref.total_credit_hours|default:'' }}" class="aq-input">
+                </div>
+            </div>
+            <div class="aq-grid-2">
+                <div class="aq-field">
+                    <label class="aq-label">الرابط المرجعي (URL)</label>
+                    <input type="text" name="url" value="{{ ref.url|default:'' }}" dir="ltr" class="aq-input">
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">نقاط الاستفادة من المرجع</label>
+                    <input type="text" name="program_takeaways" value="{{ ref.program_takeaways|default:'' }}" class="aq-input">
+                </div>
+            </div>
+            <button type="submit" class="aq-btn aq-btn-primary aq-btn-sm">حفظ التعديلات</button>
+        </form>
+    </div>
+
+    <div class="aq-grid-2">
+        <!-- أ) الأهداف المرجعية -->
+        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:12px; padding:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                <h3 style="margin:0; font-size:16px;">
+                    أ) الأهداف المرجعية ({{ ref.reference_objective.all|length }})
+                </h3>
+                <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="paste-obj-{{ ref.pk }}">
+                    + إضافة / لصق جماعي من Word
+                </button>
+            </div>
+
+            <div id="paste-obj-{{ ref.pk }}" style="display:none; margin-bottom:12px; background:#ffffff; padding:12px; border-radius:8px; border:1px solid var(--aq-border-strong);">
+                <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="bulk_paste_ref_objectives">
+                    <input type="hidden" name="ref_tab" value="{{ ref_tab }}">
+                    <input type="hidden" name="ref_id" value="{{ ref.pk }}">
+                    <label class="aq-label" style="font-size:13.5px;">اكتب هدفاً واحداً أو الصق عدة أهداف (كل هدف في سطر):</label>
+                    <textarea name="objectives_text" class="aq-textarea" rows="4" placeholder="انسخ قائمة أهداف الجامعة المرجعية من ملف Word والصقها هنا مباشرة..."></textarea>
+                    <button type="submit" class="aq-btn aq-btn-success aq-btn-sm" style="margin-top:8px;">حفظ الأهداف فوراً</button>
+                </form>
+            </div>
+
+            {% if ref.reference_objective.all %}
+            <ul style="list-style:none; padding:0; margin:0; max-height:250px; overflow-y:auto;">
+                {% for ro in ref.reference_objective.all %}
+                <li style="background:#ffffff; border:1px solid var(--aq-border); border-radius:8px; padding:8px 12px; margin-bottom:6px; display:flex; justify-content:space-between; align-items:flex-start; gap:10px; font-size:13.5px;">
+                    <span><strong>({{ forloop.counter }})</strong> {{ ro.objective_text }}</span>
+                    <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_ref_objective">
+                        <input type="hidden" name="ref_tab" value="{{ ref_tab }}">
+                        <input type="hidden" name="item_id" value="{{ ro.pk }}">
+                        <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm" style="padding:2px 8px; min-height:26px;" title="حذف">×</button>
+                    </form>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p style="color:var(--aq-muted); font-size:13.5px; margin:0;">لم تُضف أهداف مرجعية بعد.</p>
+            {% endif %}
+        </div>
+
+        <!-- ب) المخرجات والمعايير المرجعية -->
+        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:12px; padding:16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                <h3 style="margin:0; font-size:16px;">
+                    ب) مخرجات التعلم والمعايير المرجعية ({{ ref.learning_outcomes.all|length }})
+                </h3>
+                <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="paste-lo-{{ ref.pk }}">
+                    + إضافة / لصق جماعي من Word
+                </button>
+            </div>
+
+            <div id="paste-lo-{{ ref.pk }}" style="display:none; margin-bottom:12px; background:#ffffff; padding:12px; border-radius:8px; border:1px solid var(--aq-border-strong);">
+                <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="bulk_paste_ref_outcomes">
+                    <input type="hidden" name="ref_tab" value="{{ ref_tab }}">
+                    <input type="hidden" name="ref_id" value="{{ ref.pk }}">
+                    <div class="aq-field" style="margin-bottom:8px;">
+                        <label class="aq-label" style="font-size:13px;">المجال الافتراضي للمخرجات الملصوقة:</label>
+                        <select name="pilos_type" class="aq-select">
+                            {% for d_val, d_lbl in pilo_domain_choices %}
+                            <option value="{{ d_val }}">{{ d_lbl }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <label class="aq-label" style="font-size:13.5px;">الصق المخرجات (كل مخرج في سطر — يدعم الرموز تلقائياً مثل A1: ...):</label>
+                    <textarea name="outcomes_bulk_text" class="aq-textarea" rows="4" placeholder="A1: Analyze a complex computing problem...&#10;B1: Design, implement, and evaluate a computing-based solution..."></textarea>
+                    <button type="submit" class="aq-btn aq-btn-success aq-btn-sm" style="margin-top:8px;">حفظ المخرجات فوراً</button>
+                </form>
+            </div>
+
+            {% if ref.learning_outcomes.all %}
+            <ul style="list-style:none; padding:0; margin:0; max-height:250px; overflow-y:auto;">
+                {% for lo in ref.learning_outcomes.all %}
+                <li style="background:#ffffff; border:1px solid var(--aq-border); border-radius:8px; padding:8px 12px; margin-bottom:6px; display:flex; justify-content:space-between; align-items:flex-start; gap:10px; font-size:13.5px;">
+                    <span>
+                        <span class="aq-code-tag" style="margin-left:6px;">{{ lo.outcome_code|default:lo.pilos_type }}</span>
+                        {{ lo.outcome_text }}
+                    </span>
+                    <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_ref_outcome">
+                        <input type="hidden" name="ref_tab" value="{{ ref_tab }}">
+                        <input type="hidden" name="item_id" value="{{ lo.pk }}">
+                        <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm" style="padding:2px 8px; min-height:26px;" title="حذف">×</button>
+                    </form>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p style="color:var(--aq-muted); font-size:13.5px; margin:0;">لم تُضف مخرجات مرجعية بعد.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if ref.reference_type == 'programs' %}
+    <!-- ج) المقررات الدراسية المقارنة (خاص بالجامعات المرجعية — ملحق 5) -->
+    <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:12px; padding:16px; margin-top:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+            <h3 style="margin:0; font-size:16px;">
+                ج) المقررات الدراسية في هذه الجامعة المقارنة ({{ ref.course_reference_program.all|length }} مقرر — ملحق 5)
+            </h3>
+            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="paste-crs-{{ ref.pk }}">
+                + إضافة / لصق قائمة مقررات من Word
+            </button>
+        </div>
+
+        <div id="paste-crs-{{ ref.pk }}" style="display:none; margin-bottom:12px; background:#ffffff; padding:12px; border-radius:8px; border:1px solid var(--aq-border-strong);">
+            <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="bulk_paste_ref_courses">
+                <input type="hidden" name="ref_tab" value="{{ ref_tab }}">
+                <input type="hidden" name="ref_id" value="{{ ref.pk }}">
+                <label class="aq-label" style="font-size:13.5px;">
+                    الصق أسماء المقررات (كل مقرر في سطر، ويمكن كتابة الساعات اختيارياً بصيغة: <code>اسم المقرر | نظري | عملي</code>):
+                </label>
+                <textarea name="courses_bulk_text" class="aq-textarea" rows="4" placeholder="Programming Fundamentals | 3 | 1&#10;Database Systems | 3 | 1&#10;Computer Networks"></textarea>
+                <button type="submit" class="aq-btn aq-btn-success aq-btn-sm" style="margin-top:8px;">حفظ المقررات فوراً</button>
+            </form>
+        </div>
+
+        {% if ref.course_reference_program.all %}
+        <div style="display:flex; flex-wrap:wrap; gap:8px; max-height:210px; overflow-y:auto;">
+            {% for rc in ref.course_reference_program.all %}
+            <div style="background:#ffffff; border:1px solid var(--aq-border); border-radius:999px; padding:5px 12px; font-size:13px; display:inline-flex; align-items:center; gap:8px;">
+                <span><strong>{{ rc.course_name }}</strong> ({{ rc.theory_hours }}+{{ rc.practical_hours }})</span>
+                <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" style="margin:0; display:inline;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_ref_course">
+                    <input type="hidden" name="ref_tab" value="{{ ref_tab }}">
+                    <input type="hidden" name="item_id" value="{{ rc.pk }}">
+                    <button type="submit" style="border:none; background:none; color:var(--aq-rose-600); font-weight:800; cursor:pointer; padding:0 2px;" title="حذف">×</button>
+                </form>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p style="color:var(--aq-muted); font-size:13.5px; margin:0;">لم تُضف مقررات مقارنة بعد لهذه الجامعة.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+</section>
+{% endfor %}

@@ -1,0 +1,148 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}الخطوة 2: المرجعيات الأكاديمية المقارنة — {{ program.program_name }}{% endblock %}
+
+{% block content %}
+<div class="aq-guide-banner">
+    <strong>إرشاد سريع للدكتور الموصّف:</strong>
+    تغذي هذه الخطوة <strong>الملاحق (1 و 2 و 4 و 10 و 11)</strong> تلقائياً. اختر نوع المرجع من التبويبات الثلاثة أدناه، وبداخل كل مرجع يمكنك <strong>نسخ قائمة الأهداف أو المخرجات أو المقررات من ملف Word ولصقها دفعة واحدة</strong> وسيحوّلها النظام تلقائياً لصفوف منظمة!
+</div>
+
+<!-- التبويبات الثلاثة لأنواع المرجعيات -->
+<div class="aq-subtabs">
+    <a href="?tab=programs" class="aq-subtab {% if ref_tab == 'programs' %}is-active{% endif %}">
+        1. الجامعات والبرامج المقارنة
+        <span class="aq-badge {% if ref_tab == 'programs' %}aq-badge-warning{% else %}aq-badge-navy{% endif %}">{{ uni_refs|length }}</span>
+    </a>
+    <a href="?tab=nars" class="aq-subtab {% if ref_tab == 'nars' %}is-active{% endif %}">
+        2. المعايير الأكاديمية الوطنية (NARS)
+        <span class="aq-badge {% if ref_tab == 'nars' %}aq-badge-warning{% else %}aq-badge-navy{% endif %}">{{ nars_refs|length }}</span>
+    </a>
+    <a href="?tab=bodies" class="aq-subtab {% if ref_tab == 'bodies' %}is-active{% endif %}">
+        3. الهيئات والجمعيات الدولية (ABET / ACM)
+        <span class="aq-badge {% if ref_tab == 'bodies' %}aq-badge-warning{% else %}aq-badge-navy{% endif %}">{{ bodies_refs|length }}</span>
+    </a>
+</div>
+
+<!-- زر وصندوق إضافة مرجع جديد حسب التبويب النشط -->
+<section class="aq-card">
+    <div class="aq-card-head" style="margin-bottom:0; padding-bottom:0; border-bottom:none;">
+        <div>
+            {% if ref_tab == 'programs' %}
+            <h2>الجامعات والبرامج المرجعية المماثلة (ملحق 2 وملحق 4)</h2>
+            <p>أدخل 2 إلى 4 جامعات إقليمية أو دولية معتمدة لمقارنة الأهداف والمخرجات والساعات والمقررات معها</p>
+            {% elif ref_tab == 'nars' %}
+            <h2>المعايير الأكاديمية الوطنية المرجعية NARS (ملحق 10)</h2>
+            <p>أدخل وثيقة المعايير الوطنية المرجعية للتخصص ومخرجاتها لمواءمتها مع برنامجك</p>
+            {% else %}
+            <h2>إرشادات الهيئات والجمعيات العلمية الدولية ABET / ACM-IEEE (ملحق 1 وملحق 11)</h2>
+            <p>أدخل الهيئة الدولية المعتمدة ومعاييرها ومخرجاتها لمقارنتها مع مخرجات البرنامج</p>
+            {% endif %}
+        </div>
+        <button type="button" class="aq-btn aq-btn-primary" data-toggle-panel="aq-add-ref-form-box">
+            + إضافة {% if ref_tab == 'programs' %}جامعة مرجعية جديدة{% elif ref_tab == 'nars' %}معيار وطني (NARS){% else %}هيئة دولية (ABET / ACM){% endif %}
+        </button>
+    </div>
+
+    <div id="aq-add-ref-form-box" style="display:none; margin-top:20px; padding-top:20px; border-top:1px solid var(--aq-border);">
+        <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_reference">
+            <input type="hidden" name="ref_tab" value="{{ ref_tab }}">
+            <input type="hidden" name="reference_type" value="{{ ref_tab }}">
+
+            <div class="aq-grid-3">
+                <div class="aq-field">
+                    <label class="aq-label">
+                        {% if ref_tab == 'programs' %}اسم الجامعة المرجعية *{% elif ref_tab == 'nars' %}مسمى وثيقة المعيار الوطني *{% else %}اسم الهيئة / الجمعية الدولية *{% endif %}
+                    </label>
+                    <input type="text" name="university_name" class="aq-input" placeholder="{% if ref_tab == 'programs' %}مثال: الجامعة الأردنية{% elif ref_tab == 'nars' %}مثال: المعايير الوطنية لتكنولوجيا المعلومات NARS{% else %}مثال: ABET Computing Accreditation Commission{% endif %}" required>
+                </div>
+
+                <div class="aq-field">
+                    <label class="aq-label">جهة الاعتماد / رمز المعيار</label>
+                    <input type="text" name="program_accrediting_body" class="aq-input" placeholder="مثال: ABET / CAQA / IEEE-ACM">
+                </div>
+
+                <div class="aq-field">
+                    <label class="aq-label">الدولة</label>
+                    <input type="text" name="country" class="aq-input" placeholder="مثال: الأردن / الولايات المتحدة / اليمن">
+                </div>
+
+                {% if ref_tab == 'programs' %}
+                <div class="aq-field">
+                    <label class="aq-label">الكلية</label>
+                    <input type="text" name="faculty" class="aq-input" placeholder="مثال: كلية الملك عبدالله الثاني لتكنولوجيا المعلومات">
+                </div>
+
+                <div class="aq-field">
+                    <label class="aq-label">القسم / اسم البرنامج المقارن</label>
+                    <input type="text" name="department" class="aq-input" placeholder="مثال: بكالوريوس أنظمة المعلومات الحاسوبية">
+                </div>
+
+                <div class="aq-field">
+                    <label class="aq-label">إجمالي الساعات المعتمدة للتخرج</label>
+                    <input type="number" name="total_credit_hours" class="aq-input" placeholder="مثال: 132">
+                </div>
+
+                <div class="aq-field">
+                    <label class="aq-label">مدة الدراسة</label>
+                    <input type="text" name="study_duration" class="aq-input" placeholder="مثال: 4 سنوات">
+                </div>
+
+                <div class="aq-field">
+                    <label class="aq-label">نظام الدراسة</label>
+                    <input type="text" name="study_system" class="aq-input" placeholder="مثال: ساعات معتمدة — فصلي">
+                </div>
+                {% endif %}
+
+                <div class="aq-field">
+                    <label class="aq-label">الدرجة العلمية</label>
+                    <select name="degree_type" class="aq-select">
+                        {% for val, lbl in spec_degree_choices %}
+                        <option value="{{ val }}" {% if spec.degree_type == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="aq-grid-2">
+                <div class="aq-field">
+                    <label class="aq-label">الرابط الإلكتروني المرجعي (URL — اختياري)</label>
+                    <input type="text" name="url" class="aq-input" dir="ltr" placeholder="https://...">
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">أبرز أوجه الاستفادة والمقارنة (ملحق 1 و 2)</label>
+                    <input type="text" name="program_takeaways" class="aq-input" placeholder="مثال: الاستفادة من هيكلة مسار الأمن السيبراني وتوزيع الساعات العملية...">
+                </div>
+            </div>
+
+            <button type="submit" class="aq-btn aq-btn-success">حفظ المرجع والبدء بإدخال بنوده</button>
+        </form>
+    </div>
+</section>
+
+<!-- عرض قائمة المراجع الخاصة بالتبويب الحالي -->
+{% if ref_tab == 'programs' %}
+    {% with active_refs=uni_refs %}
+        {% include "program_specs/portal/_ref_cards_list.html" %}
+    {% endwith %}
+{% elif ref_tab == 'nars' %}
+    {% with active_refs=nars_refs %}
+        {% include "program_specs/portal/_ref_cards_list.html" %}
+    {% endwith %}
+{% else %}
+    {% with active_refs=bodies_refs %}
+        {% include "program_specs/portal/_ref_cards_list.html" %}
+    {% endwith %}
+{% endif %}
+
+<div class="aq-step-footer-nav">
+    <a href="{% url 'program_specs:wizard_step' spec.pk 1 %}" class="aq-btn aq-btn-outline">
+        &rarr; الخطوة 1: بيانات الوثيقة
+    </a>
+    <a href="{% url 'program_specs:wizard_step' spec.pk 3 %}" class="aq-btn aq-btn-primary aq-btn-lg">
+        المتابعة إلى الخطوة 3 (الأهداف والمخرجات ومصفوفات المواءمة) &larr;
+    </a>
+</div>
+{% endblock %}

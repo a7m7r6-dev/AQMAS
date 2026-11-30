@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ('app1', '0001_initial'),
+        ('academic_structure', '0001_initial'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
@@ -31,9 +31,9 @@ class Migration(migrations.Migration):
                 ('office_location', models.CharField(blank=True, max_length=150, null=True, verbose_name='موقع المكتب')),
                 ('office_hours', models.CharField(blank=True, max_length=255, null=True, verbose_name='الساعات المكتبية (Office Hours)')),
                 ('role', models.CharField(choices=[('qa_dean', 'عميد مركز التطوير وضمان الجودة (QA Dean)'), ('qa_officer', 'ضابط الجودة / المراجع (QA Officer)'), ('head_of_department', 'رئيس القسم / منسق البرنامج'), ('program_specifier', 'لجنة توصيف البرنامج (Specifier)'), ('course_instructor', 'أستاذ / موصّف المقرر (Instructor)')], default='course_instructor', max_length=30, verbose_name='الدور (Role)')),
-                ('academic_unit', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='staff', to='app1.academicunit', verbose_name='الوحدة الأكاديمية (نطاق الصلاحية)')),
-                ('assigned_courses', models.ManyToManyField(blank=True, related_name='instructors', to='app1.course', verbose_name='المقررات المسندة (للأستاذ)')),
-                ('assigned_programs', models.ManyToManyField(blank=True, related_name='specifiers', to='app1.academicprogram', verbose_name='البرامج المسندة (للموصّف)')),
+                ('academic_unit', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='staff', to='academic_structure.academicunit', verbose_name='الوحدة الأكاديمية (نطاق الصلاحية)')),
+                ('assigned_courses', models.ManyToManyField(blank=True, related_name='instructors', to='academic_structure.course', verbose_name='المقررات المسندة (للأستاذ)')),
+                ('assigned_programs', models.ManyToManyField(blank=True, related_name='specifiers', to='academic_structure.academicprogram', verbose_name='البرامج المسندة (للموصّف)')),
                 ('created_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='%(app_label)s_%(class)s_created', to=settings.AUTH_USER_MODEL, verbose_name='أُنشئ بواسطة')),
                 ('updated_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='%(app_label)s_%(class)s_updated', to=settings.AUTH_USER_MODEL, verbose_name='عُدِّل بواسطة')),
                 ('user', models.OneToOneField(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='academic_staff', to=settings.AUTH_USER_MODEL, verbose_name='حساب المستخدم')),

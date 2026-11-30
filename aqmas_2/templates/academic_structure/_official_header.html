@@ -1,0 +1,58 @@
+{% load static %}
+{% firstof ssot_country_ar institution.country_name_ar as hdr_country_ar %}
+{% firstof ssot_ministry_ar institution.ministry_name_ar as hdr_ministry_ar %}
+{% firstof ssot_university_ar institution.university_name_ar aqmas_university_name university.arabic_name univ.arabic_name as hdr_univ_ar %}
+{% firstof ssot_country_en institution.country_name_en as hdr_country_en %}
+{% firstof ssot_ministry_en institution.ministry_name_en as hdr_ministry_en %}
+{% firstof ssot_university_en institution.university_name_en aqmas_university_name_en university.english_name univ.english_name as hdr_univ_en %}
+{% firstof doc_banner_badge ssot_council_ar institution.accreditation_council_ar as resolved_banner_badge %}
+<table class="official-header-table" style="width: 100%; border-collapse: collapse; margin-bottom: 10px; border: none !important; direction: rtl;">
+    <tr style="background: transparent !important;">
+        <td style="width: 33%; text-align: right; vertical-align: middle; border: none !important; padding: 4px; font-size: 13px; font-weight: 700; line-height: 1.75; color: #0f172a;">
+            {% if hdr_country_ar %}{{ hdr_country_ar }}<br>{% endif %}
+            {% if hdr_ministry_ar %}{{ hdr_ministry_ar }}<br>{% endif %}
+            {% if hdr_univ_ar %}{{ hdr_univ_ar }}<br>{% endif %}
+            {% if faculty.arabic_name %}{{ faculty.arabic_name }}<br>{% endif %}
+            {% firstof department.arabic_name dept.arabic_name %}
+        </td>
+        <td style="width: 34%; text-align: center; vertical-align: middle; border: none !important; padding: 4px; background: transparent !important;">
+            {% if ssot_calligraphy_b64 %}
+                <img src="{{ ssot_calligraphy_b64 }}" {% if aqmas_ministry_logo_url %}data-logo-url="{{ aqmas_ministry_logo_url }}"{% endif %} alt="{{ hdr_country_ar|default:'شعار الوزارة' }}" style="max-height: 39px; max-width: 160px; object-fit: contain; display: block; margin: 0 auto 4px auto;">
+            {% elif aqmas_ministry_logo_url %}
+                <img src="{{ aqmas_ministry_logo_url }}" alt="{{ hdr_country_ar|default:'شعار الوزارة' }}" style="max-height: 39px; max-width: 160px; object-fit: contain; display: block; margin: 0 auto 4px auto;">
+            {% elif calligraphy_b64 %}
+                <img src="{{ calligraphy_b64 }}" alt="{{ hdr_country_ar|default:'شعار الوزارة' }}" style="max-height: 39px; max-width: 160px; object-fit: contain; display: block; margin: 0 auto 4px auto;">
+            {% else %}
+                <img src="{% static 'images/republic_calligraphy.jpg' %}" alt="{{ hdr_country_ar|default:'شعار الوزارة' }}" style="max-height: 39px; max-width: 160px; object-fit: contain; display: block; margin: 0 auto 4px auto;">
+            {% endif %}
+            {% if ssot_logo_b64 %}
+                <img src="{{ ssot_logo_b64 }}" {% if aqmas_university_logo_url %}data-logo-url="{{ aqmas_university_logo_url }}"{% endif %} alt="{{ hdr_univ_ar|default:'شعار الجامعة' }}" style="max-height: 95px; max-width: 95px; object-fit: contain; display: block; margin: 0 auto;">
+            {% elif aqmas_university_logo_url %}
+                <img src="{{ aqmas_university_logo_url }}" alt="{{ hdr_univ_ar|default:'شعار الجامعة' }}" style="max-height: 95px; max-width: 95px; object-fit: contain; display: block; margin: 0 auto;">
+            {% elif logo_b64 %}
+                <img src="{{ logo_b64 }}" alt="{{ hdr_univ_ar|default:'شعار الجامعة' }}" style="max-height: 95px; max-width: 95px; object-fit: contain; display: block; margin: 0 auto;">
+            {% else %}
+                <img src="{% static 'images/al_yemenia.png' %}" alt="{{ hdr_univ_ar|default:'شعار الجامعة' }}" style="max-height: 95px; max-width: 95px; object-fit: contain; display: block; margin: 0 auto;">
+            {% endif %}
+        </td>
+        <td style="width: 33%; text-align: left; direction: ltr; vertical-align: middle; border: none !important; padding: 4px; font-size: 12.5px; font-weight: 700; line-height: 1.55; color: #0f172a;">
+            {% if hdr_country_en %}{{ hdr_country_en }}<br>{% endif %}
+            {% if hdr_ministry_en %}{{ hdr_ministry_en }}<br>{% endif %}
+            {% if hdr_univ_en %}{{ hdr_univ_en }}<br>{% endif %}
+            {% if faculty.english_name %}{{ faculty.english_name }}<br>{% endif %}
+            {% firstof department.english_name dept.english_name %}
+        </td>
+    </tr>
+</table>
+<div style="height: 2px; background: linear-gradient(to right, #1e3a8a, #2563eb, #1e3a8a); margin: 8px 0 16px 0; border-radius: 2px;"></div>
+<div style="background-color: #1e3a8a; color: #ffffff; border-radius: 8px; padding: 16px 20px; text-align: center; margin-bottom: 18px; box-shadow: 0 3px 8px rgba(30, 58, 138, 0.15);">
+    <h1 style="margin: 0 0 6px 0; font-size: 20px; font-weight: 800; color: #ffffff; font-family: 'Segoe UI', 'Cairo', Tahoma, Arial, sans-serif;">{{ doc_banner_title }}</h1>
+    {% if doc_banner_subtitle %}
+    <h2 style="margin: 0 0 10px 0; font-size: 14.5px; font-weight: 500; color: #e0e7ff; font-family: 'Segoe UI', 'Cairo', Tahoma, Arial, sans-serif;">{{ doc_banner_subtitle }}</h2>
+    {% endif %}
+    {% if resolved_banner_badge %}
+    <div>
+        <span style="display: inline-block; background-color: rgba(255, 255, 255, 0.15); border: 1px solid rgba(255, 255, 255, 0.3); color: #ffffff; padding: 4px 16px; border-radius: 20px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.3px;">{{ resolved_banner_badge }}</span>
+    </div>
+    {% endif %}
+</div>

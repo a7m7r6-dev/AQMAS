@@ -4,359 +4,104 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>بوابة الوصول الأكاديمي — AQMAS</title>
-    <link rel="stylesheet" href="{% static 'css/thmanyah-fonts.css' %}">
-    <link rel="stylesheet" href="{% static 'css/aqmas-design-system.css' %}">
-    <style>
-        :root {
-            --auth-primary: #1e3a8a;
-            --auth-primary-hover: #172554;
-            --auth-accent: #d97706;
-            --auth-bg-deep: #061325;
-            --auth-card-bg: #ffffff;
-            --auth-border: #e2e8f0;
-            --auth-text-main: #0f172a;
-            --auth-text-sub: #475569;
-        }
-
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            margin: 0;
-            padding: 0;
-            font-family: var(--font-sans);
-            background-color: var(--auth-bg-deep);
-            color: var(--auth-text-main);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-            overflow-x: hidden;
-        }
-
-        /* لمسة خلفية إبداعية راقية (Creative Ambient Glow & Mesh) */
-        .ambient-bg {
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: 
-                radial-gradient(circle at 15% 20%, rgba(30, 58, 138, 0.45) 0%, transparent 45%),
-                radial-gradient(circle at 85% 80%, rgba(14, 116, 144, 0.3) 0%, transparent 45%),
-                radial-gradient(circle at 50% 50%, rgba(15, 23, 42, 0.95) 0%, #061325 100%);
-            z-index: 1;
-        }
-
-        .ambient-grid {
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background-image: linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-                              linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-            background-size: 32px 32px;
-            z-index: 2;
-            pointer-events: none;
-        }
-
-        .auth-container {
-            position: relative;
-            z-index: 10;
-            width: 100%;
-            max-width: 480px;
-            padding: 20px;
-            margin: auto;
-        }
-
-        .auth-card {
-            background: var(--auth-card-bg);
-            border-radius: 18px;
-            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.1);
-            overflow: hidden;
-            position: relative;
-            animation: cardFadeIn 0.35s ease-out;
-        }
-
-        @keyframes cardFadeIn {
-            from {
-                opacity: 0;
-                transform: translateY(12px) scale(0.98);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0) scale(1);
-            }
-        }
-
-        /* الشريط اللوني العلوي المميز */
-        .card-top-accent {
-            height: 5px;
-            background: linear-gradient(90deg, #1e3a8a 0%, #2563eb 60%, #d97706 100%);
-        }
-
-        .card-body {
-            padding: 32px 30px;
-        }
-
-        /* الترويسة والشعار الأكاديمي */
-        .brand-header {
-            text-align: center;
-            margin-bottom: 24px;
-        }
-
-        .brand-emblem {
-            width: 52px;
-            height: 52px;
-            margin: 0 auto 12px;
-            border-radius: 12px;
-            background: linear-gradient(135deg, #0f2942 0%, #1e3a8a 100%);
-            color: #ffffff;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-family: var(--font-display);
-            font-size: 21px;
-            font-weight: 900;
-            letter-spacing: 1px;
-            box-shadow: 0 8px 20px rgba(30, 58, 138, 0.35);
-            border: 1.5px solid rgba(217, 119, 6, 0.4);
-        }
-
-        .brand-title {
-            font-family: var(--font-display);
-            font-size: 19px;
-            font-weight: 800;
-            color: #0f2942;
-            margin: 0 0 4px 0;
-        }
-
-        .brand-subtitle {
-            font-size: 12px;
-            color: var(--auth-text-sub);
-            margin: 0;
-            letter-spacing: 0.3px;
-        }
-
-        /* المفتاح التحويلي الإبداعي (Creative Segmented Tabs) */
-        .auth-switch-pill {
-            display: flex;
-            background: #f1f5f9;
-            border-radius: 12px;
-            padding: 4px;
-            margin-bottom: 24px;
-            position: relative;
-            border: 1px solid #e2e8f0;
-        }
-
-        .switch-btn {
-            flex: 1;
-            padding: 10px 14px;
-            font-size: 13.5px;
-            font-weight: 700;
-            color: #64748b;
-            background: transparent;
-            border: none;
-            border-radius: 9px;
-            cursor: pointer;
-            transition: all 0.22s ease;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 7px;
-            font-family: var(--font-sans);
-        }
-
-        .switch-btn:hover {
-            color: #1e3a8a;
-        }
-
-        .switch-btn.active {
-            background: #ffffff;
-            color: #1e3a8a;
-            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
-        }
-
-        /* رسائل النظام */
-        .feedback-alert {
-            padding: 11px 16px;
-            border-radius: 8px;
-            font-size: 13px;
-            font-weight: 600;
-            margin-bottom: 20px;
-            line-height: 1.5;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .feedback-alert.error {
-            background: #fef2f2;
-            border: 1px solid #fecaca;
-            color: #991b1b;
-        }
-
-        .feedback-alert.success {
-            background: #f0fdf4;
-            border: 1px solid #bbf7d0;
-            color: #166534;
-        }
-
-        /* نماذج الإدخال */
-        .tab-panel {
-            display: none;
-        }
-
-        .tab-panel.active {
-            display: block;
-            animation: panelFade 0.2s ease-out;
-        }
-
-        @keyframes panelFade {
-            from { opacity: 0; transform: translateY(4px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        .field-group {
-            margin-bottom: 14px;
-        }
-
-        .field-group label {
-            display: block;
-            font-size: 12.5px;
-            font-weight: 700;
-            color: #334155;
-            margin-bottom: 6px;
-        }
-
-        .field-input, .field-select {
-            width: 100%;
-            height: 42px;
-            padding: 8px 12px;
-            border: 1.5px solid var(--auth-border);
-            border-radius: 8px;
-            font-size: 13.5px;
-            font-family: var(--font-sans);
-            color: #0f172a;
-            background: #f8fafc;
-            transition: all 0.2s ease;
-        }
-
-        .field-input:focus, .field-select:focus {
-            outline: none;
-            background: #ffffff;
-            border-color: #2563eb;
-            box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.12);
-        }
-
-        .field-row-2 {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 12px;
-        }
-
-        /* الأزرار الرئيسية */
-        .submit-btn {
-            width: 100%;
-            height: 44px;
-            background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%);
-            color: #ffffff;
-            border: none;
-            border-radius: 9px;
-            font-size: 14px;
-            font-weight: 800;
-            font-family: var(--font-sans);
-            cursor: pointer;
-            transition: all 0.2s ease;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            box-shadow: 0 4px 14px rgba(30, 58, 138, 0.3);
-            margin-top: 6px;
-        }
-
-        .submit-btn:hover {
-            background: linear-gradient(135deg, #172554 0%, #1e3a8a 100%);
-            box-shadow: 0 6px 18px rgba(30, 58, 138, 0.4);
-            transform: translateY(-1px);
-        }
-
-        .submit-btn:active {
-            transform: translateY(0);
-        }
-
-        .card-footer-hint {
-            text-align: center;
-            font-size: 11.5px;
-            color: #64748b;
-            margin-top: 14px;
-        }
-    </style>
+    <title>تسجيل الدخول — {{ ssot_university_ar|default:"نظام الجودة والاعتماد الأكاديمي AQMAS" }}</title>
+    <link rel="stylesheet" href="{% static 'css/aqmas_portal.css' %}">
 </head>
-<body>
-    <div class="ambient-bg"></div>
-    <div class="ambient-grid"></div>
-
-    <div class="auth-container">
-        <div class="auth-card">
-            <div class="card-top-accent"></div>
-            <div class="card-body">
-
-                <!-- رأس البطاقة والشعار -->
-                <div class="brand-header">
-                    {% if aqmas_university_logo_url %}
-                        <img src="{{ aqmas_university_logo_url }}" alt="شعار الجامعة" style="max-height: 62px; max-width: 140px; object-fit: contain; margin: 0 auto 10px; display: block;">
-                    {% else %}
-                        <div class="brand-emblem">AQ</div>
-                    {% endif %}
-                    <h1 class="brand-title">نظام إدارة وضمان الجودة الأكاديمية</h1>
-                    <p class="brand-subtitle">AQMAS • {% if aqmas_university_name %}{{ aqmas_university_name }} — {% endif %}{{ aqmas_qa_center_name|default:"مركز التطوير وضمان الجودة" }}</p>
-                </div>
-
-                <!-- التنبيهات والإشعارات -->
-                {% if messages %}
-                    {% for msg in messages %}
-                    <div class="feedback-alert {% if msg.tags == 'error' %}error{% else %}success{% endif %}">
-                        {{ msg }}
-                    </div>
-                    {% endfor %}
+<body class="aq-login-body">
+    <main class="aq-login-shell">
+        <section class="aq-login-brand-pane">
+            <div class="aq-login-crest-row">
+                {% if ssot_logo_b64 %}
+                <img src="{{ ssot_logo_b64 }}" alt="شعار الجامعة" class="aq-login-logo">
+                {% elif aqmas_university_logo_url %}
+                <img src="{{ aqmas_university_logo_url }}" alt="شعار الجامعة" class="aq-login-logo">
                 {% endif %}
+                <div>
+                    <div class="aq-kicker">{{ ssot_country_ar }} — {{ ssot_ministry_ar }}</div>
+                    <h1 class="aq-login-univ">{{ ssot_university_ar|default:"الجامعة" }}</h1>
+                    <p class="aq-login-center">{{ ssot_qa_center_ar }}</p>
+                </div>
+            </div>
+
+            <div class="aq-login-hero-copy">
+                <span class="aq-pill-gold">{{ ssot_council_ar }}</span>
+                <h2>بوابة إعداد ومواءمة وثائق توصيف البرامج الأكاديمية</h2>
+                <p>
+                    مساحة عمل تفاعلية مبسّطة مخصصة لأعضاء هيئة التدريس ولجان التوصيف الأكاديمي؛
+                    ترشدك خطوة بخطوة لإعداد وثيقة توصيف البرنامج ومصفوفات المواءمة والملاحق الـ 19 المعتمدة.
+                </p>
+                <ul class="aq-login-highlights">
+                    <li>معالج مرشد من 5 خطوات واضحة بدون تعقيد تقني</li>
+                    <li>خريطة منهج تفاعلية بالنقرة الواحدة وحفظ تلقائي فوري</li>
+                    <li>فحص ذكي لبوابات الجودة الـ 5 وتصدير رسمي (PDF / Word / ZIP)</li>
+                </ul>
+            </div>
+
+            <div class="aq-login-brand-footer">
+                {% if ssot_active_academic_year %}
+                <span>العام الجامعي الفعّال: <strong>{{ ssot_active_academic_year }}</strong></span>
+                {% endif %}
+                <span>نظام AQMAS لإدارة الجودة والاعتماد الأكاديمي</span>
+            </div>
+        </section>
+
+        <section class="aq-login-form-pane">
+            <div class="aq-login-card">
+                <div class="aq-login-card-head">
+                    <h2>مرحباً بك، تسجيل الدخول</h2>
+                    <p>أدخل بيانات حسابك الأكاديمي للمتابعة إلى بوابة توصيف البرامج</p>
+                </div>
 
                 {% if error_message %}
-                <div class="feedback-alert error">
-                    {{ error_message }}
+                <div class="aq-alert aq-alert-danger" role="alert">
+                    <strong>تنبيه:</strong> {{ error_message }}
                 </div>
                 {% endif %}
 
-                <!-- واجهة تسجيل الدخول المركزي -->
-                <div class="tab-panel active" id="panelLogin">
-                    <form method="post" action="{% url 'aqmas_login' %}">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="login">
-                        <div class="field-group">
-                            <label>اسم المستخدم أو البريد المؤسسي</label>
-                            <input type="text" name="username" class="field-input" placeholder="أدخل اسم المستخدم" required autofocus>
-                        </div>
-                        <div class="field-group" style="margin-bottom: 22px;">
-                            <label>كلمة المرور</label>
-                            <input type="password" name="password" class="field-input" placeholder="••••••••" required>
-                        </div>
-                        <button type="submit" class="submit-btn">
-                            تسجيل الدخول إلى البوابة
-                        </button>
-                        <div class="card-footer-hint">
-                            تُدار الحسابات والصلاحيات مركزياً بواسطة إدارة مركز التطوير وضمان الجودة (SSOT).
-                        </div>
-                    </form>
-                </div>
+                <form method="post" action="{% url 'aqmas_login' %}" class="aq-login-form" novalidate>
+                    {% csrf_token %}
+                    {% if next %}
+                    <input type="hidden" name="next" value="{{ next }}">
+                    {% endif %}
 
+                    <div class="aq-field">
+                        <label for="id_username" class="aq-label">اسم المستخدم</label>
+                        <input
+                            type="text"
+                            id="id_username"
+                            name="username"
+                            value="{{ username_val }}"
+                            class="aq-input aq-input-lg"
+                            placeholder="اكتب اسم المستخدم هنا..."
+                            autocomplete="username"
+                            autofocus
+                            required
+                        >
+                    </div>
+
+                    <div class="aq-field">
+                        <label for="id_password" class="aq-label">كلمة المرور</label>
+                        <input
+                            type="password"
+                            id="id_password"
+                            name="password"
+                            class="aq-input aq-input-lg"
+                            placeholder="••••••••"
+                            autocomplete="current-password"
+                            required
+                        >
+                    </div>
+
+                    <button type="submit" class="aq-btn aq-btn-primary aq-btn-block aq-btn-lg">
+                        الدخول إلى بوابة توصيف البرامج
+                    </button>
+                </form>
+
+                <div class="aq-login-admin-link">
+                    <a href="{% url 'admin:index' %}">الدخول عبر لوحة الإدارة المتقدمة (Django Admin) &larr;</a>
+                </div>
             </div>
-        </div>
-    </div>
+        </section>
+    </main>
 </body>
 </html>

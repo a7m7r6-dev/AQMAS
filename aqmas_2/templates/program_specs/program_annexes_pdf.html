@@ -1,0 +1,901 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مجلد الملاحق المرجعية لوثيقة البرنامج (ملحق 1 – 19) - {{ program.program_name }}</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', 'Cairo', Tahoma, Arial, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            line-height: 1.6;
+            font-size: 11.5px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        h1, .annex-header, .annex-title, h2, h3, .note-box {
+            font-family: 'Segoe UI', 'Cairo', Tahoma, Arial, sans-serif;
+        }
+        .action-bar {
+            position: sticky; top: 0; z-index: 1000;
+            background: linear-gradient(135deg, #1e3a8a, #1b3b6f);
+            color: white; padding: 12px 24px;
+            box-shadow: 0 4px 15px rgba(30, 58, 138, 0.25);
+            border-bottom: 2px solid #2563eb;
+        }
+        .action-top {
+            display: flex; align-items: center; justify-content: space-between;
+            flex-wrap: wrap; gap: 10px; margin-bottom: 10px;
+        }
+        .action-top h1 { font-size: 15px; font-weight: 800; }
+        .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+        .btn {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 7px 14px; border-radius: 6px; font-weight: 700;
+            font-size: 12px; cursor: pointer; text-decoration: none; border: none;
+        }
+        .btn-print { background: linear-gradient(135deg, #10b981, #059669); color: white; }
+        .btn-spec { background: linear-gradient(135deg, #3b82f6, #1d4ed8); color: white; }
+        .btn-portal { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; }
+        .btn-admin { background: rgba(255,255,255,0.15); color: white; border: 1px solid rgba(255,255,255,0.3); }
+        .annex-filter-bar {
+            display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px;
+            border-top: 1px solid rgba(255,255,255,0.2);
+        }
+        .chip {
+            padding: 4px 10px; border-radius: 4px; font-size: 11px; font-weight: 700;
+            text-decoration: none; color: #e2e8f0; background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2); transition: 0.15s;
+        }
+        .chip:hover, .chip.active {
+            background: #38bdf8; color: #0f172a; border-color: #38bdf8;
+        }
+        .document-wrapper {
+            max-width: 1140px; margin: 20px auto; background: white;
+            padding: 34px 42px; box-shadow: 0 5px 25px rgba(0,0,0,0.08);
+            border: 1px solid #cbd5e1; border-radius: 4px;
+        }
+        .annex-block { margin-bottom: 32px; page-break-after: always; }
+        .annex-block:last-child { page-break-after: auto; }
+        .annex-header {
+            background: #1e3a8a;
+            color: white; padding: 10px 16px; border-radius: 6px;
+            font-size: 14px; font-weight: 700; margin-bottom: 12px;
+            display: flex; align-items: center; justify-content: space-between;
+        }
+        .annex-badge {
+            background: #ffffff; color: #1e3a8a; padding: 3px 12px;
+            border-radius: 20px; font-size: 12px; font-weight: 800;
+        }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 10.5px; }
+        th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: right; vertical-align: middle; }
+        th { background: #f1f5f9; color: #0f172a; font-weight: 700; }
+        .th-dark { background: #1e3a8a; color: white; font-weight: 700; text-align: center; }
+        .text-center { text-align: center !important; }
+        .text-left { text-align: left !important; direction: ltr !important; }
+        .bold { font-weight: 700; }
+        .check-cell { color: #059669; font-weight: 900; font-size: 13px; text-align: center !important; background: #ecfdf5; }
+        .badge-code {
+            display: inline-block; background: #f1f5f9; color: #0f172a;
+            font-family: Consolas, monospace; font-weight: 800;
+            padding: 2px 6px; border-radius: 3px; border: 1px solid #cbd5e1;
+        }
+        .panel-box {
+            background: #f8fafc; border: 1px solid #cbd5e1;
+            border-right: 4px solid #1e3a8a; padding: 10px 14px;
+            border-radius: 4px; margin-bottom: 10px;
+        }
+        @media print {
+            .action-bar { display: none !important; }
+            .document-wrapper { max-width: 100% !important; margin: 0 !important; padding: 0 !important; border: none !important; box-shadow: none !important; }
+        }
+    </style>
+</head>
+<body>
+    <div class="action-bar">
+        <div class="action-top">
+            <h1>📚 الملاحق المرجعية الرسمية لوثيقة توصيف البرنامج (ملحق 1 – ملحق 19) | {{ program.program_name }} ({{ program.program_code }})</h1>
+            <div class="btn-group">
+                <button class="btn btn-print" style="background: #3b82f6; color: #fff;" onclick="window.print()">🖨️ طباعة الملحق المعروض (PDF)</button>
+                {% if selected_annex and selected_annex != 'all' %}
+                <a href="{% url 'export_single_annex' spec.pk selected_annex %}" class="btn" style="background:#ef4444; color:#fff;">📥 تحميل {{ selected_annex_title|default:"هذا الملحق" }} Word (.docx)</a>
+                {% endif %}
+                <a href="{% url 'export_program_annexes' spec.pk %}" class="btn" style="background:#2563eb; color:#fff;">📥 كامل الملحقات في ملف Word</a>
+                <a href="{% url 'export_program_annexes_zip' spec.pk %}" class="btn" style="background:#ffffff; color:#1e3a8a;">🗂️ مجلد الملاحق المنفصلة (.zip)</a>
+                <a href="{% url 'academic_structure:program_specification_detail' program.pk %}" class="btn btn-spec">📄 توصيف البرنامج (CAQA-T3)</a>
+                <a href="{% url 'program_specs:wizard_step' spec.pk 5 %}" class="btn" style="background:#059669; color:#fff;">معالج التوصيف التفاعلي</a>
+                <a href="{% url 'admin:program_specs_programspecification_change' spec.pk %}" class="btn btn-admin">صفحة التوصيف (Admin)</a>
+                <a href="{% url 'admin:index' %}" class="btn btn-admin" style="background:#475569; color:#fff;">⚙️ لوحة الإدارة</a>
+            </div>
+        </div>
+
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.2);">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <label style="font-size: 13px; font-weight: 700; color: #f8fafc; white-space: nowrap;">انتقال سريع للملحق بالاسم الكامل:</label>
+                <select onchange="if(this.value) window.location.href='?annex='+this.value;" style="padding: 6px 14px; font-size: 12.5px; font-family: inherit; font-weight: 700; border-radius: 6px; border: 1px solid #38bdf8; background: #ffffff; color: #0f172a; max-width: 650px;">
+                    <option value="all" {% if selected_annex == 'all' %}selected{% endif %}>📚 عرض وطباعة جميع الملاحق (1–19)</option>
+                    {% for item in annex_catalog %}
+                        <option value="{{ item.id }}" {% if selected_annex == item.id %}selected{% endif %}>{{ item.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% if selected_annex and selected_annex != 'all' %}
+                <a href="?annex=all" style="font-size: 12px; color: #fef08a; font-weight: 700; text-decoration: underline;">↺ العودة لعرض كافة الملاحق المجمعة (1–19)</a>
+            {% endif %}
+        </div>
+
+        <div class="annex-filter-bar" style="margin-top: 8px;">
+            <a href="?annex=all" class="chip {% if selected_annex == 'all' %}active{% endif %}">📚 عرض وطباعة جميع الملاحق (1–19)</a>
+            {% for item in annex_catalog %}
+                <a href="?annex={{ item.id }}" class="chip {% if selected_annex == item.id %}active{% endif %}" title="{{ item.title }}">{{ item.title }}</a>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="document-wrapper">
+        {% if selected_annex and selected_annex != 'all' and selected_annex_title %}
+        <div style="margin-bottom: 18px; padding: 12px 18px; background: #f0fdf4; border: 1.5px solid #10b981; border-radius: 6px; display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 14px; font-weight: 800; color: #065f46;">📌 عرض مستقل خاص بـ: {{ selected_annex_title }}</span>
+            <a href="?annex=all" class="btn" style="background: #1e3a8a; color: #fff; font-size: 11.5px;">عرض كافة الملاحق المجمعة</a>
+        </div>
+        {% endif %}
+        {% include 'academic_structure/_official_header.html' with doc_banner_title=program.program_name doc_banner_subtitle="مجلد الملاحق المرجعية لوثيقة توصيف البرنامج الأكاديمي (Annexes 1 – 19)" doc_banner_badge="CAQA - Yemen Accredited Program Annexes" %}
+
+        <!-- ==================== ملحق 1 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '1' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (1): إرشادات الهيئات الدولية والجمعيات العلمية المحكمة</span>
+                <span class="annex-badge">Annex 1</span>
+            </div>
+            {% for br in bodies_refs %}
+            <div class="panel-box">
+                <p>يستند برنامج <strong>{{ program.program_name }}</strong> إلى <strong>{{ br.university_name|default:br.program_accrediting_body }}</strong>{% if br.program_takeaways %}: {{ br.program_takeaways }}{% endif %}</p>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th colspan="4" class="th-dark">{{ br.university_name|default:br.program_accrediting_body }}{% if br.faculty %} — {{ br.faculty }}{% endif %}{% if br.country %} ({{ br.country }}){% endif %}{% if br.url %} | {{ br.url }}{% endif %}</th>
+                    </tr>
+                    <tr>
+                        <th style="width: 8%;" class="text-center">الرمز</th>
+                        <th style="width: 18%;">المجال (Domain)</th>
+                        <th>نص المعيار المرجعي الدولي</th>
+                        <th style="width: 12%;" class="text-center">المستوى</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for lo in br.learning_outcomes.all %}
+                    <tr>
+                        <td class="text-center"><span class="badge-code">{{ lo.outcome_code }}</span></td>
+                        <td>{{ lo.get_pilos_type_display }}</td>
+                        <td class="text-left">{{ lo.outcome_text }}</td>
+                        <td class="text-center">Standard</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% empty %}
+            <div class="panel-box">
+                <p>لا توجد معايير هيئات دولية مسجلة لبرنامج <strong>{{ program.program_name }}</strong> في قاعدة البيانات.</p>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 2 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '2' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (2): البرامج الأكاديمية المرجعية المقارنة ({{ uni_refs|length }} برنامجاً)</span>
+                <span class="annex-badge">Annex 2</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 5%;">م.</th>
+                        <th style="width: 24%;">اسم الجامعة المرجعية (Reference University)</th>
+                        <th style="width: 18%;">الكلية والقسم</th>
+                        <th class="text-center" style="width: 10%;">الدولة</th>
+                        <th class="text-center" style="width: 10%;">الساعات المعتمدة</th>
+                        <th class="text-center" style="width: 12%;">مدة ونظام الدراسة</th>
+                        <th>الرابط والملاحظات المرجعية</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in uni_refs %}
+                    <tr>
+                        <td class="text-center bold">{{ forloop.counter }}</td>
+                        <td class="text-left bold">{{ u.university_name }}</td>
+                        <td class="text-left">{{ u.faculty }} / {{ u.department }}</td>
+                        <td class="text-center">{{ u.country }}</td>
+                        <td class="text-center bold">{{ u.total_credit_hours }}</td>
+                        <td class="text-center">{{ u.study_duration }} ({{ u.study_system }})</td>
+                        <td class="text-left">{{ u.program_Takeaways }}<br><small>{{ u.url }}</small></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 3 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '3' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (3): مصفوفة مواءمة مخرجات تعلم البرنامج (PILOs) مع البرامج المرجعية ({{ uni_refs|length }})</span>
+                <span class="annex-badge">Annex 3</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 7%;">رمز PILO</th>
+                        <th style="width: 33%;">نص مخرج تعلم البرنامج (Program Intended Learning Outcome)</th>
+                        {% for u in uni_refs %}
+                        <th class="text-center" style="width: 10%;">{{ u.university_name }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in annex3_rows %}
+                    <tr>
+                        <td class="text-center"><span class="badge-code">{{ row.pilo.plo_code }}</span></td>
+                        <td class="text-left">{{ row.pilo.pilos_text }}</td>
+                        {% for cell in row.uni_cells %}
+                        <td class="{% if cell.matched %}check-cell{% else %}text-center{% endif %}">
+                            {% if cell.matched %}✔{% else %}—{% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 4 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '4' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (4): مسح ومقارنة الساعات المعتمدة للبرامج المرجعية ({{ uni_refs|length }}) مع البرنامج الحالي</span>
+                <span class="annex-badge">Annex 4</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 6%;">م.</th>
+                        <th>الجامعة / البرنامج المقارن</th>
+                        <th class="text-center">الدولة</th>
+                        <th class="text-center">نظام الدراسة</th>
+                        <th class="text-center">مدة الدراسة</th>
+                        <th class="text-center">إجمالي الساعات المعتمدة (Total Credit Hours)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in uni_refs %}
+                    <tr>
+                        <td class="text-center bold">{{ forloop.counter }}</td>
+                        <td class="text-left bold">{{ u.university_name }} ({{ u.department }})</td>
+                        <td class="text-center">{{ u.country }}</td>
+                        <td class="text-center">{{ u.study_system }}</td>
+                        <td class="text-center">{{ u.study_duration }}</td>
+                        <td class="text-center bold">{{ u.total_credit_hours }}</td>
+                    </tr>
+                    {% endfor %}
+                    <tr style="background: #dcfce7; font-weight: 900;">
+                        <td class="text-center">★</td>
+                        <td>{{ univ.arabic_name|default:aqmas_university_name|default:"—" }} — {{ program.program_name }} (البرنامج الحالي المعتمد)</td>
+                        <td class="text-center">—</td>
+                        <td class="text-center">{{ spec.study_system }}</td>
+                        <td class="text-center">{{ spec.study_duration }}</td>
+                        <td class="text-center">{{ program.total_credit_hours }} ساعة معتمدة ({{ all_totals_courses }} مقرراً)</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 5 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '5' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (5): مسح ومقارنة المقررات الدراسية للبرنامج مع الجامعات المرجعية ({{ uni_refs|length }})</span>
+                <span class="annex-badge">Annex 5</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 5%;">م.</th>
+                        <th class="text-center" style="width: 11%;">رمز المقرر</th>
+                        <th style="width: 24%;">اسم المقرر في البرنامج الحالي</th>
+                        <th class="text-center" style="width: 6%;">س.م</th>
+                        {% for u in uni_refs %}
+                        <th class="text-center" style="width: 9%;">{{ u.university_name }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in annex5_rows %}
+                    <tr>
+                        <td class="text-center bold">{{ row.no }}</td>
+                        <td class="text-center"><span class="badge-code">{{ row.course_linking.course_code }}</span></td>
+                        <td class="text-left"><strong>{{ row.course_linking.final_course_name }}</strong></td>
+                        <td class="text-center bold">{{ row.course_linking.domain_id.domain_name }}</td>
+                        {% for cell in row.uni_cells %}
+                        <td class="{% if cell.matched %}check-cell{% else %}text-center{% endif %}">
+                            {% if cell.matched %}✔{% else %}—{% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 6 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '6' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (6): مصفوفة مواءمة أهداف البرنامج (POs) مع أهداف البرامج المرجعية ({{ uni_refs|length }})</span>
+                <span class="annex-badge">Annex 6</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 8%;">رمز الهدف</th>
+                        <th style="width: 32%;">نص هدف البرنامج (Program Educational Objective - PEO)</th>
+                        {% for u in uni_refs %}
+                        <th class="text-center" style="width: 10%;">{{ u.university_name }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in annex6_rows %}
+                    <tr>
+                        <td class="text-center"><span class="badge-code">PO{{ forloop.counter }}</span></td>
+                        <td class="text-left">{{ row.po.objective_text }}</td>
+                        {% for cell in row.uni_cells %}
+                        <td class="{% if cell.matched %}check-cell{% else %}text-center{% endif %}">
+                            {% if cell.matched %}✔{% else %}—{% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 7 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '7' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (7): مصفوفة مواءمة مخرجات التعلم (PILOs) مع أهداف البرنامج (POs)</span>
+                <span class="annex-badge">Annex 7</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 8%;">رمز PILO</th>
+                        <th style="width: 18%;">المجال (Domain)</th>
+                        <th>نص مخرج تعلم البرنامج (PILO Description)</th>
+                        {% for obj in prog_objectives %}
+                        <th class="text-center" style="width: 8%;">{{ obj.objective_id|default:forloop.counter }}</th>
+                        {% empty %}
+                        <th class="text-center">—</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in pilos_alignment_matrix %}
+                    <tr>
+                        <td class="text-center"><span class="badge-code">{{ row.code }}</span></td>
+                        <td><strong>{{ row.domain }}</strong></td>
+                        <td class="text-left">{{ row.text }}</td>
+                        {% for matched in row.matches %}
+                        <td class="{% if matched %}check-cell{% else %}text-center{% endif %}">{% if matched %}✔{% else %}—{% endif %}</td>
+                        {% empty %}
+                        <td class="text-center">—</td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق (-) ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '-' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (-): مخرجات التعلم المقصودة للبرنامج (PILOs) واستراتيجيات التدريس والتقييم المرتبطة بها</span>
+                <span class="annex-badge">Annex (-)</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 7%;">الرمز</th>
+                        <th style="width: 16%;">المجال (Domain)</th>
+                        <th style="width: 37%;">نص مخرج التعلم (PILO Text)</th>
+                        <th style="width: 20%;">استراتيجيات التدريس (Teaching Strategies)</th>
+                        <th style="width: 20%;">أساليب التقييم (Assessment Methods)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in pilo_strategy_rows %}
+                    <tr>
+                        <td class="text-center"><span class="badge-code">{{ row.pilo.plo_code }}</span></td>
+                        <td class="bold">{{ row.pilo.get_pilos_type_display }}</td>
+                        <td class="text-left">{{ row.pilo.pilos_text }}</td>
+                        <td class="text-left">
+                            {% for ts in row.teaching_strategies %}
+                                <div>• {{ ts.teaching_strategy_name }}</div>
+                            {% empty %}—{% endfor %}
+                        </td>
+                        <td class="text-left">
+                            {% for as_item in row.assessment_strategies %}
+                                <div>• {{ as_item.assessment_strategy_name }}</div>
+                            {% empty %}—{% endfor %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 8 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '8' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (8): مواصفات وسمات الخريج (Graduate Attributes)</span>
+                <span class="annex-badge">Annex 8</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 8%;">الرمز</th>
+                        <th style="width: 24%;">مجال سمة الخريج (Attribute Title)</th>
+                        <th>وصف السمة (Graduate Attribute Description)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ga in grad_attributes %}
+                    <tr>
+                        <td class="text-center"><span class="badge-code">{{ ga.attribute_code }}</span></td>
+                        <td class="text-left bold">{{ ga.attribute_name }}</td>
+                        <td class="text-left">{{ ga.description }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 9 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '9' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (9): مصفوفة مواءمة سمات الخريج (GA) مع مخرجات تعلم البرنامج (PILOs)</span>
+                <span class="annex-badge">Annex 9</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 7%;">الرمز</th>
+                        <th>سمة الخريج (Graduate Attribute)</th>
+                        {% for p in pilos %}
+                        <th class="text-center" style="width: 6.5%;">{{ p.plo_code }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in annex9_rows %}
+                    <tr>
+                        <td class="text-center"><span class="badge-code">{{ row.ga.attribute_code }}</span></td>
+                        <td class="text-left"><strong>{{ row.ga.attribute_name }}:</strong> {{ row.ga.description }}</td>
+                        {% for cell in row.cells %}
+                        <td class="{% if cell.mapped %}check-cell{% else %}text-center{% endif %}">
+                            {% if cell.mapped %}✔{% else %}—{% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 10 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '10' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (10): مواءمة مخرجات التعلم (PILOs) وسمات الخريج مع المعايير الأكاديمية الوطنية المرجعية (NARS)</span>
+                <span class="annex-badge">Annex 10</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 8%;">رمز PILO</th>
+                        <th style="width: 42%;">مخرج تعلم البرنامج (Program ILO)</th>
+                        <th>معايير NARS الوطنية المرجعية المرتبطة (Matched NARS Standards)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in annex10_rows %}
+                    <tr>
+                        <td class="text-center"><span class="badge-code">{{ row.pilo.plo_code }}</span></td>
+                        <td class="text-left">{{ row.pilo.pilos_text }}</td>
+                        <td class="text-left">
+                            {% for nlo in row.matched_nars %}
+                                <div><span class="badge-code">{{ nlo.outcome_code }}</span> {{ nlo.outcome_text }}</div>
+                            {% empty %}—{% endfor %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 11 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '11' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (11): مصفوفة مواءمة مخرجات البرنامج (PILOs) مع معايير الاعتماد الدولي ({{ abet_los|length }})</span>
+                <span class="annex-badge">Annex 11</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 7%;">PILO</th>
+                        <th>نص مخرج تعلم البرنامج</th>
+                        {% for alo in abet_los %}
+                        <th class="text-center" style="width: 4.2%;">({{ alo.outcome_code }})</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in annex11_rows %}
+                    <tr>
+                        <td class="text-center"><span class="badge-code">{{ row.pilo.plo_code }}</span></td>
+                        <td class="text-left">{{ row.pilo.pilos_text }}</td>
+                        {% for cell in row.cells %}
+                        <td class="{% if cell.mapped %}check-cell{% else %}text-center{% endif %}">
+                            {% if cell.mapped %}✔{% else %}—{% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 12 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '12' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (12): محاور ومجالات المحتوى المعرفي للبرنامج والأوزان النسبية (Program Content Domains & Weights)</span>
+                <span class="annex-badge">Annex 12</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 6%;">م.</th>
+                        <th class="text-center" style="width: 10%;">رمز المحور (Code)</th>
+                        <th style="width: 24%;">اسم المحور المعرفي (Knowledge Area / Domain)</th>
+                        <th>الوصف والمقررات المرتبطة</th>
+                        <th class="text-center" style="width: 10%;">عدد المقررات</th>
+                        <th class="text-center" style="width: 10%;">الساعات المعتمدة</th>
+                        <th class="text-center" style="width: 10%;">الوزن النسبي (%)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in annex12_rows %}
+                    <tr>
+                        <td class="text-center bold">{{ row.no }}</td>
+                        <td class="text-center"><span class="badge-code">{{ row.domain.theme_code|default:row.no }}</span></td>
+                        <td class="text-left bold">{{ row.domain.domain_name }}</td>
+                        <td style="font-size: 10.5px;">
+                            {% for c in row.courses %}<span class="badge-code" style="margin:2px;">{{ c.course_code }}</span> {{ c.arabic_name }}{% if not forloop.last %}، {% endif %}{% empty %}—{% endfor %}
+                        </td>
+                        <td class="text-center bold">{{ row.courses_count }}</td>
+                        <td class="text-center bold">{{ row.credit_hours }}</td>
+                        <td class="text-center bold">{{ row.weight_pct }} %</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 13 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '13' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (13): آلية ترميز المقررات الدراسية (Course Coding Mechanism: {{ program.program_code }} + Domain + Level + Sem + Seq)</span>
+                <span class="annex-badge">Annex 13</span>
+            </div>
+            <div class="panel-box">
+                <p>يتكون رمز المقرر في برنامج <strong>{{ program.program_name }}</strong> من رمز التخصص (<code>{{ program.program_code }}</code>) متبوعاً بـ 4 أرقام أو رمز المتطلب الجامعي/الكلية: الرقم الأول يمثل المستوى الدراسي (1–4)، الرقم الثاني يمثل الفصل الدراسي (1–2)، والرقمان الأخيران يمثلان المحور المعرفي والتسلسل داخل المحور.</p>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 5%;">م.</th>
+                        <th class="text-center" style="width: 12%;">رمز المقرر</th>
+                        <th>اسم المقرر (Course Name EN / AR)</th>
+                        <th style="width: 20%;">المحور المعرفي (Domain)</th>
+                        <th class="text-center" style="width: 10%;">المستوى - الفصل</th>
+                        <th class="text-center" style="width: 8%;">الساعات المعتمدة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for off in offerings %}
+                    <tr>
+                        <td class="text-center bold">{{ forloop.counter }}</td>
+                        <td class="text-center"><span class="badge-code">{{ off.course.course_code }}</span></td>
+                        <td class="text-left"><strong>{{ off.course.english_name }}</strong> — {{ off.course.arabic_name }}</td>
+                        <td class="text-left">{{ off.domain.domain_name|default:"—" }} ({% if off.domain %}{{ off.domain.theme_code }}{% endif %})</td>
+                        <td class="text-center">{{ off.academic_level.level_number }}-{{ off.academic_level.semester_number }}</td>
+                        <td class="text-center bold">{{ off.course.credit_hours }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 14 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '14' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (14): خريطة المنهج الشاملة وتسكين المقررات على مخرجات تعلم البرنامج (Curriculum Map: {{ curriculum_matrix_rows|length }} Courses × {{ pilos|length }} PILOs)</span>
+                <span class="annex-badge">Annex 14</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 4%;">م.</th>
+                        <th class="text-center" style="width: 7%;">الفصل</th>
+                        <th class="text-center" style="width: 11%;">رمز المقرر</th>
+                        <th>اسم المقرر (Course Title)</th>
+                        <th class="text-center" style="width: 5%;">س.م</th>
+                        {% for p in pilos %}
+                        <th class="text-center" style="width: 5.5%;">{{ p.plo_code }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in curriculum_matrix_rows %}
+                    <tr>
+                        <td class="text-center bold">{{ forloop.counter }}</td>
+                        <td class="text-center">م{{ row.offering.academic_level.level_number }}/ف{{ row.offering.semester_number }}</td>
+                        <td class="text-center"><span class="badge-code">{{ row.course.course_code }}</span></td>
+                        <td class="text-left"><strong>{{ row.course.english_name }}</strong> ({{ row.course.arabic_name }})</td>
+                        <td class="text-center bold">{{ row.course.credit_hours }}</td>
+                        {% for c in row.cells %}
+                        <td class="{% if c.code %}check-cell{% else %}text-center{% endif %}" style="{% if c.code == 'A' %}background:#dcfce7; font-weight:800; color:#166534;{% elif c.code == 'M' %}background:#dbeafe; font-weight:800; color:#1e40af;{% elif c.code == 'I' %}background:#fef9c3; font-weight:800; color:#854d0e;{% endif %}">
+                            {% if c.code %}{{ c.code }}{% else %}—{% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 15 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '15' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (15): الخطة الدراسية الفصلية المتقابلة (Side-by-Side Semester Study Plan - {{ all_totals_ch|default:program.total_credit_hours }} Credit Hours)</span>
+                <span class="annex-badge">Annex 15</span>
+            </div>
+            {% for lvl in annex15_levels %}
+            <table>
+                <thead>
+                    <tr>
+                        <th colspan="8" class="th-dark">{{ lvl.level_name }}</th>
+                    </tr>
+                    <tr>
+                        <th colspan="4" class="text-center" style="background: #dbeafe;">الفصل الدراسي الأول (First Semester)</th>
+                        <th colspan="4" class="text-center" style="background: #fef3c7;">الفصل الدراسي الثاني (Second Semester)</th>
+                    </tr>
+                    <tr>
+                        <th class="text-center" style="width: 10%;">الرمز</th>
+                        <th style="width: 24%;">اسم المقرر</th>
+                        <th class="text-center" style="width: 5%;">س.م</th>
+                        <th class="text-center" style="width: 11%;">المتطلب السابق</th>
+                        <th class="text-center" style="width: 10%;">الرمز</th>
+                        <th style="width: 24%;">اسم المقرر</th>
+                        <th class="text-center" style="width: 5%;">س.م</th>
+                        <th class="text-center" style="width: 11%;">المتطلب السابق</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for pair in lvl.paired_rows %}
+                    <tr>
+                        {% if pair.s1 %}
+                            <td class="text-center"><span class="badge-code">{{ pair.s1.course.course_code }}</span></td>
+                            <td class="text-left"><strong>{{ pair.s1.course.english_name }}</strong><br><small>{{ pair.s1.course.arabic_name }}</small></td>
+                            <td class="text-center bold">{{ pair.s1.course.credit_hours }}</td>
+                            <td class="text-center"><small>{% if pair.s1.course.pre_request %}{{ pair.s1.course.pre_request.course_code }}{% else %}—{% endif %}</small></td>
+                        {% else %}
+                            <td colspan="4" class="text-center">—</td>
+                        {% endif %}
+                        {% if pair.s2 %}
+                            <td class="text-center"><span class="badge-code">{{ pair.s2.course.course_code }}</span></td>
+                            <td class="text-left"><strong>{{ pair.s2.course.english_name }}</strong><br><small>{{ pair.s2.course.arabic_name }}</small></td>
+                            <td class="text-center bold">{{ pair.s2.course.credit_hours }}</td>
+                            <td class="text-center"><small>{% if pair.s2.course.pre_request %}{{ pair.s2.course.pre_request.course_code }}{% else %}—{% endif %}</small></td>
+                        {% else %}
+                            <td colspan="4" class="text-center">—</td>
+                        {% endif %}
+                    </tr>
+                    {% endfor %}
+                    <tr style="background: #e2e8f0; font-weight: 800;">
+                        <td colspan="2" class="text-center">مجموع ساعات الفصل الأول</td>
+                        <td colspan="2" class="text-center">{{ lvl.sem1.total_credits|default:0 }} ساعة معتمدة</td>
+                        <td colspan="2" class="text-center">مجموع ساعات الفصل الثاني</td>
+                        <td colspan="2" class="text-center">{{ lvl.sem2.total_credits|default:0 }} ساعة معتمدة</td>
+                    </tr>
+                </tbody>
+            </table>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 16 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '16' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (16): هيكل البرنامج وتوزيع المقررات حسب المتطلبات (Program Structure Breakdown)</span>
+                <span class="annex-badge">Annex 16</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 6%;">م.</th>
+                        <th>نوع المتطلب (Requirement Category)</th>
+                        <th class="text-center">طبيعة المتطلب</th>
+                        <th class="text-center">عدد المقررات</th>
+                        <th class="text-center">الساعات المعتمدة</th>
+                        <th class="text-center">الوزن النسبي (%)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in program_structure_rows %}
+                    <tr>
+                        <td class="text-center bold">{{ r.no }}</td>
+                        <td><strong>{{ r.req_ar }}</strong> ({{ r.req_en }})</td>
+                        <td class="text-center">{{ r.type_ar }} ({{ r.type_en }})</td>
+                        <td class="text-center bold">{{ r.count }}</td>
+                        <td class="text-center bold">{{ r.credits }}</td>
+                        <td class="text-center bold">{{ r.weight }}</td>
+                    </tr>
+                    {% endfor %}
+                    <tr style="background: #0f2942; color: white; font-weight: 900;">
+                        <td colspan="3" class="text-center">الإجمالي الكلي للبرنامج (Total Program Structure)</td>
+                        <td class="text-center">{{ all_totals_courses }} مقرراً</td>
+                        <td class="text-center">{{ all_totals_ch }} ساعة معتمدة</td>
+                        <td class="text-center">100.00%</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 17 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '17' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (17): دليل توصيفات المقررات المختصر (Course Catalog Descriptions - {{ offerings|length }} Courses)</span>
+                <span class="annex-badge">Annex 17</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 4%;">م.</th>
+                        <th class="text-center" style="width: 11%;">رمز المقرر</th>
+                        <th style="width: 22%;">اسم المقرر (EN / AR)</th>
+                        <th class="text-center" style="width: 9%;">الساعات (س.م / ن / ع)</th>
+                        <th>التوصيف المختصر لمحتوى المقرر (Course Catalog Description)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for off in offerings %}
+                    <tr>
+                        <td class="text-center bold">{{ forloop.counter }}</td>
+                        <td class="text-center"><span class="badge-code">{{ off.course.course_code }}</span></td>
+                        <td class="text-left"><strong>{{ off.course.english_name }}</strong><br><small>{{ off.course.arabic_name }}</small></td>
+                        <td class="text-center bold">{{ off.course.credit_hours }} ({{ off.course.lecture_hours }}/{{ off.course.practical_hours }})</td>
+                        <td class="text-left">{{ off.course.description|default:"—" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 18 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '18' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (18): سجل وثائق توصيف وخطط المقررات الدراسية المعتمدة في النظام (Course Specifications & Syllabi)</span>
+                <span class="annex-badge">Annex 18</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 6%;">م.</th>
+                        <th class="text-center" style="width: 12%;">رمز المقرر</th>
+                        <th>اسم المقرر</th>
+                        <th>أستاذ المقرر</th>
+                        <th class="text-center">الإصدار والعام الجامعي</th>
+                        <th class="text-center">الروابط المباشرة للطباعة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cs in course_specs %}
+                    <tr>
+                        <td class="text-center bold">{{ forloop.counter }}</td>
+                        <td class="text-center"><span class="badge-code">{{ cs.course_id.course_code }}</span></td>
+                        <td class="text-left"><strong>{{ cs.course_id.english_name }}</strong> ({{ cs.course_id.arabic_name }})</td>
+                        <td>{{ cs.instructor.full_name|default:"—" }}</td>
+                        <td class="text-center">v{{ cs.version_number }} ({{ cs.academic_year }})</td>
+                        <td class="text-center">
+                            <a href="{% url 'print_course_specification' cs.pk %}?mode=spec" target="_blank">📄 توصيف المقرر</a> |
+                            <a href="{% url 'print_course_specification' cs.pk %}?mode=plan" target="_blank">📋 خطة المقرر للطالب</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- ==================== ملحق 19 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '19' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (19): السير الذاتية لفريق إعداد ومراجعة وثيقة توصيف البرنامج (Preparation Team CVs)</span>
+                <span class="annex-badge">Annex 19</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 5%;">م.</th>
+                        <th style="width: 22%;">الاسم واللقب العلمي</th>
+                        <th style="width: 12%;">الرتبة الأكاديمية</th>
+                        <th style="width: 26%;">المؤهل العلمي والتخصص الدقيق</th>
+                        <th style="width: 18%;">بيانات التواصل والمكتب</th>
+                        <th>الساعات المكتبية والدور</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for member in prep_team %}
+                    <tr>
+                        <td class="text-center bold">{{ forloop.counter }}</td>
+                        <td class="bold">{{ member.full_name }}</td>
+                        <td class="text-center">{{ member.academic_rank|default:"—" }}</td>
+                        <td class="text-left">{{ member.qualification|default:"—" }}<br><small>{{ member.specialization|default:"—" }}</small></td>
+                        <td class="text-left">{{ member.email|default:"—" }}<br>{{ member.phone|default:"—" }}<br>{{ member.office_location|default:"—" }}</td>
+                        <td>{{ member.office_hours|default:"—" }}<br><span class="badge-code">{{ member.get_role_display }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        {% include 'academic_structure/_official_footer.html' %}
+    </div>
+</body>
+</html>

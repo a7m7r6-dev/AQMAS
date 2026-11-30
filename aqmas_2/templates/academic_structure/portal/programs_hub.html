@@ -1,0 +1,215 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}البوابة الموحدة للهيكل الأكاديمي والبرامج والخطط — {{ ssot_university_ar|default:"AQMAS" }}{% endblock %}
+
+{% block content %}
+<!-- الترويسة الترحيبية الموحدة للمرحلتين (الهيكل الأكاديمي -> توصيف البرامج) -->
+<section class="aq-card" style="background: linear-gradient(135deg, #0f2942, #1b4472); color:#ffffff; border:none;">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap;">
+        <div style="max-width:780px;">
+            <span class="aq-pill-gold" style="margin-bottom:8px;">{{ ssot_council_ar }}</span>
+            <h1 style="color:#ffffff; font-size:25px; margin-bottom:8px;">البوابة الموحدة للبرامج الأكاديمية والخطط والتوصيف</h1>
+            <p style="color:#dbeafe; margin:0; font-size:15.5px;">
+                يسير العمل هنا بتسلسل أكاديمي واضح: <strong>أولاً (الهيكل والخطط الدراسية)</strong> نُعدّ الهيكل والخطة الدراسية الفصلية والسياسات والمرافق،
+                <strong>وثانياً (توصيف البرنامج والمواءمات)</strong> نُجري المقارنة المرجعية ونصوغ المخرجات وخريطة المنهج ثم نعتمدها ونرحّل صيغتها النهائية رسمياً إلى <strong>السجل الأكاديمي المعتمد</strong>.
+            </p>
+        </div>
+
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button type="button" class="aq-btn aq-btn-gold aq-btn-lg" data-toggle-panel="aq-create-program-box">
+                + تأسيس برنامج أكاديمي جديد
+            </button>
+            <button type="button" class="aq-btn aq-btn-outline" style="background:rgba(255,255,255,0.12); color:#fff; border-color:rgba(255,255,255,0.3);" data-toggle-panel="aq-hierarchy-readonly-box">
+                عرض شجرة الجامعة والكليات والأقسام
+            </button>
+        </div>
+    </div>
+</section>
+
+<!-- شريط شجرة الجامعة والكليات والأقسام (للقراءة فقط كما هو معتمد في لوحة الإدارة) -->
+<section id="aq-hierarchy-readonly-box" class="aq-card" style="display:none; border-right:5px solid var(--aq-gold-500);">
+    <div class="aq-card-head">
+        <div>
+            <h2>الهيكل التنظيمي المعتمد للمؤسسة (للقراءة فقط)</h2>
+            <p>تُدار إعدادات الجامعة والكليات والأقسام مركزياً من لوحة الإدارة، وتُسحب تلقائياً في وثائق كافة البرامج</p>
+        </div>
+        {% if request.user.is_staff %}
+        <a href="{% url 'admin:academic_structure_academicunit_changelist' %}" class="aq-btn aq-btn-outline aq-btn-sm">تعديل الوحدات من لوحة الإدارة</a>
+        {% endif %}
+    </div>
+
+    {% if university_unit %}
+    <div style="background:var(--aq-navy-50); padding:14px 18px; border-radius:10px; border:1px solid var(--aq-border); margin-bottom:16px;">
+        <div style="font-weight:800; font-size:17px; color:var(--aq-navy-900);">
+            🏛️ {{ university_unit.arabic_name }} <span style="font-weight:400; color:var(--aq-muted);">({{ university_unit.english_name }})</span>
+        </div>
+        {% if university_unit.vision %}<div style="font-size:14px; margin-top:6px;"><strong>الرؤية:</strong> {{ university_unit.vision }}</div>{% endif %}
+        {% if university_unit.mission %}<div style="font-size:14px; margin-top:4px;"><strong>الرسالة:</strong> {{ university_unit.mission }}</div>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="aq-grid-2">
+        <div>
+            <h3 style="font-size:15.5px; margin-bottom:8px;">الكليات الأكاديمية ({{ faculties|length }})</h3>
+            {% for fac in faculties %}
+            <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); padding:10px 14px; border-radius:8px; margin-bottom:8px;">
+                <strong>{{ fac.arabic_name }}</strong> <span class="aq-code-tag">{{ fac.code }}</span>
+                {% if fac.mission %}<div style="font-size:13px; color:var(--aq-muted); margin-top:4px;">{{ fac.mission|truncatechars:120 }}</div>{% endif %}
+            </div>
+            {% empty %}
+            <p style="font-size:13.5px; color:var(--aq-muted);">لا توجد كليات مسجلة.</p>
+            {% endfor %}
+        </div>
+
+        <div>
+            <h3 style="font-size:15.5px; margin-bottom:8px;">الأقسام العلمية ({{ departments|length }})</h3>
+            {% for dep in departments %}
+            <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); padding:10px 14px; border-radius:8px; margin-bottom:8px;">
+                <strong>{{ dep.arabic_name }}</strong> <span class="aq-code-tag">{{ dep.code }}</span>
+                {% if dep.parent_unit_id %}<span style="font-size:12.5px; color:var(--aq-muted);"> — {{ dep.parent_unit_id.arabic_name }}</span>{% endif %}
+            </div>
+            {% empty %}
+            <p style="font-size:13.5px; color:var(--aq-muted);">لا توجد أقسام مسجلة.</p>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<!-- نموذج تأسيس برنامج أكاديمي جديد في الهيكل الأكاديمي -->
+<section id="aq-create-program-box" class="aq-card" style="display:none; border:2px solid var(--aq-navy-700);">
+    <div class="aq-card-head">
+        <div>
+            <h2>تأسيس برنامج أكاديمي جديد في الهيكل الأكاديمي</h2>
+            <p>سيقوم النظام بإنشاء البرنامج مع خطته الدراسية المبدئية ومجاله المعرفي الأول تلقائياً</p>
+        </div>
+    </div>
+    <form method="post" action="{% url 'academic_structure:programs_hub' %}">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_program">
+        <div class="aq-grid-3">
+            <div class="aq-field">
+                <label class="aq-label">القسم الأكاديمي التابع له البرنامج *</label>
+                <select name="academic_unit_id" class="aq-select" required>
+                    {% for unit in selectable_units %}
+                    <option value="{{ unit.pk }}">{{ unit.arabic_name }} ({{ unit.code }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">رمز البرنامج الأكاديمي *</label>
+                <input type="text" name="program_code" class="aq-input" dir="ltr" placeholder="مثال: BS_CS أو BS_AI" required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">الاسم الرسمي للبرنامج *</label>
+                <input type="text" name="program_name" class="aq-input" placeholder="مثال: بكالوريوس الأمن السيبراني" required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">الدرجة العلمية الممنوحة</label>
+                <input type="text" name="degree_awarded" value="بكالوريوس العلوم" class="aq-input">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">مدة الدراسة (بالسنوات)</label>
+                <input type="number" name="duration_years" value="4" min="1" max="8" class="aq-input">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">درجة النجاح الصغرى للمقررات (%)</label>
+                <input type="number" name="passing_grade" value="50" min="0" max="100" class="aq-input">
+            </div>
+        </div>
+        <div class="aq-field">
+            <label class="aq-label">رسالة البرنامج المبدئية (اختياري — يمكن صياغتها واعتمادها لاحقاً من ورشة التوصيف)</label>
+            <textarea name="mission" class="aq-textarea" rows="2" placeholder="اكتب رسالة مبدئية أو اتركها لتُعتمد لاحقاً من وثيقة توصيف البرنامج..."></textarea>
+        </div>
+        <button type="submit" class="aq-btn aq-btn-success aq-btn-lg">إنشاء البرنامج والانتقال لإعداد خطته الدراسية &larr;</button>
+    </form>
+</section>
+
+<!-- بطاقات البرامج الأكاديمية ورحلة العمل بين الهيكل الأكاديمي وتوصيف البرامج -->
+{% for item in program_cards %}
+<section class="aq-prog-card">
+    <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:22px; flex-wrap:wrap;">
+        <div style="flex:1; min-width:300px;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+                <span class="aq-code-tag">{{ item.program.program_code }}</span>
+                <h2 style="margin:0; font-size:21px;">{{ item.program.program_name }}</h2>
+                {% if item.approved_pilos_count > 0 %}
+                <span class="aq-badge aq-badge-success">سجل معتمد ({{ item.approved_pilos_count }} PILOs) ✓</span>
+                {% else %}
+                <span class="aq-badge aq-badge-warning">بانتظار ترحيل المخرجات من ورشة التوصيف</span>
+                {% endif %}
+            </div>
+
+            <div class="aq-spec-meta-row" style="margin-bottom:14px;">
+                {% if item.faculty %}<span>الكلية: <strong>{{ item.faculty.arabic_name }}</strong></span>{% endif %}
+                {% if item.department %}<span>القسم: <strong>{{ item.department.arabic_name }}</strong></span>{% endif %}
+                <span>الدرجة: <strong>{{ item.program.degree_awarded }}</strong></span>
+                <span>إجمالي ساعات الخطة الفعالة: <strong>{{ item.program.total_credit_hours|default:0|floatformat:0 }} ساعة معتمدة</strong></span>
+            </div>
+
+            <!-- شريطا الحالة المتوازيان: التأسيس (الهيكل الأكاديمي) والتوصيف (توصيف البرامج) -->
+            <div class="aq-grid-2" style="max-width:760px;">
+                <div style="background:var(--aq-navy-50); border:1px solid var(--aq-border); padding:12px 15px; border-radius:10px;">
+                    <div style="font-weight:800; font-size:13.5px; color:var(--aq-navy-900); margin-bottom:4px;">
+                        1. حالة الهيكل والخطة الدراسية:
+                    </div>
+                    <div style="font-size:13px; color:var(--aq-ink-soft);">
+                        المقررات بالخطة: <strong>{{ item.offerings_count }}</strong> |
+                        المجالات: <strong>{{ item.domains_count }}</strong> |
+                        سلم التقدير: <strong>{{ item.scales_count }}</strong> |
+                        الاستراتيجيات: <strong>{{ item.strategies_count }}</strong>
+                    </div>
+                </div>
+
+                <div style="background:{% if item.primary_spec and item.primary_spec.status == 'approved' %}var(--aq-emerald-50){% else %}var(--aq-surface-alt){% endif %}; border:1px solid var(--aq-border); padding:12px 15px; border-radius:10px;">
+                    <div style="font-weight:800; font-size:13.5px; color:var(--aq-navy-900); margin-bottom:4px;">
+                        2. حالة توصيف البرنامج والمواءمة:
+                    </div>
+                    {% if item.primary_spec and item.audit %}
+                    <div style="font-size:13px; color:var(--aq-ink-soft);">
+                        الإصدار v{{ item.primary_spec.version_number }} ({{ item.primary_spec.get_status_display }}) —
+                        بوابات الجودة: <strong>{{ item.audit.summary.passed_count }}/{{ item.audit.summary.total_gates }} ({{ item.audit.summary.completion_percent }}%)</strong>
+                    </div>
+                    {% else %}
+                    <div style="font-size:13px; color:var(--aq-muted);">لم تبدأ مسودة وثيقة التوصيف بعد</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- أزرار الانتقال المباشر للمرحلتين -->
+        <div style="display:flex; flex-direction:column; gap:10px; min-width:270px;">
+            <a href="{% url 'academic_structure:program_setup' item.program.pk %}?tab=plan" class="aq-btn aq-btn-primary aq-btn-lg">
+                1. إدارة الهيكل والخطة الدراسية &larr;
+            </a>
+
+            {% if item.primary_spec %}
+            <a href="{% url 'program_specs:wizard_step' item.primary_spec.pk 1 %}" class="aq-btn aq-btn-success aq-btn-lg">
+                2. ورشة التوصيف والمواءمات &larr;
+            </a>
+            {% else %}
+            <form method="post" action="{% url 'program_specs:create_spec_version' item.program.pk %}" style="margin:0;">
+                {% csrf_token %}
+                <button type="submit" class="aq-btn aq-btn-gold aq-btn-lg aq-btn-block">
+                    2. بدء ورشة توصيف البرنامج &larr;
+                </button>
+            </form>
+            {% endif %}
+
+            <div style="display:flex; gap:8px;">
+                <a href="{% url 'academic_structure:program_setup' item.program.pk %}?tab=registry" class="aq-btn aq-btn-outline aq-btn-sm" style="flex:1;">
+                    السجل الرسمي المعتمد
+                </a>
+                <a href="{% url 'academic_structure:print_academic_program' item.program.pk %}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm" style="flex:1;">
+                    طباعة الخطة والمخرجات
+                </a>
+            </div>
+        </div>
+    </div>
+</section>
+{% empty %}
+<section class="aq-card" style="text-align:center; padding:42px 24px;">
+    <h2>لا توجد برامج أكاديمية بعد</h2>
+    <p style="color:var(--aq-muted);">اضغط زر <strong>(+ تأسيس برنامج أكاديمي جديد)</strong> في الأعلى للبدء فوراً.</p>
+</section>
+{% endfor %}
+{% endblock %}

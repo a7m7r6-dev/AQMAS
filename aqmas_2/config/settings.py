@@ -1,7 +1,12 @@
 import os
 from pathlib import Path
+import sys
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+_venv_site_packages = BASE_DIR.parent.parent / "my_env" / "Lib" / "site-packages"
+if _venv_site_packages.is_dir() and str(_venv_site_packages) not in sys.path:
+    sys.path.append(str(_venv_site_packages))
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "aqmas-dev-key")
 
@@ -24,10 +29,10 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # AQMAS Apps
     "core",
-    "app1",
-    "app2",
-    "app3",
-    "app4",
+    "academic_structure",
+    "program_specs",
+    "course_specs",
+    "assessments",
 ]
 
 MIDDLEWARE = [
@@ -67,11 +72,6 @@ DATABASES = {
     }
 }
 
-AUTHENTICATION_BACKENDS = [
-    "core.auth_backend.AqmasFlexibleAuthBackend",
-    "django.contrib.auth.backends.ModelBackend",
-]
-
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
@@ -94,6 +94,10 @@ MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+LOGIN_URL = "/login/"
+LOGIN_REDIRECT_URL = "/structure/"
+LOGOUT_REDIRECT_URL = "/login/"
 
 # التطوير المحلي يعمل عبر HTTP القياسي (http://127.0.0.1:8000/ أو http://localhost:8000/)
 SECURE_SSL_REDIRECT = False

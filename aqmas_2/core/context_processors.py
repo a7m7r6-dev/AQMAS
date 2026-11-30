@@ -1,21 +1,17 @@
+import base64
+import mimetypes
+from pathlib import Path
+
+from django.conf import settings
 from django.urls import reverse
-from core.models import AcademicStaff, InstitutionProfile, WorkflowNotification
-from core.notifications import get_pending_action_count
-from core.permissions import get_actor_home_url_name
+
+from core.models import InstitutionProfile
 
 
-def resolve_active_university(staff=None):
+def resolve_active_university():
     """استرجاع كائن الجامعة الفعلية من قاعدة البيانات وفق مصدر الحقيقة الواحد (SSOT)."""
     try:
-        from app1.models import AcademicUnit
-
-        unit = staff.academic_unit if staff and getattr(staff, "academic_unit_id", None) else None
-        visited = set()
-        while unit and unit.pk not in visited:
-            visited.add(unit.pk)
-            if unit.unit_type_2 == AcademicUnit.UnitType2.UNIVERSITY:
-                return unit
-            unit = unit.parent_unit_id
+        from academic_structure.models import AcademicUnit
 
         inst = InstitutionProfile.get_active()
         if inst and inst.root_university_id:
@@ -30,103 +26,191 @@ def resolve_active_university(staff=None):
         return None
 
 
-def aqmas_user_context(request):
-    """
-    يوفر الكائن الأكاديمي `current_staff` وبيانات الهوية المؤسسية المركزية `institution` لجميع القوالب.
-    """
-    current_staff = None
-    actor_home_url = "/"
-    if getattr(request, "user", None) and request.user.is_authenticated:
-        current_staff = (
-            AcademicStaff.objects.select_related("academic_unit")
-            .filter(user=request.user)
-            .first()
-        )
-        if not current_staff and getattr(request.user, "is_superuser", False):
-            try:
-                from app1.models import AcademicUnit
-                inst_tmp = InstitutionProfile.get_active()
-                root_u = inst_tmp.root_university if (inst_tmp and inst_tmp.root_university_id) else (
-                    AcademicUnit.objects.filter(unit_type_2=AcademicUnit.UnitType2.UNIVERSITY).first()
-                )
-                current_staff, _ = AcademicStaff.objects.get_or_create(
-                    user=request.user,
-                    defaults={
-                        "full_name": request.user.get_full_name() or request.user.username,
-                        "role": AcademicStaff.Role.QA_DEAN,
-                        "academic_unit": root_u,
-                        "registration_status": AcademicStaff.RegistrationStatus.APPROVED,
-                    },
-                )
-            except Exception:
-                current_staff = None
-        try:
-            home_name = get_actor_home_url_name(request.user)
-            actor_home_url = reverse(home_name)
-        except Exception:
-            actor_home_url = "/"
+def _encode_file_as_data_uri(file_path: Path | None) -> str:
+    """ترميز ملف صورة محلي إلى Data URI بصيغة Base64 ليعمل في المتصفح وWeasyPrint معاً."""
+    if not file_path or not file_path.exists() or not file_path.is_file():
+        return ""
+    try:
+        mime_type, _ = mimetypes.guess_type(str(file_path))
+        mime_type = mime_type or "image/png"
+        encoded = base64.b64encode(file_path.read_bytes()).decode("ascii")
+        return f"data:{mime_type};base64,{encoded}"
+    except Exception:
+        return ""
 
-    aqmas_university = resolve_active_university(current_staff)
-    institution = InstitutionProfile.get_active() or InstitutionProfile(
+
+def _safe_file_url(file_field) -> str:
+    """استخراج الرابط النسبي الصحيح للملف المرفوع مع ضمان بدئه بـ / ليعمل من أي مسار فرعي."""
+    if not file_field:
+        return ""
+    try:
+        url = file_field.url
+        if not url:
+            return ""
+        if not url.startswith(("/", "http://", "https://", "data:")):
+            return f"/{url}"
+        return url
+    except Exception:
+        return ""
+
+
+def _encode_field_or_fallback_b64(file_field, fallback_path: Path | None) -> str:
+    """
+    ترميز الشعار المرفوع في InstitutionProfile إلى Base64،
+    مع الرجوع للشعار الافتراضي فقط في حال عدم رفع شعار في الإعدادات المركزية.
+    """
+    if file_field:
+        try:
+            cand = Path(file_field.path)
+            if cand.is_file():
+                return _encode_file_as_data_uri(cand)
+        except Exception:
+            pass
+
+        try:
+            file_field.open("rb")
+            try:
+                raw = file_field.read()
+            finally:
+                file_field.close()
+            if raw:
+                mime_type, _ = mimetypes.guess_type(getattr(file_field, "name", "") or "")
+                mime_type = mime_type or "image/png"
+                encoded = base64.b64encode(raw).decode("ascii")
+                return f"data:{mime_type};base64,{encoded}"
+        except Exception:
+            pass
+
+        return ""
+
+    return _encode_file_as_data_uri(fallback_path)
+
+
+def get_ssot_context() -> dict:
+    """
+    دالة مساعدة مركزية عامة تُرجع قاموس الهوية المؤسسية الموحدة (SSOT) كاملاً.
+    قابلة للاستدعاء المباشر من أي View أو خدمة توليد PDF / Word / Excel بدون الحاجة لكائن request،
+    وتمنح الأولوية القصوى دائماً لحقول InstitutionProfile.get_active().
+    """
+    try:
+        admin_home_url = reverse("admin:index")
+    except Exception:
+        admin_home_url = "/admin/"
+
+    aqmas_university = resolve_active_university()
+    inst = InstitutionProfile.get_active()
+    institution = inst or InstitutionProfile(
         university_name_ar=aqmas_university.arabic_name if aqmas_university else "",
         university_name_en=aqmas_university.english_name if aqmas_university else "",
         active_academic_year="2025/2026",
     )
 
-    uni_name_ar = institution.university_name_ar if institution else ""
-    if not uni_name_ar and aqmas_university:
-        uni_name_ar = aqmas_university.arabic_name
+    ssot_country_ar = (
+        (institution.country_name_ar or "").strip()
+        if institution
+        else ""
+    ) or "الجمهورية اليمنية"
+    ssot_country_en = (
+        (institution.country_name_en or "").strip()
+        if institution
+        else ""
+    ) or "Republic of Yemen"
 
-    uni_name_en = institution.university_name_en if institution else ""
-    if not uni_name_en and aqmas_university:
-        uni_name_en = aqmas_university.english_name
+    ssot_ministry_ar = (
+        (institution.ministry_name_ar or "").strip()
+        if institution
+        else ""
+    ) or "وزارة التعليم العالي والبحث العلمي"
+    ssot_ministry_en = (
+        (institution.ministry_name_en or "").strip()
+        if institution
+        else ""
+    ) or "Ministry of Higher Education & Scientific Research"
 
-    qa_center_ar = institution.qa_center_name_ar if (institution and institution.qa_center_name_ar) else "مركز التطوير وضمان الجودة"
-    uni_logo_url = institution.university_logo.url if (institution and institution.university_logo) else ""
-    ministry_logo_url = institution.ministry_logo.url if (institution and institution.ministry_logo) else ""
+    ssot_university_ar = (institution.university_name_ar or "").strip() if institution else ""
+    if not ssot_university_ar and institution and institution.root_university_id and institution.root_university:
+        ssot_university_ar = (institution.root_university.arabic_name or "").strip()
+    if not ssot_university_ar and aqmas_university:
+        ssot_university_ar = (aqmas_university.arabic_name or "").strip()
 
-    unread_notifications_count = 0
-    recent_notifications = []
-    pending_action_count = 0
-    actor_base_template = "layouts/base_app.html"
+    ssot_university_en = (institution.university_name_en or "").strip() if institution else ""
+    if not ssot_university_en and institution and institution.root_university_id and institution.root_university:
+        ssot_university_en = (institution.root_university.english_name or "").strip()
+    if not ssot_university_en and aqmas_university:
+        ssot_university_en = (aqmas_university.english_name or "").strip()
 
-    if current_staff:
-        role_base_map = {
-            AcademicStaff.Role.QA_DEAN: "actors/qa_dean/base_qa_dean.html",
-            AcademicStaff.Role.PROGRAM_SPECIFIER: "actors/specifier/base_specifier.html",
-            AcademicStaff.Role.HEAD_OF_DEPARTMENT: "actors/hod/base_hod.html",
-            AcademicStaff.Role.QA_OFFICER: "actors/qa_officer/base_qa_officer.html",
-            AcademicStaff.Role.COURSE_INSTRUCTOR: "actors/instructor/base_instructor.html",
-        }
-        actor_base_template = role_base_map.get(current_staff.role, "layouts/base_app.html")
-        try:
-            unread_notifications_count = WorkflowNotification.objects.filter(
-                recipient=current_staff, is_read=False
-            ).count()
-            recent_notifications = list(
-                WorkflowNotification.objects.filter(recipient=current_staff)
-                .select_related("sender", "program_spec__academic_program_id")[:6]
-            )
-            pending_action_count = get_pending_action_count(current_staff)
-        except Exception:
-            unread_notifications_count = 0
-            recent_notifications = []
-            pending_action_count = 0
+    ssot_qa_center_ar = (
+        (institution.qa_center_name_ar or "").strip()
+        if institution
+        else ""
+    ) or "مركز التطوير وضمان الجودة"
+    ssot_qa_center_en = (
+        (institution.qa_center_name_en or "").strip()
+        if institution
+        else ""
+    ) or "Development and Quality Assurance Center"
+
+    ssot_council_ar = (
+        (institution.accreditation_council_ar or "").strip()
+        if institution
+        else ""
+    ) or "مجلس الاعتماد الأكاديمي وضمان الجودة (CAQA)"
+    ssot_council_en = (
+        (institution.accreditation_council_en or "").strip()
+        if institution
+        else ""
+    ) or "Council for Accreditation & Quality Assurance"
+
+    ssot_campus_address = (institution.campus_address or "").strip() if institution else ""
+    ssot_official_phone = (institution.official_phone or "").strip() if institution else ""
+    ssot_website_url = (institution.website_url or "").strip() if institution else ""
+    ssot_email_domain = (institution.email_domain or "").strip() if institution else ""
+    ssot_active_academic_year = (institution.active_academic_year or "").strip() if institution else ""
+
+    uni_logo_field = institution.university_logo if institution else None
+    ministry_logo_field = institution.ministry_logo if institution else None
+
+    uni_logo_url = _safe_file_url(uni_logo_field)
+    ministry_logo_url = _safe_file_url(ministry_logo_field)
+
+    static_images_dir = Path(settings.BASE_DIR) / "static" / "images"
+    default_logo = static_images_dir / "al_yemenia.png"
+    default_callig = static_images_dir / "republic_calligraphy.jpg"
+
+    ssot_logo_b64 = _encode_field_or_fallback_b64(uni_logo_field, default_logo)
+    ssot_calligraphy_b64 = _encode_field_or_fallback_b64(ministry_logo_field, default_callig)
 
     return {
-        "current_staff": current_staff,
-        "actor_home_url": actor_home_url,
-        "actor_base_template": actor_base_template,
+        # المفاتيح الرسمية الموحدة للـ SSOT
         "institution": institution,
-        "aqmas_university": aqmas_university,
-        "aqmas_university_name": uni_name_ar,
-        "aqmas_university_name_en": uni_name_en,
-        "aqmas_qa_center_name": qa_center_ar,
+        "ssot_country_ar": ssot_country_ar,
+        "ssot_country_en": ssot_country_en,
+        "ssot_ministry_ar": ssot_ministry_ar,
+        "ssot_ministry_en": ssot_ministry_en,
+        "ssot_university_ar": ssot_university_ar,
+        "ssot_university_en": ssot_university_en,
+        "ssot_qa_center_ar": ssot_qa_center_ar,
+        "ssot_qa_center_en": ssot_qa_center_en,
+        "ssot_council_ar": ssot_council_ar,
+        "ssot_council_en": ssot_council_en,
+        "ssot_campus_address": ssot_campus_address,
+        "ssot_official_phone": ssot_official_phone,
+        "ssot_website_url": ssot_website_url,
+        "ssot_email_domain": ssot_email_domain,
+        "ssot_active_academic_year": ssot_active_academic_year,
+        "ssot_logo_b64": ssot_logo_b64,
+        "ssot_calligraphy_b64": ssot_calligraphy_b64,
         "aqmas_university_logo_url": uni_logo_url,
         "aqmas_ministry_logo_url": ministry_logo_url,
-        "system_is_initialized": bool(institution and institution.is_initialized),
-        "unread_notifications_count": unread_notifications_count,
-        "recent_notifications": recent_notifications,
-        "pending_action_count": pending_action_count,
+        # مفاتيح التوافق مع القوالب السابقة
+        "actor_home_url": admin_home_url,
+        "aqmas_university": aqmas_university,
+        "aqmas_university_name": ssot_university_ar,
+        "aqmas_university_name_en": ssot_university_en,
+        "aqmas_qa_center_name": ssot_qa_center_ar,
     }
 
+
+def aqmas_user_context(request=None):
+    """يوفر بيانات الهوية المؤسسية المركزية (SSOT) لجميع قوالب النظام."""
+    return get_ssot_context()

@@ -1,0 +1,141 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}نظام الجودة والاعتماد الأكاديمي — {{ ssot_university_ar|default:"AQMAS" }}{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/aqmas_portal.css' %}">
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <!-- الشريط المؤسسي العلوي الموحد للمرحلتين (الهيكل الأكاديمي -> توصيف البرامج) -->
+    <header class="aq-topbar">
+        <div class="aq-topbar-inner">
+            <a href="{% url 'academic_structure:programs_hub' %}" class="aq-brand">
+                {% if ssot_logo_b64 %}
+                <img src="{{ ssot_logo_b64 }}" alt="شعار الجامعة" class="aq-brand-logo">
+                {% elif aqmas_university_logo_url %}
+                <img src="{{ aqmas_university_logo_url }}" alt="شعار الجامعة" class="aq-brand-logo">
+                {% endif %}
+                <div>
+                    <div class="aq-brand-title">{{ ssot_university_ar|default:"نظام AQMAS للجودة والاعتماد الأكاديمي" }}</div>
+                    <div class="aq-brand-sub">{{ ssot_qa_center_ar }}</div>
+                </div>
+            </a>
+
+            <!-- شريط التنقل الموحد للمرحلتين المتكاملتين -->
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; background:rgba(9,25,41,0.45); padding:5px 8px; border-radius:11px; border:1px solid rgba(255,255,255,0.16);">
+                <a href="{% url 'academic_structure:programs_hub' %}" class="aq-top-link {% if portal_stage == 'academic_structure' %}{% else %}aq-top-link-subtle{% endif %}" style="{% if portal_stage == 'academic_structure' %}background:var(--aq-gold-500); border-color:var(--aq-gold-500); color:#fff;{% endif %}">
+                    1. الهيكل الأكاديمي والخطط الدراسية
+                </a>
+                <span style="color:#94a3b8; font-weight:800;">&larr;</span>
+                <a href="{% url 'program_specs:dashboard' %}" class="aq-top-link {% if portal_stage == 'program_specs' %}{% else %}aq-top-link-subtle{% endif %}" style="{% if portal_stage == 'program_specs' %}background:var(--aq-emerald-600); border-color:var(--aq-emerald-600); color:#fff;{% endif %}">
+                    2. توصيف البرامج والمواءمات المرجعية
+                </a>
+            </div>
+
+            <div class="aq-topbar-actions">
+                {% if request.user.is_staff %}
+                <a href="{% url 'admin:index' %}" class="aq-top-link aq-top-link-subtle" title="لوحة الإدارة المتقدمة">
+                    لوحة الإدارة (Admin)
+                </a>
+                {% endif %}
+                <span class="aq-user-chip">
+                    د. {{ request.user.get_full_name|default:request.user.username }}
+                </span>
+                <a href="{% url 'aqmas_logout' %}" class="aq-top-link aq-top-link-subtle">
+                    خروج
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main class="aq-container">
+        {% if messages %}
+        <div class="aq-messages-stack">
+            {% for message in messages %}
+            <div class="aq-alert {% if 'error' in message.tags %}aq-alert-danger{% elif 'warning' in message.tags %}aq-alert-warning{% elif 'success' in message.tags %}aq-alert-success{% else %}aq-alert-info{% endif %}">
+                {{ message }}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% if foundation_warnings %}
+            {% for fw in foundation_warnings %}
+            <div class="aq-alert aq-alert-warning" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+                <div><strong>تنبيه تأسيسي:</strong> {{ fw.text }}</div>
+                <a href="{{ fw.url }}" class="aq-btn aq-btn-gold aq-btn-sm">{{ fw.btn }} &larr;</a>
+            </div>
+            {% endfor %}
+        {% endif %}
+
+        {% if spec and steps_meta %}
+        <!-- بطاقة وثيقة التوصيف النشطة في المرحلة الثانية (توصيف البرامج) -->
+        <section class="aq-spec-banner">
+            <div class="aq-spec-banner-info">
+                <h1>
+                    <span>{{ program.program_name }}</span>
+                    <span class="aq-code-tag">{{ program.program_code }}</span>
+                    <span class="aq-badge {% if spec.status == 'approved' %}aq-badge-success{% else %}aq-badge-warning{% endif %}">
+                        الإصدار v{{ spec.version_number }} — {{ spec.get_status_display }}
+                    </span>
+                </h1>
+                <div class="aq-spec-meta-row">
+                    {% if dept %}<span>القسم: <strong>{{ dept.arabic_name }}</strong></span>{% endif %}
+                    {% if faculty %}<span>الكلية: <strong>{{ faculty.arabic_name }}</strong></span>{% endif %}
+                    <span>العام الجامعي: <strong>{{ spec.academic_year|default:ssot_active_academic_year|default:"2025/2026" }}</strong></span>
+                    {% if program.total_credit_hours %}
+                    <span>ساعات التخرج المعتمدة: <strong>{{ program.total_credit_hours|floatformat:0 }} ساعة</strong></span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                <div class="aq-readiness-box" title="نسبة استيفاء بوابات الجودة الخمس">
+                    <div>
+                        <div style="font-size:12px; color:var(--aq-muted); font-weight:700;">جاهزية بوابات الجودة</div>
+                        <div style="font-size:13px; font-weight:700; color:var(--aq-navy-800);" id="aq-header-gates-count">
+                            {{ audit.summary.passed_count }} من {{ audit.summary.total_gates }}
+                        </div>
+                    </div>
+                    <div class="aq-readiness-pct {% if audit.summary.is_all_passed %}is-complete{% endif %}" id="aq-header-readiness-pct">
+                        {{ audit.summary.completion_percent }}%
+                    </div>
+                </div>
+                <a href="{% url 'academic_structure:program_setup' program.pk %}" class="aq-btn aq-btn-outline aq-btn-sm">
+                    الهيكل والخطة الدراسية
+                </a>
+                <a href="{% url 'academic_structure:program_specification_ar_detail' program.pk %}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">
+                    معاينة الوثيقة (CAQA)
+                </a>
+            </div>
+        </section>
+
+        <!-- شريط الخطوات الخمس المرن -->
+        <nav class="aq-stepper" aria-label="خطوات إعداد وثيقة توصيف البرنامج">
+            {% for st in steps_meta %}
+            <a href="{{ st.url }}" class="aq-step-card {% if st.active %}is-active{% endif %} {% if st.done %}is-done{% endif %}">
+                <span class="aq-step-num">
+                    {% if st.done and not st.active %}✓{% else %}{{ st.num }}{% endif %}
+                </span>
+                <div>
+                    <div class="aq-step-title">{{ st.title }}</div>
+                    <div class="aq-step-sub">{{ st.subtitle }}</div>
+                </div>
+            </a>
+            {% endfor %}
+        </nav>
+        {% endif %}
+
+        {% csrf_token %}
+        {% block content %}{% endblock %}
+    </main>
+
+    <div id="aq-save-toast" class="aq-toast" role="status" aria-live="polite">تم الحفظ ✓</div>
+
+    <script src="{% static 'js/aqmas_specs.js' %}"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>
