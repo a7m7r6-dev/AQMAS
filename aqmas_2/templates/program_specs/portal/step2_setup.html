@@ -1,0 +1,485 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}المرحلة 2: البنية التأسيسية — {{ program.program_name }}{% endblock %}
+
+{% block content %}
+{% if current_step_meta.missing %}
+<div class="aq-req-strip" id="aq-step-req-strip">
+    <strong>لاستكمال المرحلة الثانية وفتح التالية:</strong>
+    <span>{{ current_step_meta.missing|join:" · " }}</span>
+</div>
+{% endif %}
+
+<div class="aq-subtabs">
+    <a href="?tab=domains" class="aq-subtab {% if subtab == 'domains' %}is-active{% endif %}">
+        <span class="aq-tab-dot {% if workflow.step2_tabs_done.domains %}is-done{% endif %}"></span>
+        <span>المجالات العلمية</span>
+        <span class="aq-badge aq-badge-navy">{{ spec_domains|length }}/10</span>
+    </a>
+    <a href="?tab=strategies" class="aq-subtab {% if subtab == 'strategies' %}is-active{% endif %}">
+        <span class="aq-tab-dot {% if workflow.step2_tabs_done.strategies %}is-done{% endif %}"></span>
+        <span>طرق التدريس والتقييم</span>
+        <span class="aq-badge aq-badge-navy">{{ teaching_strategies|length }} + {{ assessment_strategies|length }}</span>
+    </a>
+    <a href="?tab=policies" class="aq-subtab {% if subtab == 'policies' %}is-active{% endif %}">
+        <span class="aq-tab-dot {% if workflow.step2_tabs_done.policies %}is-done{% endif %}"></span>
+        <span>السياسات وسلم التقديرات</span>
+        <span class="aq-badge aq-badge-navy">{{ program_policies|length }} + {{ program_grading_scales|length }}</span>
+    </a>
+    <a href="?tab=facilities" class="aq-subtab {% if subtab == 'facilities' %}is-active{% endif %}">
+        <span class="aq-tab-dot {% if workflow.step2_tabs_done.facilities %}is-done{% endif %}"></span>
+        <span>المرافق وخطة التقييم</span>
+        <span class="aq-badge aq-badge-navy">{{ facilities_required|length }} + {{ program_assessments|length }}</span>
+    </a>
+</div>
+
+{% if subtab == 'domains' %}
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>المجالات العلمية للبرنامج</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="أدخل المجالات العلمية للبرنامج (من 0 إلى 9 بحد أقصى 10 مجالات، ويستوعب كل مجال حتى 9 مقررات).">i</span>
+        </div>
+        <span class="aq-badge aq-badge-navy"><bdi dir="ltr">{{ spec_domains|length }}/10</bdi></span>
+    </div>
+
+    {% if available_domain_codes %}
+    <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" class="aq-form-panel">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_spec_domain">
+        <input type="hidden" name="subtab" value="domains">
+        <div style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;">
+            <div style="width:140px;">
+                <label class="aq-label">رقم المجال <span class="aq-req">*</span></label>
+                <select name="theme_code" class="aq-select">
+                    {% for dc in available_domain_codes %}
+                    <option value="{{ dc }}">{{ dc }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="flex:1; min-width:220px;">
+                <label class="aq-label">اسم المجال العلمي <span class="aq-req">*</span></label>
+                <input type="text" name="domain_name" class="aq-input" placeholder="اسم المجال..." required>
+            </div>
+            <button type="submit" class="aq-btn aq-btn-success">+ إضافة</button>
+        </div>
+    </form>
+    {% else %}
+    <div class="aq-alert aq-alert-info">تم استيفاء الحد الأقصى للمجالات العلمية (10 مجالات).</div>
+    {% endif %}
+
+    {% if spec_domains %}
+    <div class="aq-matrix-wrap">
+        <table class="aq-matrix-table">
+            <thead>
+                <tr>
+                    <th style="width:85px;">الرقم</th>
+                    <th style="text-align:right;">اسم المجال العلمي</th>
+                    <th style="width:120px;">المقررات</th>
+                    <th style="width:160px;">إجراءات</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for dom in spec_domains %}
+                <tr>
+                    <td style="text-align:center;"><span class="aq-code-tag">{{ dom.theme_code }}</span></td>
+                    <td>
+                        <strong>{{ dom.domain_name }}</strong>
+                        {% include "program_specs/portal/_specifier_note_badge.html" with note=dom.reviewer_note %}
+                        <div id="edit-dom-{{ dom.pk }}" style="display:none; margin-top:8px; padding-top:8px; border-top:1px dashed var(--aq-border);">
+                            <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="save_spec_domain">
+                                <input type="hidden" name="subtab" value="domains">
+                                <input type="hidden" name="domain_id" value="{{ dom.pk }}">
+                                <input type="hidden" name="theme_code" value="{{ dom.theme_code }}">
+                                <input type="number" name="order" value="{{ dom.order }}" min="1" max="10" class="aq-input" style="width:74px; text-align:center;" title="الترتيب (1-10)" aria-label="ترتيب المجال">
+                                <input type="text" name="domain_name" value="{{ dom.domain_name }}" class="aq-input" style="flex:1; min-width:180px;" placeholder="اسم المجال..." required>
+                                <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">حفظ</button>
+                            </form>
+                        </div>
+                    </td>
+                    <td style="text-align:center;">
+                        <span class="aq-badge {% if dom.is_full %}aq-badge-danger{% else %}aq-badge-success{% endif %}"><bdi dir="ltr">{{ dom.courses_count }}/9</bdi></span>
+                    </td>
+                    <td style="text-align:center;">
+                        <div style="display:inline-flex; gap:6px;">
+                            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="edit-dom-{{ dom.pk }}">تعديل</button>
+                            <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" onsubmit="return confirm('حذف هذا المجال؟');" style="margin:0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="delete_spec_domain">
+                                <input type="hidden" name="subtab" value="domains">
+                                <input type="hidden" name="domain_id" value="{{ dom.pk }}">
+                                <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="aq-empty-state">لم تُضف مجالات علمية بعد.</div>
+    {% endif %}
+</section>
+
+{% elif subtab == 'strategies' %}
+<div class="aq-grid-2">
+    <section class="aq-card">
+        <div class="aq-card-head">
+            <div class="aq-card-title-row">
+                <h2>طرق التدريس والتعلم</h2>
+                <span class="aq-info-tip" tabindex="0" data-tip="أدخل طريقة تدريس واحدة أو عدة طرق (كل طريقة في سطر مستقل، ويمكن إضافة وصف بعد النقطتين).">i</span>
+            </div>
+            <span class="aq-badge aq-badge-navy">{{ teaching_strategies|length }}</span>
+        </div>
+
+        <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" class="aq-form-panel">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_spec_strategy">
+            <input type="hidden" name="subtab" value="strategies">
+            <input type="hidden" name="strategy_kind" value="teaching">
+            <div class="aq-field">
+                <label class="aq-label">طرق التدريس <span class="aq-req">*</span></label>
+                <textarea name="bulk_strategies" class="aq-textarea" rows="3" placeholder="طرق التدريس..." required></textarea>
+            </div>
+            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إضافة</button>
+        </form>
+
+        {% if teaching_strategies %}
+        <div class="aq-list-stack">
+            {% for ts in teaching_strategies %}
+            <div class="aq-list-row">
+                <div class="aq-list-row-main" style="align-items:center;">
+                    <div>
+                        <strong style="color:var(--aq-navy-900);">{{ ts.strategy_name }}</strong>
+                        {% if ts.description %}<div style="font-size:12.5px; color:var(--aq-muted);">{{ ts.description }}</div>{% endif %}
+                    </div>
+                    <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_spec_strategy">
+                        <input type="hidden" name="subtab" value="strategies">
+                        <input type="hidden" name="strategy_kind" value="teaching">
+                        <input type="hidden" name="item_id" value="{{ ts.pk }}">
+                        <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                    </form>
+                </div>
+                {% include "program_specs/portal/_specifier_note_badge.html" with note=ts.reviewer_note %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="aq-empty-state">لا توجد طرق تدريس مضافة بعد.</div>
+        {% endif %}
+    </section>
+
+    <section class="aq-card">
+        <div class="aq-card-head">
+            <div class="aq-card-title-row">
+                <h2>طرق وأساليب التقييم</h2>
+                <span class="aq-info-tip" tabindex="0" data-tip="أدخل أسلوب تقييم واحداً أو عدة أساليب (كل أسلوب في سطر مستقل، ويمكن إضافة وصف بعد النقطتين).">i</span>
+            </div>
+            <span class="aq-badge aq-badge-navy">{{ assessment_strategies|length }}</span>
+        </div>
+
+        <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" class="aq-form-panel">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_spec_strategy">
+            <input type="hidden" name="subtab" value="strategies">
+            <input type="hidden" name="strategy_kind" value="assessment">
+            <div class="aq-field">
+                <label class="aq-label">طرق التقييم <span class="aq-req">*</span></label>
+                <textarea name="bulk_strategies" class="aq-textarea" rows="3" placeholder="طرق التقييم..." required></textarea>
+            </div>
+            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إضافة</button>
+        </form>
+
+        {% if assessment_strategies %}
+        <div class="aq-list-stack">
+            {% for as_item in assessment_strategies %}
+            <div class="aq-list-row">
+                <div class="aq-list-row-main" style="align-items:center;">
+                    <div>
+                        <strong style="color:var(--aq-navy-900);">{{ as_item.strategy_name }}</strong>
+                        {% if as_item.description %}<div style="font-size:12.5px; color:var(--aq-muted);">{{ as_item.description }}</div>{% endif %}
+                    </div>
+                    <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_spec_strategy">
+                        <input type="hidden" name="subtab" value="strategies">
+                        <input type="hidden" name="strategy_kind" value="assessment">
+                        <input type="hidden" name="item_id" value="{{ as_item.pk }}">
+                        <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                    </form>
+                </div>
+                {% include "program_specs/portal/_specifier_note_badge.html" with note=as_item.reviewer_note %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="aq-empty-state">لا توجد طرق تقييم مضافة بعد.</div>
+        {% endif %}
+    </section>
+</div>
+
+{% elif subtab == 'policies' %}
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>السياسات واللوائح الأكاديمية</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="الضوابط المنظمة للحضور والاختبارات والتدريب والإنذار الأكاديمي وفق لائحة الجامعة والكلية.">i</span>
+        </div>
+        <span class="aq-badge aq-badge-navy">{{ program_policies|length }}</span>
+    </div>
+
+    <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" class="aq-form-panel">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_spec_policy">
+        <input type="hidden" name="subtab" value="policies">
+        <div class="aq-grid-3">
+            <div class="aq-field">
+                <label class="aq-label">عنوان السياسة <span class="aq-req">*</span></label>
+                <input type="text" name="policy_title" class="aq-input" placeholder="عنوان السياسة..." required>
+            </div>
+            <div class="aq-field" style="grid-column: span 2;">
+                <label class="aq-label">نص السياسة <span class="aq-req">*</span></label>
+                <input type="text" name="policy_text" class="aq-input" placeholder="نص السياسة..." required>
+            </div>
+        </div>
+        <button type="submit" class="aq-btn aq-btn-success aq-btn-sm" style="margin-top:8px;">+ إضافة</button>
+    </form>
+
+    {% if program_policies %}
+    <div class="aq-list-stack">
+        {% for pol in program_policies %}
+        <div class="aq-list-row">
+            <div class="aq-list-row-main">
+                <div>
+                    <strong style="color:var(--aq-navy-900);">{{ pol.policy_title }}</strong>
+                    <div style="font-size:13.5px; color:var(--aq-ink-soft); margin-top:3px;">{{ pol.policy_text }}</div>
+                </div>
+                <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" style="margin:0;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_spec_policy">
+                    <input type="hidden" name="subtab" value="policies">
+                    <input type="hidden" name="item_id" value="{{ pol.pk }}">
+                    <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                </form>
+            </div>
+            {% include "program_specs/portal/_specifier_note_badge.html" with note=pol.reviewer_note %}
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="aq-empty-state">لا توجد سياسات مضافة بعد.</div>
+    {% endif %}
+</section>
+
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>سلم التقديرات والنجاح</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="أدخل فئات التقديرات المعتمدة في البرنامج ونطاق الدرجات المئوية لكل فئة.">i</span>
+        </div>
+        <span class="aq-badge aq-badge-navy">{{ program_grading_scales|length }}</span>
+    </div>
+
+    <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" class="aq-form-panel">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_spec_grading">
+        <input type="hidden" name="subtab" value="policies">
+        <div class="aq-grid-4">
+            <div class="aq-field">
+                <label class="aq-label">التقدير بالعربية <span class="aq-req">*</span></label>
+                <input type="text" name="grade_ar" class="aq-input" placeholder="التقدير..." required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">التقدير بالإنجليزية</label>
+                <input type="text" name="grade_en" class="aq-input" dir="ltr" placeholder="Grade...">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">النطاق (%) <span class="aq-req">*</span></label>
+                <div style="display:flex; gap:6px;">
+                    <input type="number" step="0.5" min="0" max="100" name="min_score" class="aq-input" placeholder="من..." required>
+                    <input type="number" step="0.5" min="0" max="100" name="max_score" class="aq-input" placeholder="إلى..." required>
+                </div>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">الحالة</label>
+                <select name="is_passing" class="aq-select">
+                    <option value="1">ناجح</option>
+                    <option value="0">راسب</option>
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="aq-btn aq-btn-success aq-btn-sm" style="margin-top:8px;">+ إضافة</button>
+    </form>
+
+    {% if program_grading_scales %}
+    <div class="aq-matrix-wrap">
+        <table class="aq-matrix-table">
+            <thead>
+                <tr>
+                    <th>النطاق (%)</th>
+                    <th>التقدير بالعربية</th>
+                    <th>التقدير بالإنجليزية</th>
+                    <th>الحالة</th>
+                    <th style="width:80px;">إجراء</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for gs in program_grading_scales %}
+                <tr>
+                    <td style="text-align:center;"><strong>{{ gs.range_display }}%</strong></td>
+                    <td style="text-align:center;">
+                        {{ gs.grade_ar }}
+                        {% include "program_specs/portal/_specifier_note_badge.html" with note=gs.reviewer_note %}
+                    </td>
+                    <td style="text-align:center;" dir="ltr">{{ gs.grade_en|default:"—" }}</td>
+                    <td style="text-align:center;">
+                        <span class="aq-badge {% if gs.is_passing %}aq-badge-success{% else %}aq-badge-danger{% endif %}">
+                            {% if gs.is_passing %}ناجح{% else %}راسب{% endif %}
+                        </span>
+                    </td>
+                    <td style="text-align:center;">
+                        <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" style="margin:0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete_spec_grading">
+                            <input type="hidden" name="subtab" value="policies">
+                            <input type="hidden" name="item_id" value="{{ gs.pk }}">
+                            <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="aq-empty-state">لم تُضف بنود لسلم التقديرات بعد.</div>
+    {% endif %}
+</section>
+
+{% else %}
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>المرافق والتجهيزات التعليمية</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="القاعات، المختبرات، الورش، العيادات، المكتبات، أو مراكز التدريب المطلوبة لتنفيذ البرنامج.">i</span>
+        </div>
+        <span class="aq-badge aq-badge-navy">{{ facilities_required|length }}</span>
+    </div>
+
+    <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" class="aq-form-panel">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_spec_facility">
+        <input type="hidden" name="subtab" value="facilities">
+        <div class="aq-grid-3">
+            <div class="aq-field">
+                <label class="aq-label">نوع المرفق <span class="aq-req">*</span></label>
+                <input type="text" name="facility_type" class="aq-input" placeholder="نوع المرفق..." required>
+            </div>
+            <div class="aq-field" style="grid-column: span 2;">
+                <label class="aq-label">اسم ومواصفات المرفق <span class="aq-req">*</span></label>
+                <input type="text" name="facility_name" class="aq-input" placeholder="اسم المرفق..." required>
+            </div>
+        </div>
+        <button type="submit" class="aq-btn aq-btn-success aq-btn-sm" style="margin-top:8px;">+ إضافة</button>
+    </form>
+
+    {% if facilities_required %}
+    <div class="aq-list-stack">
+        {% for fac in facilities_required %}
+        <div class="aq-list-row">
+            <div class="aq-list-row-main" style="align-items:center;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    {% if fac.facility_type %}<span class="aq-badge aq-badge-navy">{{ fac.facility_type }}</span>{% endif %}
+                    <strong>{{ fac.facility_name }}</strong>
+                </div>
+                <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" style="margin:0;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_spec_facility">
+                    <input type="hidden" name="subtab" value="facilities">
+                    <input type="hidden" name="item_id" value="{{ fac.pk }}">
+                    <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                </form>
+            </div>
+            {% include "program_specs/portal/_specifier_note_badge.html" with note=fac.reviewer_note %}
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="aq-empty-state">لم تُضف مرافق وتجهيزات بعد.</div>
+    {% endif %}
+</section>
+
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>خطة تقييم البرنامج</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="الجهات والفئات المشاركة في تقويم جودة البرنامج مع أدوات التقييم وحجم العينة.">i</span>
+        </div>
+        <span class="aq-badge aq-badge-navy">{{ program_assessments|length }}</span>
+    </div>
+
+    <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" class="aq-form-panel">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_spec_assessment">
+        <input type="hidden" name="subtab" value="facilities">
+        <div class="aq-grid-3">
+            <div class="aq-field">
+                <label class="aq-label">الجهة المقيمة <span class="aq-req">*</span></label>
+                <input type="text" name="assessment_type" class="aq-input" placeholder="الجهة المقيمة..." required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">العينة</label>
+                <input type="text" name="sample" class="aq-input" placeholder="حجم العينة...">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">أدوات التقييم</label>
+                <input type="text" name="instruments_used" class="aq-input" placeholder="أدوات التقييم...">
+            </div>
+        </div>
+        <button type="submit" class="aq-btn aq-btn-success aq-btn-sm" style="margin-top:8px;">+ إضافة</button>
+    </form>
+
+    {% if program_assessments %}
+    <div class="aq-list-stack">
+        {% for pa in program_assessments %}
+        <div class="aq-list-row">
+            <div class="aq-list-row-main" style="align-items:center;">
+                <div>
+                    <strong>{{ pa.assessment_type }}</strong>
+                    {% if pa.sample %}<span class="aq-badge aq-badge-navy" style="margin-right:6px;">{{ pa.sample }}</span>{% endif %}
+                    {% if pa.instruments_used %}<div style="font-size:12.5px; color:var(--aq-muted); margin-top:2px;">{{ pa.instruments_used }}</div>{% endif %}
+                </div>
+                <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 2 %}" style="margin:0;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_spec_assessment">
+                    <input type="hidden" name="subtab" value="facilities">
+                    <input type="hidden" name="item_id" value="{{ pa.pk }}">
+                    <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                </form>
+            </div>
+            {% include "program_specs/portal/_specifier_note_badge.html" with note=pa.reviewer_note %}
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="aq-empty-state">لم تُضف بنود لخطة التقييم بعد.</div>
+    {% endif %}
+</section>
+{% endif %}
+
+<div class="aq-step-footer-nav">
+    <a href="{% url 'program_specs:wizard_step' spec.pk 1 %}" class="aq-btn aq-btn-outline">&rarr; الهوية والبيانات</a>
+    <div id="aq-next-step-wrap" data-next-url="{{ next_step_meta.url }}" data-next-label="المرجعيات المقارنة">
+        {% if next_step_meta.unlocked %}
+        <a href="{{ next_step_meta.url }}" class="aq-btn aq-btn-primary">المرجعيات المقارنة &larr;</a>
+        {% else %}
+        <span class="aq-btn aq-btn-locked" tabindex="0" data-tip="{{ next_step_meta.lock_reason }}">🔒 المرجعيات المقارنة</span>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

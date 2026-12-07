@@ -1,4 +1,5 @@
 from decimal import Decimal, ROUND_HALF_UP
+import re
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -61,6 +62,12 @@ class AcademicUnit(BaseModel):
         null=True,
         blank=True,
         verbose_name="المستوى التنظيمي (نوع الوحدة)",
+    )
+    head_name = models.CharField(
+        max_length=150,
+        blank=True,
+        default="",
+        verbose_name="اسم عميد / رئيس الوحدة",
     )
 
     class Meta(BaseModel.Meta):
@@ -212,7 +219,7 @@ class AcademicProgram(BaseModel):
 
         try:
             active_plan = (
-                self.study_plan.order_by("-is_active", "pk").first()
+                self.study_plan.order_by("-is_active", "-pk").first()
             )
             if not active_plan:
                 return Decimal("0.00")
@@ -462,16 +469,31 @@ class ProgramAssessment(BaseModel):
             "طلبة المستوى الأخير (Last Level Students)",
         )
         QA_CENTER_AND_DEPT = (
-            "Quality Assurance Center at the University and IT Department",
-            "مركز ضمان الجودة والقسم الأكاديمي (QA Center & Department)",
+            "Quality Assurance Center and Academic Department",
+            "مركز ضمان الجودة والقسم الأكاديمي (QA Center & Academic Department)",
+        )
+        ACADEMIC_STAFF = (
+            "Academic Staff",
+            "أعضاء هيئة التدريس (Academic Staff)",
+        )
+        EMPLOYERS = (
+            "Employers and Stakeholders",
+            "أرباب العمل وأصحاب المصلحة (Employers & Stakeholders)",
+        )
+        OTHER = (
+            "Other Stakeholders",
+            "جهات مقيمة أخرى (Other Stakeholders)",
         )
 
     class SampleType(models.TextChoices):
         ALL = "All", "الكل (All)"
         FIVE = "5", "5"
         TEN = "10", "10"
+        FIFTEEN = "15", "15"
         TWENTY = "20", "20"
+        TWENTY_FIVE = "25", "25"
         THIRTY = "30", "30"
+        FIFTY = "50", "50"
         NOT_SPECIFIED = "—", "غير محدد (—)"
         RANDOM_SAMPLE = "Random Sample", "عينة عشوائية (Random Sample)"
         REPRESENTATIVE = (
@@ -511,26 +533,40 @@ class ProgramAssessment(BaseModel):
     def instruments_display(self):
         return self.instruments_used or "—"
 
+    @property
+    def assessment_type_ar(self):
+        disp = self.get_assessment_type_display() or self.assessment_type or "—"
+        return disp.split(" (", 1)[0].strip()
+
+    @property
+    def sample_ar(self):
+        disp = self.get_sample_display() or self.sample or "—"
+        return disp.split(" (", 1)[0].strip()
+
     def __str__(self):
         return f"{self.academic_program_id} - {self.assessment_type}"
 
 
 class FacilityRequired(BaseModel):
     class FacilityType(models.TextChoices):
-        # ━━━ معامل ━━━
-        PROGRAMMING_LAB = "معمل", "معمل (Lab)"
+        # ━━━ معامل ومختبرات وورش ━━━
+        PROGRAMMING_LAB = "معمل", "معمل / مختبر (Lab)"
         NETWORKS_LAB = "معمل شبكات", "معمل شبكات (Networks Lab)"
         COMPUTING_LAB = "معمل حاسوب", "معمل حاسوب (Computing Lab)"
         ELECTRONICS_LAB = "معمل إلكترونيات", "معمل إلكترونيات (Electronics Lab)"
         IOT_LAB = "معمل إنترنت الأشياء", "معمل إنترنت الأشياء (IoT Lab)"
         SECURITY_LAB = "معمل أمن معلومات", "معمل أمن معلومات (Security Lab)"
         AI_LAB = "معمل ذكاء اصطناعي", "معمل ذكاء اصطناعي (AI Lab)"
+        WORKSHOP = "ورشة عمل", "ورشة عمل (Workshop)"
+        CLINIC = "عيادة", "عيادة / مختبر سريري (Clinic / Clinical Lab)"
         # ━━━ قاعات ━━━
         CLASSROOM = "قاعة دراسية", "قاعة دراسية (Classroom)"
         SMART_CLASSROOM = "قاعة ذكية", "قاعة ذكية (Smart Classroom)"
         LECTURE_HALL = "قاعة محاضرات", "قاعة محاضرات (Lecture Hall)"
         SEMINAR_ROOM = "قاعة ندوات", "قاعة ندوات (Seminar Room)"
-        # ━━━ مرافق تعليمية ━━━
+        # ━━━ مصادر تعلم وتجهيزات ومرافق ━━━
+        LEARNING_RESOURCES = "مصادر تعلم", "مصادر تعلم (Learning Resources)"
+        EQUIPMENT_AND_TOOLS = "تجهيزات وأدوات", "تجهيزات وأدوات (Equipment & Tools)"
         E_LIBRARY = "مكتبة إلكترونية", "مكتبة إلكترونية (E-Library)"
         LIBRARY = "مكتبة", "مكتبة (Library)"
         TRAINING_CENTER = "مركز تدريب", "مركز تدريب (Training Center)"
@@ -764,6 +800,8 @@ class Course(BaseModel):
             (2, "2 - المستوى الثاني"),
             (3, "3 - المستوى الثالث"),
             (4, "4 - المستوى الرابع"),
+            (5, "5 - المستوى الخامس"),
+            (6, "6 - المستوى السادس"),
         ],
         verbose_name="المستوى الدراسي (Level)",
     )
@@ -785,9 +823,9 @@ class Course(BaseModel):
     )
     order_in_domain = models.PositiveSmallIntegerField(
         default=1,
-        validators=[MinValueValidator(1), MaxValueValidator(99)],
+        validators=[MinValueValidator(1), MaxValueValidator(9)],
         verbose_name="الترتيب داخل المجال (Order)",
-        help_text="الرقم التسلسلي للمقرر داخل هذا المجال المعرفي (1-99)",
+        help_text="الرقم التسلسلي للمقرر داخل هذا المجال المعرفي (1-9)",
     )
 
     pre_request = models.ForeignKey(
@@ -814,7 +852,14 @@ class Course(BaseModel):
 
     def clean(self):
         super().clean()
-        self.credit_hours = self.compute_credit_hours()
+        has_contact_hours = (
+            (self.lecture_hours or 0)
+            + (self.practical_hours or 0)
+            + (self.tutorial_hours or 0)
+            + (self.training_hours or 0)
+        ) > 0
+        if has_contact_hours or self.credit_hours is None:
+            self.credit_hours = self.compute_credit_hours()
         if self.elective_mode == self.ElectiveMode.ELECTIVE_OPTION:
             if not self.parent_elective_course:
                 raise ValidationError(
@@ -837,37 +882,61 @@ class Course(BaseModel):
         else:
             self.parent_elective_course = None
 
-    def generate_course_code(self):
-        """
-        توليد كود المقرر تلقائياً وفق القاعدة المعتمدة:
-        [أول حرفين من اسم المقرر] + [المستوى] + [الترم] + [المجال] + [الترتيب داخل المجال]
-        مثال: EN1101
-        """
+        if self.domain_id and self.elective_mode != self.ElectiveMode.PLAN_SLOT:
+            qs_dom = Course.objects.filter(domain_id=self.domain_id).exclude(
+                elective_mode=self.ElectiveMode.PLAN_SLOT
+            )
+            if self.pk:
+                qs_dom = qs_dom.exclude(pk=self.pk)
+            if qs_dom.count() >= 9:
+                raise ValidationError(
+                    {
+                        "domain": f"وصل المجال المعرفي ({self.domain}) للحد الأقصى المسموح به (9 مقررات كحد أقصى لكل مجال معرفي)."
+                    }
+                )
+        if self.order_in_domain and self.order_in_domain > 9:
+            raise ValidationError(
+                {
+                    "order_in_domain": "الترتيب داخل المجال يجب أن يكون بين 1 و 9 كحد أقصى."
+                }
+            )
+
+    @staticmethod
+    def sanitize_code_prefix(raw_prefix: str) -> str:
+        return re.sub(r"[^A-Za-z]", "", (raw_prefix or "").strip()).upper()[:6]
+
+    def _default_code_prefix(self) -> str:
         src = (self.english_name or "").strip()
         clean_letters = [c.upper() for c in src if c.isascii() and c.isalpha()]
         if len(clean_letters) >= 2:
-            prefix = "".join(clean_letters[:2])
-        elif len(clean_letters) == 1:
-            prefix = clean_letters[0] + "X"
-        else:
-            ar = (self.arabic_name or "").strip()
-            if "إنجليز" in ar or "انجليز" in ar:
-                prefix = "EN"
-            elif "عرب" in ar:
-                prefix = "AR"
-            elif "رياض" in ar:
-                prefix = "MA"
-            elif "إسلام" in ar or "اسلام" in ar:
-                prefix = "IS"
-            elif "إدار" in ar or "ادار" in ar:
-                prefix = "MA"
-            elif "حاسوب" in ar:
-                prefix = "CS"
-            elif "شبك" in ar or "برمج" in ar or "تكنولوج" in ar:
-                prefix = "IT"
-            else:
-                prefix = "IT"
+            return "".join(clean_letters[:2])
+        if len(clean_letters) == 1:
+            return clean_letters[0] + "X"
+        ar = (self.arabic_name or "").strip()
+        if "إنجليز" in ar or "انجليز" in ar:
+            return "EN"
+        if "عرب" in ar:
+            return "AR"
+        if "رياض" in ar:
+            return "MAT"
+        if "إسلام" in ar or "اسلام" in ar:
+            return "IS"
+        if "إدار" in ar or "ادار" in ar:
+            return "MAN"
+        if "حاسوب" in ar:
+            return "CS"
+        return "IT"
 
+    @property
+    def code_prefix(self) -> str:
+        raw = (self.course_code or "").strip()
+        m = re.match(r"^([A-Za-z]{1,6})", raw)
+        if m:
+            return m.group(1).upper()
+        return self._default_code_prefix()
+
+    @property
+    def code_numeric_suffix(self) -> str:
         lvl = str(self.level_number or 1)
         term = str(self.semester_number or 1)
         dom = (
@@ -878,21 +947,56 @@ class Course(BaseModel):
         if self.is_plan_elective_slot:
             dom = "E"
         ord_num = str(self.order_in_domain or 1)
-        return f"{prefix}{lvl}{term}{dom}{ord_num}"
+        return f"{lvl}{term}{dom}{ord_num}"
+
+    def build_course_code(self, prefix: str | None = None) -> str:
+        clean_pref = self.sanitize_code_prefix(prefix) if prefix is not None else ""
+        if not clean_pref:
+            clean_pref = self.code_prefix
+        return f"{clean_pref}{self.code_numeric_suffix}"
+
+    def generate_course_code(self):
+        """
+        توليد كود المقرر تلقائياً من الاسم والإحداثيات وفق القاعدة المعتمدة:
+        [حروف إنجليزية مشتقة] + [المستوى][الترم][المجال أو 0 أو E][الترتيب داخل المجال]
+        مثال: EN1101 / CO1111 / IT41E1
+        """
+        return f"{self._default_code_prefix()}{self.code_numeric_suffix}"
 
     def save(self, *args, **kwargs):
         if self.elective_mode != self.ElectiveMode.ELECTIVE_OPTION:
             self.parent_elective_course = None
 
-        self.credit_hours = self.compute_credit_hours()
+        has_contact_hours = (
+            (self.lecture_hours or 0)
+            + (self.practical_hours or 0)
+            + (self.tutorial_hours or 0)
+            + (self.training_hours or 0)
+        ) > 0
+        if has_contact_hours or self.credit_hours is None:
+            self.credit_hours = self.compute_credit_hours()
 
         if not self.course_code:
             self.course_code = self.generate_course_code()
 
         super().save(*args, **kwargs)
 
-        # تحديث ساعات الخطط والبرامج المرتبطة بهذا المقرر
+        # تحديث المجال (مقصوراً على برنامج المجال فقط لمنع التداخل بين البرامج) وساعات الخطط المرتبطة
         try:
+            if self.domain_id and self.domain and self.domain.academic_program_id_id:
+                CourseOffering.objects.filter(
+                    course=self,
+                    study_plan__academic_program_id_id=self.domain.academic_program_id_id,
+                ).update(domain=self.domain)
+            elif self.domain_id is None:
+                prog_count = (
+                    CourseOffering.objects.filter(course=self)
+                    .values("study_plan__academic_program_id")
+                    .distinct()
+                    .count()
+                )
+                if prog_count <= 1:
+                    CourseOffering.objects.filter(course=self).update(domain=None)
             for offering in self.course_offering.select_related("study_plan__academic_program_id"):
                 offering._refresh_program_credit_hours()
         except Exception:
@@ -1021,7 +1125,8 @@ class CourseOffering(BaseModel):
     )
     domain = models.ForeignKey(
         Domain,
-        on_delete=models.PROTECT,
+        on_delete=models.SET_NULL,
+        null=True,
         blank=True,
         related_name="domain_offering",
         verbose_name="المجال المعرفي",
@@ -1069,15 +1174,8 @@ class CourseOffering(BaseModel):
                 ).first()
                 if lvl:
                     self.academic_level = lvl
-            if not self.domain_id:
-                if self.course.domain_id:
-                    self.domain = self.course.domain
-                elif self.study_plan_id:
-                    dom = Domain.objects.filter(
-                        academic_program_id=self.study_plan.academic_program_id
-                    ).order_by("order").first()
-                    if dom:
-                        self.domain = dom
+            if not self.domain_id and self.course.domain_id:
+                self.domain = self.course.domain
             if self.semester_number is None:
                 self.semester_number = self.course.semester_number
 

@@ -4,7 +4,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 
 from program_specs.models import MappingPILOsWithCourse
-from program_specs.services.alignment_helpers import normalize_coverage_code, sync_curriculum_cell_links
+from program_specs.services.alignment_helpers import normalize_coverage_code
 from core.admin import BaseModelAdmin
 
 from .models import (
@@ -280,7 +280,16 @@ class CourseAdmin(BaseModelAdmin):
 
     @admin.display(description="تسكين PILOs")
     def mapped_pilos_text(self, obj):
-        cells = list(obj.pilo_mappings.select_related("pilo").all())
+        cells = list(
+            obj.pilo_mappings.filter(
+                pilo__isnull=False,
+                learning_outcomes_linking_id__program_specification_id__is_active=True,
+                learning_outcomes_linking_id__program_specification_id__status="approved",
+            )
+            .select_related("pilo")
+        )
+        if not cells:
+            cells = list(obj.pilo_mappings.filter(pilo__isnull=False).select_related("pilo"))
         if not cells:
             return "—"
         return " | ".join(
@@ -299,11 +308,7 @@ class CourseAdmin(BaseModelAdmin):
                     inst.created_by = request.user
             if request.user.is_authenticated and hasattr(inst, "updated_by_id"):
                 inst.updated_by = request.user
-            if isinstance(inst, MappingPILOsWithCourse):
-                sync_curriculum_cell_links(inst)
             inst.save()
-            if isinstance(inst, MappingPILOsWithCourse):
-                sync_curriculum_cell_links(inst)
         formset.save_m2m()
 
     def save_related(self, request, form, formsets, change):
@@ -331,15 +336,12 @@ class CourseAdmin(BaseModelAdmin):
                     level_number=str(obj.level_number),
                     semester_number=str(obj.semester_number),
                 ).first()
-                dom = obj.domain or Domain.objects.filter(
-                    academic_program_id=target_plan.academic_program_id
-                ).order_by("order").first()
-                if lvl and dom:
+                if lvl:
                     CourseOffering.objects.create(
                         course=obj,
                         study_plan=target_plan,
                         academic_level=lvl,
-                        domain=dom,
+                        domain=obj.domain,
                         semester_number=obj.semester_number,
                     )
                     self.message_user(
@@ -410,14 +412,24 @@ class ProgramPILOsAdmin(BaseModelAdmin):
             .prefetch_related("course_mappings")
         )
 
-    @admin.display(description="تغطية المنهج (I/M/A)")
+    @admin.display(description="تغطية المنهج (I/P/M/A)")
     def curriculum_coverage_text(self, obj):
-        counts = {"I": 0, "M": 0, "A": 0}
-        for cm in obj.course_mappings.all():
+        counts = {"I": 0, "P": 0, "M/A": 0}
+        approved_cells = list(
+            obj.course_mappings.filter(
+                course__isnull=False,
+                learning_outcomes_linking_id__program_specification_id__is_active=True,
+                learning_outcomes_linking_id__program_specification_id__status="approved",
+            )
+        )
+        source_cells = approved_cells if approved_cells else list(
+            obj.course_mappings.filter(course__isnull=False)
+        )
+        for cm in source_cells:
             code = normalize_coverage_code(cm.level)
             if code in counts:
                 counts[code] += 1
-        return f"I: {counts['I']} | M: {counts['M']} | A: {counts['A']}"
+        return f"I: {counts['I']} | P: {counts['P']} | M/A: {counts['M/A']}"
 
     def save_formset(self, request, form, formset, change):
         instances = formset.save(commit=False)
@@ -429,11 +441,7 @@ class ProgramPILOsAdmin(BaseModelAdmin):
                     inst.created_by = request.user
             if request.user.is_authenticated and hasattr(inst, "updated_by_id"):
                 inst.updated_by = request.user
-            if isinstance(inst, MappingPILOsWithCourse):
-                sync_curriculum_cell_links(inst)
             inst.save()
-            if isinstance(inst, MappingPILOsWithCourse):
-                sync_curriculum_cell_links(inst)
         formset.save_m2m()
 
     @admin.display(description="معاينة المخرجات")
@@ -495,8 +503,12 @@ class ProgramAssessmentForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if self.instance and self.instance.instruments_used:
             raw = self.instance.instruments_used
-            known_codes = [c[0] for c in self.INSTRUMENT_CHOICES]
-            selected = [c for c in known_codes if c in raw]
+            norm_raw = raw.replace("Self-assessment", "Self - assessment").lower()
+            selected = [
+                code
+                for code, _lbl in self.INSTRUMENT_CHOICES
+                if code.lower() in norm_raw
+            ]
             if not selected and raw:
                 selected = [p.strip() for p in raw.split(",") if p.strip()]
             self.initial["instruments_used"] = selected
@@ -624,7 +636,9 @@ class StudyPlanAdmin(BaseModelAdmin):
 
     @admin.display(description="عدد المقررات")
     def courses_count(self, obj):
-        return obj.study_plan_offering.count()
+        return obj.study_plan_offering.exclude(
+            course__elective_mode=Course.ElectiveMode.ELECTIVE_OPTION
+        ).count()
 
     @admin.display(description="معاينة الخطة")
     def print_plan_button(self, obj):

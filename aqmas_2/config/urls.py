@@ -5,9 +5,7 @@ from django.urls import include, path
 from django.views.generic import RedirectView
 
 from academic_structure.views import (
-    export_program_specification_docx,
     print_academic_program,
-    print_program_specification,
 )
 from assessments.views import (
     attainment_report_view,
@@ -22,7 +20,9 @@ from program_specs.views import (
     export_program_annexes_docx,
     export_program_annexes_zip,
     export_single_annex_docx,
+    export_spec_version_docx_view,
     print_program_annexes,
+    print_program_specification,
 )
 
 admin.site.site_header = "نظام AQMAS لإدارة الجودة والاعتماد الأكاديمي"
@@ -32,11 +32,12 @@ admin.site.index_title = "لوحة إدارة الهيكل الأكاديمي و
 urlpatterns = [
     path(
         "",
-        RedirectView.as_view(pattern_name="academic_structure:programs_hub", permanent=False),
+        RedirectView.as_view(pattern_name="program_specs:dashboard", permanent=False),
         name="root_portal_redirect",
     ),
     path("login/", aqmas_login_view, name="aqmas_login"),
     path("logout/", aqmas_logout_view, name="aqmas_logout"),
+    path("manage/", include("core.urls", namespace="system_admin")),
     path("structure/", include("academic_structure.urls", namespace="academic_structure")),
     path("program-specs/", include("program_specs.urls", namespace="program_specs")),
     path("admin/", admin.site.urls),
@@ -55,12 +56,12 @@ urlpatterns = [
     ),
     path(
         "export-program-specification/",
-        export_program_specification_docx,
+        export_spec_version_docx_view,
         name="export_program_specification_default",
     ),
     path(
         "export-program-specification/<int:spec_id>/",
-        export_program_specification_docx,
+        export_spec_version_docx_view,
         name="export_program_specification",
     ),
     # مسارات الطباعة والتصدير لوثائق توصيف البرامج والملاحق المرجعية

@@ -4,8 +4,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>تسجيل الدخول — {{ ssot_university_ar|default:"نظام الجودة والاعتماد الأكاديمي AQMAS" }}</title>
-    <link rel="stylesheet" href="{% static 'css/aqmas_portal.css' %}">
+    <title>تسجيل الدخول — {{ ssot_university_ar|default:"نظام الجودة والاعتماد الأكاديمي" }}</title>
+    <link rel="icon" type="image/png" href="{% if ssot_logo_b64 %}{{ ssot_logo_b64 }}{% else %}{% static 'images/al_yemenia.png' %}{% endif %}">
+    <link rel="stylesheet" href="{% static 'css/aqmas_portal.css' %}?v={{ static_ver|default:'20261208' }}">
 </head>
 <body class="aq-login-body">
     <main class="aq-login-shell">
@@ -17,48 +18,40 @@
                 <img src="{{ aqmas_university_logo_url }}" alt="شعار الجامعة" class="aq-login-logo">
                 {% endif %}
                 <div>
-                    <div class="aq-kicker">{{ ssot_country_ar }} — {{ ssot_ministry_ar }}</div>
+                    {% if ssot_country_ar or ssot_ministry_ar %}
+                    <div class="aq-kicker">{{ ssot_country_ar }}{% if ssot_country_ar and ssot_ministry_ar %} — {% endif %}{{ ssot_ministry_ar }}</div>
+                    {% endif %}
                     <h1 class="aq-login-univ">{{ ssot_university_ar|default:"الجامعة" }}</h1>
-                    <p class="aq-login-center">{{ ssot_qa_center_ar }}</p>
+                    {% if ssot_qa_center_ar %}<p class="aq-login-center">{{ ssot_qa_center_ar }}</p>{% endif %}
                 </div>
             </div>
 
             <div class="aq-login-hero-copy">
-                <span class="aq-pill-gold">{{ ssot_council_ar }}</span>
-                <h2>بوابة إعداد ومواءمة وثائق توصيف البرامج الأكاديمية</h2>
-                <p>
-                    مساحة عمل تفاعلية مبسّطة مخصصة لأعضاء هيئة التدريس ولجان التوصيف الأكاديمي؛
-                    ترشدك خطوة بخطوة لإعداد وثيقة توصيف البرنامج ومصفوفات المواءمة والملاحق الـ 19 المعتمدة.
-                </p>
-                <ul class="aq-login-highlights">
-                    <li>معالج مرشد من 5 خطوات واضحة بدون تعقيد تقني</li>
-                    <li>خريطة منهج تفاعلية بالنقرة الواحدة وحفظ تلقائي فوري</li>
-                    <li>فحص ذكي لبوابات الجودة الـ 5 وتصدير رسمي (PDF / Word / ZIP)</li>
-                </ul>
+                {% if ssot_council_ar %}<span class="aq-pill-gold">{{ ssot_council_ar }}</span>{% endif %}
+                <h2>نظام إعداد ومواءمة وثائق توصيف البرامج الأكاديمية</h2>
+                <p>منصة مؤسسية موحدة لتوصيف البرامج الأكاديمية عبر كليات وأقسام الجامعة وفق معايير ضمان الجودة والاعتماد الأكاديمي.</p>
             </div>
 
             <div class="aq-login-brand-footer">
                 {% if ssot_active_academic_year %}
-                <span>العام الجامعي الفعّال: <strong>{{ ssot_active_academic_year }}</strong></span>
+                <span>العام الجامعي: <strong>{{ ssot_active_academic_year }}</strong></span>
                 {% endif %}
-                <span>نظام AQMAS لإدارة الجودة والاعتماد الأكاديمي</span>
+                <span>AQMAS</span>
             </div>
         </section>
 
         <section class="aq-login-form-pane">
             <div class="aq-login-card">
                 <div class="aq-login-card-head">
-                    <h2>مرحباً بك، تسجيل الدخول</h2>
-                    <p>أدخل بيانات حسابك الأكاديمي للمتابعة إلى بوابة توصيف البرامج</p>
+                    <h2>تسجيل الدخول</h2>
+                    <p>أدخل بيانات الحساب الأكاديمي للمتابعة</p>
                 </div>
 
                 {% if error_message %}
-                <div class="aq-alert aq-alert-danger" role="alert">
-                    <strong>تنبيه:</strong> {{ error_message }}
-                </div>
+                <div class="aq-alert aq-alert-danger" role="alert">{{ error_message }}</div>
                 {% endif %}
 
-                <form method="post" action="{% url 'aqmas_login' %}" class="aq-login-form" novalidate>
+                <form method="post" action="{% url 'aqmas_login' %}" novalidate>
                     {% csrf_token %}
                     {% if next %}
                     <input type="hidden" name="next" value="{{ next }}">
@@ -72,7 +65,7 @@
                             name="username"
                             value="{{ username_val }}"
                             class="aq-input aq-input-lg"
-                            placeholder="اكتب اسم المستخدم هنا..."
+                            placeholder="اسم المستخدم..."
                             autocomplete="username"
                             autofocus
                             required
@@ -92,13 +85,13 @@
                         >
                     </div>
 
-                    <button type="submit" class="aq-btn aq-btn-primary aq-btn-block aq-btn-lg">
-                        الدخول إلى بوابة توصيف البرامج
+                    <button type="submit" class="aq-btn aq-btn-primary aq-btn-block aq-btn-lg" style="margin-top:6px;">
+                        دخول
                     </button>
                 </form>
 
                 <div class="aq-login-admin-link">
-                    <a href="{% url 'admin:index' %}">الدخول عبر لوحة الإدارة المتقدمة (Django Admin) &larr;</a>
+                    <a href="{% url 'admin:index' %}">بوابة إدارة النظام</a>
                 </div>
             </div>
         </section>

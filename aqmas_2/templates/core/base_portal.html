@@ -5,48 +5,128 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}نظام الجودة والاعتماد الأكاديمي — {{ ssot_university_ar|default:"AQMAS" }}{% endblock %}</title>
-    <link rel="stylesheet" href="{% static 'css/aqmas_portal.css' %}">
+    <link rel="icon" type="image/png" href="{% if ssot_logo_b64 %}{{ ssot_logo_b64 }}{% else %}{% static 'images/al_yemenia.png' %}{% endif %}">
+    <link rel="stylesheet" href="{% static 'css/aqmas_portal.css' %}?v={{ static_ver|default:'20261208' }}">
     {% block extra_head %}{% endblock %}
 </head>
 <body>
-    <!-- الشريط المؤسسي العلوي الموحد للمرحلتين (الهيكل الأكاديمي -> توصيف البرامج) -->
     <header class="aq-topbar">
         <div class="aq-topbar-inner">
-            <a href="{% url 'academic_structure:programs_hub' %}" class="aq-brand">
-                {% if ssot_logo_b64 %}
-                <img src="{{ ssot_logo_b64 }}" alt="شعار الجامعة" class="aq-brand-logo">
-                {% elif aqmas_university_logo_url %}
-                <img src="{{ aqmas_university_logo_url }}" alt="شعار الجامعة" class="aq-brand-logo">
-                {% endif %}
-                <div>
-                    <div class="aq-brand-title">{{ ssot_university_ar|default:"نظام AQMAS للجودة والاعتماد الأكاديمي" }}</div>
-                    <div class="aq-brand-sub">{{ ssot_qa_center_ar }}</div>
-                </div>
-            </a>
+            <div class="aq-topbar-start">
+                <a href="{% if aq_role %}{{ aq_role.home_url }}{% else %}{% url 'program_specs:dashboard' %}{% endif %}" class="aq-brand">
+                    {% if ssot_logo_b64 %}
+                    <img src="{{ ssot_logo_b64 }}" alt="شعار الجامعة" class="aq-brand-logo">
+                    {% elif aqmas_university_logo_url %}
+                    <img src="{{ aqmas_university_logo_url }}" alt="شعار الجامعة" class="aq-brand-logo">
+                    {% endif %}
+                    <div>
+                        <div class="aq-brand-title">{{ ssot_university_ar|default:"نظام الجودة والاعتماد الأكاديمي" }}</div>
+                        {% if ssot_qa_center_ar %}<div class="aq-brand-sub">{{ ssot_qa_center_ar }}</div>{% endif %}
+                    </div>
+                </a>
 
-            <!-- شريط التنقل الموحد للمرحلتين المتكاملتين -->
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; background:rgba(9,25,41,0.45); padding:5px 8px; border-radius:11px; border:1px solid rgba(255,255,255,0.16);">
-                <a href="{% url 'academic_structure:programs_hub' %}" class="aq-top-link {% if portal_stage == 'academic_structure' %}{% else %}aq-top-link-subtle{% endif %}" style="{% if portal_stage == 'academic_structure' %}background:var(--aq-gold-500); border-color:var(--aq-gold-500); color:#fff;{% endif %}">
-                    1. الهيكل الأكاديمي والخطط الدراسية
-                </a>
-                <span style="color:#94a3b8; font-weight:800;">&larr;</span>
-                <a href="{% url 'program_specs:dashboard' %}" class="aq-top-link {% if portal_stage == 'program_specs' %}{% else %}aq-top-link-subtle{% endif %}" style="{% if portal_stage == 'program_specs' %}background:var(--aq-emerald-600); border-color:var(--aq-emerald-600); color:#fff;{% endif %}">
-                    2. توصيف البرامج والمواءمات المرجعية
-                </a>
+                {% if spec or portal_stage == 'academic_structure' and program %}
+                <nav class="aq-breadcrumb" aria-label="مسار التنقل">
+                    {% if portal_stage == 'academic_structure' %}
+                    <a href="{% url 'academic_structure:programs_hub' %}">السجل الرسمي المعتمد</a>
+                    {% elif portal_stage == 'reviewer' %}
+                    <a href="{% url 'program_specs:reviewer_dashboard' %}">لوحة المراجع</a>
+                    {% elif portal_stage == 'qa' %}
+                    <a href="{% url 'program_specs:qa_dashboard' %}">لوحة ضابط الجودة</a>
+                    {% else %}
+                    <a href="{% url 'program_specs:dashboard' %}">البرامج الأكاديمية</a>
+                    {% endif %}
+                    {% if program %}
+                    <span class="aq-breadcrumb-sep">/</span>
+                    <span class="aq-breadcrumb-current">{{ program.program_name }}</span>
+                    {% endif %}
+                </nav>
+                {% endif %}
             </div>
 
             <div class="aq-topbar-actions">
-                {% if request.user.is_staff %}
-                <a href="{% url 'admin:index' %}" class="aq-top-link aq-top-link-subtle" title="لوحة الإدارة المتقدمة">
-                    لوحة الإدارة (Admin)
+                {% if aq_role %}
+                    {% if aq_role.is_manager %}
+                    <a href="{% url 'system_admin:dashboard' %}" class="aq-top-link {% if portal_stage == 'system_admin' %}is-active{% endif %}">
+                        إدارة النظام والهيكل
+                    </a>
+                    {% endif %}
+                    {% if aq_role.can_specifier %}
+                    <a href="{% url 'program_specs:dashboard' %}" class="aq-top-link {% if portal_stage == 'program_specs' %}is-active{% endif %}">
+                        التوصيف
+                    </a>
+                    {% endif %}
+                    {% if aq_role.can_reviewer %}
+                    <a href="{% url 'program_specs:reviewer_dashboard' %}" class="aq-top-link {% if portal_stage == 'reviewer' %}is-active{% endif %}">
+                        المراجعة
+                        {% if aq_pending_review_count %}
+                        <span class="aq-top-badge">{{ aq_pending_review_count }}</span>
+                        {% endif %}
+                    </a>
+                    {% endif %}
+                    {% if aq_role.can_qa %}
+                    <a href="{% url 'program_specs:qa_dashboard' %}" class="aq-top-link {% if portal_stage == 'qa' %}is-active{% endif %}">
+                        ضابط الجودة
+                        {% if aq_pending_qa_count %}
+                        <span class="aq-top-badge is-gold">{{ aq_pending_qa_count }}</span>
+                        {% endif %}
+                    </a>
+                    {% endif %}
+                {% endif %}
+                {% if request.user.is_authenticated %}
+                <a href="{% url 'academic_structure:programs_hub' %}" class="aq-top-link {% if portal_stage == 'academic_structure' %}is-active{% endif %}">
+                    السجل الرسمي المعتمد
                 </a>
                 {% endif %}
+                {% if request.user.is_staff %}
+                <a href="{% url 'admin:index' %}" class="aq-top-link">الإدارة</a>
+                {% endif %}
+                {% if request.user.is_authenticated %}
+                <details class="aq-menu aq-notif-menu">
+                    <summary class="aq-top-link aq-notif-trigger" title="الإشعارات غير المقروءة">
+                        <span aria-hidden="true">🔔</span>
+                        <span>الإشعارات</span>
+                        {% if aq_unread_notifications_count %}
+                        <span class="aq-top-badge">{{ aq_unread_notifications_count }}</span>
+                        {% endif %}
+                    </summary>
+                    <div class="aq-menu-panel aq-notif-panel">
+                        <div class="aq-notif-panel-head">
+                            <strong>الإشعارات غير المقروءة</strong>
+                            <span class="aq-badge {% if aq_unread_notifications_count %}aq-badge-danger{% else %}aq-badge-navy{% endif %}">{{ aq_unread_notifications_count|default:0 }}</span>
+                        </div>
+                        {% if aq_unread_notifications %}
+                        <div class="aq-notif-list">
+                            {% for notif in aq_unread_notifications %}
+                            <a href="{{ notif.action_url|default:'#' }}" class="aq-notif-item">
+                                <div class="aq-notif-item-title">{{ notif.title }}</div>
+                                {% if notif.message %}<div class="aq-notif-item-msg">{{ notif.message|truncatechars:110 }}</div>{% endif %}
+                                <div class="aq-notif-item-meta">
+                                    <span>{{ notif.get_category_display }}</span>
+                                    <span>{{ notif.created|date:"Y-m-d H:i" }}</span>
+                                </div>
+                            </a>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <div class="aq-notif-empty">لا توجد إشعارات غير مقروءة حالياً.</div>
+                        {% endif %}
+                    </div>
+                </details>
+                {% endif %}
                 <span class="aq-user-chip">
-                    د. {{ request.user.get_full_name|default:request.user.username }}
+                    {% if aq_role and aq_role.staff and aq_role.staff.full_name %}
+                        {{ aq_role.staff.full_name }}
+                    {% else %}
+                        {{ request.user.get_full_name|default:request.user.username }}
+                    {% endif %}
+                    {% if aq_role %}<span class="aq-user-role-pill">{{ aq_role.role_label }}</span>{% endif %}
+                    {% if aq_role and aq_role.scope_label %}<span class="aq-scope-pill">{{ aq_role.scope_label }}</span>{% endif %}
                 </span>
-                <a href="{% url 'aqmas_logout' %}" class="aq-top-link aq-top-link-subtle">
-                    خروج
-                </a>
+                <form method="post" action="{% url 'aqmas_logout' %}" class="aq-logout-form">
+                    {% csrf_token %}
+                    <button type="submit" class="aq-top-link aq-logout-btn">خروج</button>
+                </form>
             </div>
         </div>
     </header>
@@ -62,80 +142,114 @@
         </div>
         {% endif %}
 
-        {% if foundation_warnings %}
-            {% for fw in foundation_warnings %}
-            <div class="aq-alert aq-alert-warning" style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
-                <div><strong>تنبيه تأسيسي:</strong> {{ fw.text }}</div>
-                <a href="{{ fw.url }}" class="aq-btn aq-btn-gold aq-btn-sm">{{ fw.btn }} &larr;</a>
-            </div>
-            {% endfor %}
-        {% endif %}
-
         {% if spec and steps_meta %}
-        <!-- بطاقة وثيقة التوصيف النشطة في المرحلة الثانية (توصيف البرامج) -->
-        <section class="aq-spec-banner">
-            <div class="aq-spec-banner-info">
-                <h1>
-                    <span>{{ program.program_name }}</span>
-                    <span class="aq-code-tag">{{ program.program_code }}</span>
-                    <span class="aq-badge {% if spec.status == 'approved' %}aq-badge-success{% else %}aq-badge-warning{% endif %}">
-                        الإصدار v{{ spec.version_number }} — {{ spec.get_status_display }}
-                    </span>
-                </h1>
-                <div class="aq-spec-meta-row">
-                    {% if dept %}<span>القسم: <strong>{{ dept.arabic_name }}</strong></span>{% endif %}
-                    {% if faculty %}<span>الكلية: <strong>{{ faculty.arabic_name }}</strong></span>{% endif %}
-                    <span>العام الجامعي: <strong>{{ spec.academic_year|default:ssot_active_academic_year|default:"2025/2026" }}</strong></span>
-                    {% if program.total_credit_hours %}
-                    <span>ساعات التخرج المعتمدة: <strong>{{ program.total_credit_hours|floatformat:0 }} ساعة</strong></span>
-                    {% endif %}
+        <section class="aq-ws-shell">
+            <div class="aq-ws-head">
+                <div>
+                    <div class="aq-ws-identity">
+                        <h1>{{ program.program_name }}</h1>
+                        <span class="aq-code-tag">{{ program.program_code }}</span>
+                        <span class="aq-badge {% if spec.status == 'approved' %}aq-badge-success{% elif spec.status == 'returned_hod' or spec.status == 'returned_qa' or spec.status == 'returned_dean' or spec.status == 'returned' %}aq-badge-danger{% elif spec.status == 'submitted_hod' or spec.status == 'submitted_qa' or spec.status == 'submitted_dean' or spec.status == 'under_review' or spec.status == 'archived' %}aq-badge-navy{% else %}aq-badge-warning{% endif %}">
+                            الإصدار {{ spec.version_number }} — {{ spec.get_status_display }}
+                        </span>
+                    </div>
+                    <div class="aq-ws-meta">
+                        {% if faculty %}<span>{{ faculty.arabic_name }}</span><span class="aq-ws-meta-sep">·</span>{% endif %}
+                        {% if dept %}<span>{{ dept.arabic_name }}</span><span class="aq-ws-meta-sep">·</span>{% endif %}
+                        <span>العام الجامعي: <strong>{{ spec.academic_year|default:"—" }}</strong></span>
+                        <span class="aq-ws-meta-sep">·</span>
+                        <span>الساعات المعتمدة: <strong>{{ spec_total_credits|default:0|floatformat:"-2" }}</strong></span>
+                    </div>
+                </div>
+
+                <div class="aq-ws-controls">
+                    <div class="aq-readiness-pill" tabindex="0" data-tip="نسبة استيفاء معايير الجودة الخمسة اللازمة للإرسال والاعتماد.">
+                        <span>الجودة: <strong id="aq-header-gates-count">{{ audit.summary.passed_count }}/{{ audit.summary.total_gates }}</strong></span>
+                        <span class="aq-readiness-pct {% if audit.summary.is_all_passed %}is-complete{% endif %}" id="aq-header-readiness-pct">
+                            {{ audit.summary.completion_percent }}%
+                        </span>
+                    </div>
                 </div>
             </div>
 
-            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                <div class="aq-readiness-box" title="نسبة استيفاء بوابات الجودة الخمس">
-                    <div>
-                        <div style="font-size:12px; color:var(--aq-muted); font-weight:700;">جاهزية بوابات الجودة</div>
-                        <div style="font-size:13px; font-weight:700; color:var(--aq-navy-800);" id="aq-header-gates-count">
-                            {{ audit.summary.passed_count }} من {{ audit.summary.total_gates }}
-                        </div>
-                    </div>
-                    <div class="aq-readiness-pct {% if audit.summary.is_all_passed %}is-complete{% endif %}" id="aq-header-readiness-pct">
-                        {{ audit.summary.completion_percent }}%
-                    </div>
-                </div>
-                <a href="{% url 'academic_structure:program_setup' program.pk %}" class="aq-btn aq-btn-outline aq-btn-sm">
-                    الهيكل والخطة الدراسية
-                </a>
-                <a href="{% url 'academic_structure:program_specification_ar_detail' program.pk %}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">
-                    معاينة الوثيقة (CAQA)
-                </a>
-            </div>
+            <nav class="aq-stepper" aria-label="مراحل إعداد وثيقة توصيف البرنامج">
+                {% for st in steps_meta %}
+                    {% if st.unlocked %}
+                    <a
+                        href="{{ st.url }}"
+                        class="aq-step-item {% if st.active %}is-active{% endif %} {% if st.done %}is-done{% endif %}"
+                        data-stepper-num="{{ st.num }}"
+                        data-step-title="{{ st.title }}"
+                        {% if st.active %}aria-current="step"{% endif %}
+                    >
+                        <span class="aq-step-num">{% if st.done %}✓{% else %}{{ st.num }}{% endif %}</span>
+                        <span class="aq-step-title">{{ st.title }}</span>
+                    </a>
+                    {% else %}
+                    <span
+                        class="aq-step-item is-locked"
+                        tabindex="0"
+                        aria-disabled="true"
+                        data-stepper-num="{{ st.num }}"
+                        data-step-title="{{ st.title }}"
+                        data-tip="{{ st.lock_reason }}"
+                    >
+                        <span class="aq-step-num" aria-hidden="true">🔒</span>
+                        <span class="aq-step-title">{{ st.title }}</span>
+                    </span>
+                    {% endif %}
+                {% endfor %}
+            </nav>
         </section>
 
-        <!-- شريط الخطوات الخمس المرن -->
-        <nav class="aq-stepper" aria-label="خطوات إعداد وثيقة توصيف البرنامج">
-            {% for st in steps_meta %}
-            <a href="{{ st.url }}" class="aq-step-card {% if st.active %}is-active{% endif %} {% if st.done %}is-done{% endif %}">
-                <span class="aq-step-num">
-                    {% if st.done and not st.active %}✓{% else %}{{ st.num }}{% endif %}
-                </span>
-                <div>
-                    <div class="aq-step-title">{{ st.title }}</div>
-                    <div class="aq-step-sub">{{ st.subtitle }}</div>
-                </div>
-            </a>
-            {% endfor %}
-        </nav>
+        {% if not spec_editable %}
+        <div class="aq-alert aq-alert-info" style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+            <div>
+                <strong>الوثيقة مقفلة للقراءة فقط:</strong>
+                الحالة الحالية هي (<strong>{{ spec.get_status_display }}</strong>) ولا يمكن تعديل محتواها خلال مرحلة المراجعة أو بعد الاعتماد.
+            </div>
+            {% if aq_role.can_reviewer and spec.status == 'submitted_hod' or aq_role.can_reviewer and spec.status == 'under_review' %}
+            <a href="{% url 'program_specs:reviewer_spec_detail' spec.pk %}" class="aq-btn aq-btn-primary aq-btn-sm">فتح في بوابة المراجع &larr;</a>
+            {% elif aq_role.can_qa and spec.status == 'submitted_qa' or aq_role.can_qa and spec.status == 'submitted_dean' %}
+            <a href="{% url 'program_specs:qa_spec_detail' spec.pk %}" class="aq-btn aq-btn-success aq-btn-sm">فتح في بوابة ضابط الجودة &larr;</a>
+            {% elif spec.status == 'approved' and program %}
+            <a href="{% url 'academic_structure:program_setup' program.pk %}" class="aq-btn aq-btn-success aq-btn-sm">عرض السجل الرسمي المعتمد &larr;</a>
+            {% endif %}
+        </div>
+        {% elif review_summary and review_summary.open_issues_count > 0 or review_summary and review_summary.resolved_count > 0 %}
+        <div
+            class="aq-alert {% if review_summary.open_issues_count > 0 %}aq-alert-danger{% else %}aq-alert-success{% endif %}"
+            id="aq-returned-notes-banner"
+            style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;"
+        >
+            <div class="js-open-notes-subbanner" {% if review_summary.open_issues_count == 0 %}style="display:none;"{% endif %}>
+                <strong>ملاحظات المراجع المفتوحة:</strong>
+                توجد (<strong id="aq-global-open-issues-count">{{ review_summary.open_issues_count }}</strong>) ملاحظات تحتاج المعالجة وتأكيد «تمت المعالجة ✓» قبل إعادة الإرسال للمراجع.
+                {% if spec.review_notes %}
+                <div style="margin-top:4px; font-size:13px;">ملخص المراجعة: {{ spec.review_notes }}</div>
+                {% endif %}
+            </div>
+            <div class="js-all-resolved-subbanner" {% if review_summary.open_issues_count > 0 %}style="display:none;"{% endif %}>
+                <strong>تمت معالجة جميع ملاحظات المراجع ✓</strong>
+                يمكنك الآن الانتقال إلى المرحلة 6 وإعادة إرسال الوثيقة للمراجع الأكاديمي.
+            </div>
+        </div>
+        {% elif spec.review_notes and spec.status == 'returned_hod' or spec.review_notes and spec.status == 'returned_qa' or spec.review_notes and spec.status == 'returned_dean' or spec.review_notes and spec.status == 'returned' %}
+        <div class="aq-alert aq-alert-warning">
+            <strong>ملاحظة الإرجاع:</strong> {{ spec.review_notes }}
+        </div>
+        {% endif %}
         {% endif %}
 
         {% csrf_token %}
-        {% block content %}{% endblock %}
+        <div class="{% if spec and steps_meta and not spec_editable and current_step != 6 %}aq-spec-locked-wrap{% endif %}" data-spec-locked="{% if spec and steps_meta and not spec_editable and current_step != 6 %}1{% else %}0{% endif %}">
+            {% block content %}{% endblock %}
+        </div>
     </main>
 
     <div id="aq-save-toast" class="aq-toast" role="status" aria-live="polite">تم الحفظ ✓</div>
 
-    <script src="{% static 'js/aqmas_specs.js' %}"></script>
+    <script src="{% static 'js/aqmas_specs.js' %}?v={{ static_ver|default:'20261208' }}"></script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

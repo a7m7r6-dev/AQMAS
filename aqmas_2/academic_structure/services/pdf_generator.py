@@ -70,6 +70,13 @@ def generate_pdf_via_edge(html_content: str) -> bytes:
             return f.read()
 
 
+def generate_pdf_via_weasyprint(html_content: str) -> bytes:
+    """Fallback generator using WeasyPrint (preserves CSS Grid/Flexbox & Arabic RTL)."""
+    from weasyprint import HTML
+
+    return HTML(string=html_content).write_pdf()
+
+
 def generate_pdf_via_xhtml2pdf(html_content: str) -> bytes:
     """Fallback generator using xhtml2pdf library."""
 
@@ -85,13 +92,20 @@ def generate_pdf_via_xhtml2pdf(html_content: str) -> bytes:
 def render_html_to_pdf(html_content: str) -> bytes:
     """
     Main function to convert HTML to high-quality PDF.
-    Prefers Microsoft Edge (which produces Skia/PDF identical to Program_Specification.pdf),
-    with fallback to xhtml2pdf if necessary.
+    Prefers Microsoft Edge/Chrome (Skia), then WeasyPrint, with xhtml2pdf as last resort.
     """
     try:
         return generate_pdf_via_edge(html_content)
-    except Exception as e:
+    except Exception as edge_err:
         logger.warning(
-            "Primary PDF generation failed (%s), falling back to xhtml2pdf", e
+            "Primary Edge/Chrome PDF generation failed (%s), trying WeasyPrint",
+            edge_err,
         )
-        return generate_pdf_via_xhtml2pdf(html_content)
+        try:
+            return generate_pdf_via_weasyprint(html_content)
+        except Exception as wp_err:
+            logger.warning(
+                "WeasyPrint PDF fallback unavailable/failed (%s), falling back to xhtml2pdf",
+                wp_err,
+            )
+            return generate_pdf_via_xhtml2pdf(html_content)

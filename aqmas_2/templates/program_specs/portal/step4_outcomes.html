@@ -1,0 +1,731 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}المرحلة 4: الأهداف والمخرجات — {{ program.program_name }}{% endblock %}
+
+{% block content %}
+{% if current_step_meta.missing %}
+<div class="aq-req-strip" id="aq-step-req-strip">
+    <strong>لاستكمال المرحلة الرابعة وفتح التالية:</strong>
+    <span>{{ current_step_meta.missing|join:" · " }}</span>
+</div>
+{% endif %}
+
+<div class="aq-subtabs">
+    <a href="?tab=pos" class="aq-subtab {% if subtab == 'pos' %}is-active{% endif %}">
+        <span class="aq-tab-dot {% if workflow.step4_tabs_done.pos %}is-done{% endif %}" data-subtab-dot="pos"></span>
+        <span>أهداف البرنامج</span>
+        <span class="aq-badge aq-badge-navy">{{ obj_alignments|length }}</span>
+    </a>
+    <a href="?tab=pilos" class="aq-subtab {% if subtab == 'pilos' %}is-active{% endif %}">
+        <span class="aq-tab-dot {% if workflow.step4_tabs_done.pilos %}is-done{% endif %}" data-subtab-dot="pilos"></span>
+        <span>مخرجات التعلم</span>
+        <span class="aq-badge aq-badge-navy">{{ pilo_alignments|length }}</span>
+    </a>
+    <a href="?tab=matrix" class="aq-subtab {% if subtab == 'matrix' %}is-active{% endif %}">
+        <span class="aq-tab-dot {% if workflow.step4_tabs_done.matrix %}is-done{% endif %}" data-subtab-dot="matrix"></span>
+        <span>مصفوفة الأهداف والمخرجات</span>
+    </a>
+    <a href="?tab=strategies" class="aq-subtab {% if subtab == 'strategies' %}is-active{% endif %}">
+        <span class="aq-tab-dot {% if workflow.step4_tabs_done.strategies %}is-done{% endif %}" data-subtab-dot="strategies"></span>
+        <span>طرق التدريس والتقييم</span>
+    </a>
+    <a href="?tab=gas" class="aq-subtab {% if subtab == 'gas' %}is-active{% endif %}">
+        <span class="aq-tab-dot {% if workflow.step4_tabs_done.gas %}is-done{% endif %}" data-subtab-dot="gas"></span>
+        <span>سمات الخريج</span>
+        <span class="aq-badge aq-badge-navy">{{ draft_gs_count }}</span>
+    </a>
+</div>
+
+{% if subtab == 'pos' %}
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>جدول مواءمة وصياغة أهداف البرنامج</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="اختر الأهداف المتناظرة من أعمدة المرجعيات واكتب الصيغة النهائية لهدف البرنامج في نفس الصف، ثم اضغط حفظ؛ تُخفى العناصر المستخدمة تلقائياً.">i</span>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <span id="aq-pool-po-avail" class="aq-badge aq-badge-success">متاح للمواءمة: {{ ref_pool_stats.obj_available }}</span>
+            <span id="aq-pool-po-used" class="aq-badge aq-badge-navy">تمت مواءمتها (مخفية): {{ ref_pool_stats.obj_used }}</span>
+            {% if ref_pool_stats.obj_used > 0 %}
+            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm js-toggle-consumed" data-target="#aq-po-align-table" data-count="{{ ref_pool_stats.obj_used }}">
+                إظهار المستخدمة ({{ ref_pool_stats.obj_used }})
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <form id="aq-po-add-form" method="post" action="{% url 'program_specs:wizard_step' spec.pk 4 %}" data-synth-form>
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_po">
+        <input type="hidden" name="subtab" value="pos">
+        <input type="hidden" name="sync_ref_checkboxes" value="1">
+    </form>
+
+    <div class="aq-align-table-wrap">
+        <table class="aq-align-table" id="aq-po-align-table">
+            <thead>
+                <tr>
+                    {% for grp in ref_objectives_grouped %}
+                    <th class="aq-align-ref-col">
+                        <div class="aq-align-th-title">{{ grp.label }}</div>
+                        <div class="aq-align-th-sub">متاح: {{ grp.available_count }}</div>
+                    </th>
+                    {% empty %}
+                    <th class="aq-align-ref-col">الأهداف المرجعية</th>
+                    {% endfor %}
+                    <th class="aq-align-final-col">الصيغة النهائية لهدف البرنامج</th>
+                    <th class="aq-align-act-col">إجراء</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- صف الإدخال والمواءمة المباشر -->
+                <tr class="aq-align-input-row">
+                    {% for grp in ref_objectives_grouped %}
+                    <td>
+                        <div class="aq-col-picker">
+                            <input type="text" class="aq-input aq-col-search js-local-filter" placeholder="بحث...">
+                            <div class="aq-col-picker-list">
+                                {% for ro in grp.items %}
+                                <label
+                                    class="aq-ref-check-item {% if ro.is_consumed %}is-consumed-item is-consumed-hidden{% endif %}"
+                                    data-filter-item
+                                    data-ref-kind="po_ref"
+                                    data-ref-item-id="{{ ro.pk }}"
+                                    {% if ro.is_consumed %}data-consumed="1"{% endif %}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        form="aq-po-add-form"
+                                        name="ref_objective_ids"
+                                        value="{{ ro.pk }}"
+                                        class="js-synth-checkbox"
+                                    >
+                                    <span>
+                                        {% if ro.is_consumed %}<span class="aq-consumed-tag">{{ ro.used_in|join:", " }}</span>{% endif %}
+                                        <strong>({{ ro.objective_order }})</strong> {{ ro.objective_text }}
+                                    </span>
+                                </label>
+                                {% endfor %}
+                                {% if grp.available_count == 0 %}
+                                <div class="js-all-consumed-note aq-all-used-note">✓ استُخدمت كافة بنود هذا المرجع</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </td>
+                    {% empty %}
+                    <td style="color:var(--aq-muted); font-size:12.5px;">لا توجد أهداف مرجعية مسجلة.</td>
+                    {% endfor %}
+
+                    <td class="aq-align-final-cell">
+                        <div class="aq-align-final-inputs">
+                            <input type="text" form="aq-po-add-form" name="objective_code" class="aq-input aq-code-input" dir="ltr" placeholder="الرمز...">
+                            <textarea form="aq-po-add-form" name="final_objective_version" class="aq-textarea" rows="3" placeholder="نص الهدف النهائي..." required></textarea>
+                        </div>
+                    </td>
+                    <td class="aq-align-act-cell">
+                        <button type="submit" form="aq-po-add-form" class="aq-btn aq-btn-success aq-btn-sm aq-btn-block">+ اعتماد وحفظ</button>
+                    </td>
+                </tr>
+
+                <!-- صفوف الأهداف المعتمدة المحفوظة بنفس الأعمدة -->
+                {% for olm in obj_alignments %}
+                <tr class="aq-align-saved-row" id="po-{{ olm.pk }}">
+                    {% if ref_objectives_grouped %}
+                        {% for cell_items in olm.ref_cells %}
+                        <td>
+                            {% if cell_items %}
+                            <ul class="aq-cell-ref-list">
+                                {% for ro in cell_items %}
+                                <li><strong>({{ ro.objective_order }})</strong> {{ ro.objective_text }}</li>
+                                {% endfor %}
+                            </ul>
+                            {% else %}
+                            <span class="aq-cell-dash">—</span>
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                    {% else %}
+                        <td><span class="aq-cell-dash">—</span></td>
+                    {% endif %}
+
+                    <td class="aq-align-final-cell">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                            <span class="aq-code-tag">{{ olm.objective_code }}</span>
+                            <span id="po-ref-count-{{ olm.pk }}" class="aq-badge aq-badge-success">مرتبط ({{ olm.linked_ref_obj_ids|length }})</span>
+                        </div>
+                        <div style="font-weight:600; color:var(--aq-navy-900); font-size:13.5px;">{{ olm.final_objective_version }}</div>
+                        {% include "program_specs/portal/_specifier_note_badge.html" with note=olm.reviewer_note %}
+                    </td>
+
+                    <td class="aq-align-act-cell">
+                        <div class="aq-row-btn-stack">
+                            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="edit-po-{{ olm.pk }}">تعديل</button>
+                            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="refs-po-{{ olm.pk }}">المراجع</button>
+                            <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 4 %}" onsubmit="return confirm('حذف هذا الهدف؟');" style="margin:0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="delete_po">
+                                <input type="hidden" name="subtab" value="pos">
+                                <input type="hidden" name="mapping_id" value="{{ olm.pk }}">
+                                <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm aq-btn-block">حذف</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+
+                <tr id="edit-po-{{ olm.pk }}" class="aq-align-drawer-row" style="display:none;">
+                    <td colspan="{{ ref_objectives_grouped|length|default:1|add:2 }}">
+                        <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 4 %}" class="aq-form-panel" style="margin:0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="save_po">
+                            <input type="hidden" name="subtab" value="pos">
+                            <input type="hidden" name="mapping_id" value="{{ olm.pk }}">
+                            <div class="aq-grid-3">
+                                <div class="aq-field">
+                                    <label class="aq-label">رمز الهدف</label>
+                                    <input type="text" name="objective_code" value="{{ olm.objective_code }}" class="aq-input" dir="ltr">
+                                </div>
+                                <div class="aq-field" style="grid-column: span 2;">
+                                    <label class="aq-label">الصيغة النهائية للهدف</label>
+                                    <input type="text" name="final_objective_version" value="{{ olm.final_objective_version }}" class="aq-input" required>
+                                </div>
+                            </div>
+                            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm" style="margin-top:6px;">حفظ التعديل</button>
+                        </form>
+                    </td>
+                </tr>
+
+                <tr id="refs-po-{{ olm.pk }}" class="aq-align-drawer-row" style="display:none;">
+                    <td colspan="{{ ref_objectives_grouped|length|default:1|add:2 }}">
+                        {% if ref_objectives_grouped %}
+                        <div class="aq-form-panel" style="margin:0;">
+                            <div style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
+                                <strong style="font-size:13px;">تعديل ارتباط المرجعيات للهدف {{ olm.objective_code }}</strong>
+                                <button type="button" class="aq-btn aq-btn-outline aq-btn-sm js-toggle-consumed" data-target="#refs-po-grid-{{ olm.pk }}">إظهار المستخدمة</button>
+                            </div>
+                            <div id="refs-po-grid-{{ olm.pk }}" class="aq-ref-picker-grid">
+                                {% for grp in ref_objectives_grouped %}
+                                <div class="aq-ref-picker-box">
+                                    <div class="aq-ref-picker-head">
+                                        <span>{{ grp.label }}</span>
+                                        <input type="text" class="aq-input js-local-filter" style="width:110px; min-height:28px; padding:3px 7px; font-size:12px;" placeholder="بحث...">
+                                    </div>
+                                    <div class="aq-ref-picker-list">
+                                        {% for ro in grp.items %}
+                                        <label
+                                            class="aq-ref-check-item {% if ro.pk in olm.linked_ref_obj_ids %}is-selected{% elif ro.is_consumed %}is-consumed-item is-consumed-hidden{% endif %}"
+                                            data-filter-item
+                                            {% if ro.is_consumed and ro.pk not in olm.linked_ref_obj_ids %}data-consumed="1"{% endif %}
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                value="{{ ro.pk }}"
+                                                class="js-instant-ref-checkbox"
+                                                data-api-url="{% url 'program_specs:api_toggle_ref_link' spec.pk %}"
+                                                data-kind="po_ref"
+                                                data-mapping-id="{{ olm.pk }}"
+                                                data-counter-target="po-ref-count-{{ olm.pk }}"
+                                                {% if ro.pk in olm.linked_ref_obj_ids %}checked{% endif %}
+                                            >
+                                            <span>
+                                                {% if ro.is_consumed and ro.pk not in olm.linked_ref_obj_ids %}<span class="aq-consumed-tag">{{ ro.used_in|join:", " }}</span>{% endif %}
+                                                <strong>({{ ro.objective_order }})</strong> {{ ro.objective_text }}
+                                            </span>
+                                        </label>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="{{ ref_objectives_grouped|length|default:1|add:2 }}" class="aq-empty-state">
+                        لم تُضف أهداف للبرنامج بعد؛ اختر من أعمدة المرجعيات أعلاه واكتب الصيغة النهائية في نفس الصف.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+{% elif subtab == 'pilos' %}
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>جدول مواءمة وصياغة مخرجات التعلم</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="اختر المخرجات المتناظرة من أعمدة المرجعيات وحدّد المجال ثم اكتب الصيغة النهائية للمخرج في نفس الصف؛ يجب تغطية المجالات الأربعة (A, B, C, D).">i</span>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <span id="aq-pool-pilo-avail" class="aq-badge aq-badge-success">متاح للمواءمة: {{ ref_pool_stats.lo_available }}</span>
+            <span id="aq-pool-pilo-used" class="aq-badge aq-badge-navy">مواءَمة سابقاً (مخفية): {{ ref_pool_stats.lo_used }}</span>
+            {% if ref_pool_stats.lo_used > 0 %}
+            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm js-toggle-consumed" data-target="#aq-pilo-align-table" data-count="{{ ref_pool_stats.lo_used }}">
+                إظهار المستخدمة ({{ ref_pool_stats.lo_used }})
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="aq-domain-strip">
+        {% for b in pilo_domain_buckets %}
+        <div class="aq-domain-pill {% if b.count > 0 %}is-ok{% else %}is-missing{% endif %}">
+            <span style="font-weight:800; font-size:13.5px; color:var(--aq-navy-900);">المجال {{ b.code }}</span>
+            <span class="aq-badge {% if b.count > 0 %}aq-badge-success{% else %}aq-badge-danger{% endif %}">{{ b.count }}</span>
+        </div>
+        {% endfor %}
+    </div>
+
+    <form id="aq-pilo-add-form" method="post" action="{% url 'program_specs:wizard_step' spec.pk 4 %}" data-synth-form>
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_pilo">
+        <input type="hidden" name="subtab" value="pilos">
+        <input type="hidden" name="sync_ref_checkboxes" value="1">
+    </form>
+
+    <div class="aq-align-table-wrap">
+        <table class="aq-align-table" id="aq-pilo-align-table">
+            <thead>
+                <tr>
+                    {% for grp in ref_outcomes_grouped %}
+                    <th class="aq-align-ref-col">
+                        <div class="aq-align-th-title">{{ grp.label }}</div>
+                        <div class="aq-align-th-sub">متاح: {{ grp.available_count }}</div>
+                    </th>
+                    {% empty %}
+                    <th class="aq-align-ref-col">المخرجات المرجعية</th>
+                    {% endfor %}
+                    <th class="aq-align-final-col">الصيغة النهائية لمخرج التعلم</th>
+                    <th class="aq-align-act-col">إجراء</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- صف الإدخال والمواءمة المباشر -->
+                <tr class="aq-align-input-row">
+                    {% for grp in ref_outcomes_grouped %}
+                    <td>
+                        <div class="aq-col-picker">
+                            <input type="text" class="aq-input aq-col-search js-local-filter" placeholder="بحث...">
+                            <div class="aq-col-picker-list">
+                                {% for lo in grp.items %}
+                                <label
+                                    class="aq-ref-check-item {% if lo.is_consumed %}is-consumed-item is-consumed-hidden{% endif %}"
+                                    data-filter-item
+                                    data-ref-kind="pilo_ref"
+                                    data-ref-item-id="{{ lo.pk }}"
+                                    {% if lo.is_consumed %}data-consumed="1"{% endif %}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        form="aq-pilo-add-form"
+                                        name="ref_outcome_ids"
+                                        value="{{ lo.pk }}"
+                                        class="js-synth-checkbox"
+                                    >
+                                    <span>
+                                        {% if lo.is_consumed %}<span class="aq-consumed-tag">{{ lo.used_in|join:", " }}</span>{% endif %}
+                                        <strong style="color:var(--aq-navy-800);">[{{ lo.outcome_code|default:lo.pilos_type }}]</strong>
+                                        {{ lo.outcome_text }}
+                                    </span>
+                                </label>
+                                {% endfor %}
+                                {% if grp.available_count == 0 %}
+                                <div class="js-all-consumed-note aq-all-used-note">✓ استُخدمت كافة مخرجات هذا المرجع</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </td>
+                    {% empty %}
+                    <td style="color:var(--aq-muted); font-size:12.5px;">لا توجد مخرجات مرجعية مسجلة.</td>
+                    {% endfor %}
+
+                    <td class="aq-align-final-cell">
+                        <div class="aq-align-final-inputs">
+                            <div style="display:flex; gap:6px;">
+                                <select form="aq-pilo-add-form" name="pilos_type" class="aq-select" style="flex:1;">
+                                    {% for d_val, d_lbl in pilo_domain_choices %}
+                                    <option value="{{ d_val }}">{{ d_val }} — {{ d_lbl|truncatechars:24 }}</option>
+                                    {% endfor %}
+                                </select>
+                                <input type="text" form="aq-pilo-add-form" name="plo_code" class="aq-input" style="width:90px;" dir="ltr" placeholder="الرمز...">
+                            </div>
+                            <textarea form="aq-pilo-add-form" name="final_version" class="aq-textarea" rows="3" placeholder="نص مخرج التعلم النهائي..." required></textarea>
+                        </div>
+                    </td>
+                    <td class="aq-align-act-cell">
+                        <button type="submit" form="aq-pilo-add-form" class="aq-btn aq-btn-success aq-btn-sm aq-btn-block">+ اعتماد وحفظ</button>
+                    </td>
+                </tr>
+
+                <!-- صفوف المخرجات المعتمدة المحفوظة بنفس الأعمدة -->
+                {% for lol in pilo_alignments %}
+                <tr class="aq-align-saved-row" id="pilo-{{ lol.pk }}">
+                    {% if ref_outcomes_grouped %}
+                        {% for cell_items in lol.ref_cells %}
+                        <td>
+                            {% if cell_items %}
+                            <ul class="aq-cell-ref-list">
+                                {% for lo in cell_items %}
+                                <li><strong>[{{ lo.outcome_code|default:lo.pilos_type }}]</strong> {{ lo.outcome_text }}</li>
+                                {% endfor %}
+                            </ul>
+                            {% else %}
+                            <span class="aq-cell-dash">—</span>
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                    {% else %}
+                        <td><span class="aq-cell-dash">—</span></td>
+                    {% endif %}
+
+                    <td class="aq-align-final-cell">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                            <span class="aq-code-tag">{{ lol.plo_code }}</span>
+                            <span class="aq-badge aq-badge-navy">المجال {{ lol.domain_code }}</span>
+                            <span id="pilo-ref-count-{{ lol.pk }}" class="aq-badge aq-badge-success">مرتبط ({{ lol.linked_ref_lo_ids|length }})</span>
+                        </div>
+                        <div style="font-weight:600; color:var(--aq-navy-900); font-size:13.5px;">{{ lol.final_version }}</div>
+                        {% include "program_specs/portal/_specifier_note_badge.html" with note=lol.reviewer_note %}
+                    </td>
+
+                    <td class="aq-align-act-cell">
+                        <div class="aq-row-btn-stack">
+                            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="edit-pilo-{{ lol.pk }}">تعديل</button>
+                            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="refs-pilo-{{ lol.pk }}">المراجع</button>
+                            <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 4 %}" onsubmit="return confirm('حذف هذا المخرج؟');" style="margin:0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="delete_pilo">
+                                <input type="hidden" name="subtab" value="pilos">
+                                <input type="hidden" name="mapping_id" value="{{ lol.pk }}">
+                                <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm aq-btn-block">حذف</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+
+                <tr id="edit-pilo-{{ lol.pk }}" class="aq-align-drawer-row" style="display:none;">
+                    <td colspan="{{ ref_outcomes_grouped|length|default:1|add:2 }}">
+                        <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 4 %}" class="aq-form-panel" style="margin:0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="save_pilo">
+                            <input type="hidden" name="subtab" value="pilos">
+                            <input type="hidden" name="mapping_id" value="{{ lol.pk }}">
+                            <div class="aq-grid-3">
+                                <div class="aq-field">
+                                    <label class="aq-label">المجال</label>
+                                    <select name="pilos_type" class="aq-select">
+                                        {% for d_val, d_lbl in pilo_domain_choices %}
+                                        <option value="{{ d_val }}" {% if lol.pilos_type == d_val %}selected{% endif %}>{{ d_lbl }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="aq-field">
+                                    <label class="aq-label">رمز المخرج</label>
+                                    <input type="text" name="plo_code" value="{{ lol.plo_code }}" class="aq-input" dir="ltr">
+                                </div>
+                                <div class="aq-field">
+                                    <label class="aq-label">الصيغة النهائية للمخرج</label>
+                                    <input type="text" name="final_version" value="{{ lol.final_version }}" class="aq-input" required>
+                                </div>
+                            </div>
+                            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm" style="margin-top:6px;">حفظ التعديل</button>
+                        </form>
+                    </td>
+                </tr>
+
+                <tr id="refs-pilo-{{ lol.pk }}" class="aq-align-drawer-row" style="display:none;">
+                    <td colspan="{{ ref_outcomes_grouped|length|default:1|add:2 }}">
+                        {% if ref_outcomes_grouped %}
+                        <div class="aq-form-panel" style="margin:0;">
+                            <div style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;">
+                                <strong style="font-size:13px;">تعديل ارتباط المرجعيات للمخرج {{ lol.plo_code }}</strong>
+                                <button type="button" class="aq-btn aq-btn-outline aq-btn-sm js-toggle-consumed" data-target="#refs-pilo-grid-{{ lol.pk }}">إظهار المستخدمة</button>
+                            </div>
+                            <div id="refs-pilo-grid-{{ lol.pk }}" class="aq-ref-picker-grid">
+                                {% for grp in ref_outcomes_grouped %}
+                                <div class="aq-ref-picker-box">
+                                    <div class="aq-ref-picker-head">
+                                        <span>{{ grp.label }}</span>
+                                        <input type="text" class="aq-input js-local-filter" style="width:110px; min-height:28px; padding:3px 7px; font-size:12px;" placeholder="بحث...">
+                                    </div>
+                                    <div class="aq-ref-picker-list">
+                                        {% for lo in grp.items %}
+                                        <label
+                                            class="aq-ref-check-item {% if lo.pk in lol.linked_ref_lo_ids %}is-selected{% elif lo.is_consumed %}is-consumed-item is-consumed-hidden{% endif %}"
+                                            data-filter-item
+                                            {% if lo.is_consumed and lo.pk not in lol.linked_ref_lo_ids %}data-consumed="1"{% endif %}
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                value="{{ lo.pk }}"
+                                                class="js-instant-ref-checkbox"
+                                                data-api-url="{% url 'program_specs:api_toggle_ref_link' spec.pk %}"
+                                                data-kind="pilo_ref"
+                                                data-mapping-id="{{ lol.pk }}"
+                                                data-counter-target="pilo-ref-count-{{ lol.pk }}"
+                                                {% if lo.pk in lol.linked_ref_lo_ids %}checked{% endif %}
+                                            >
+                                            <span>
+                                                {% if lo.is_consumed and lo.pk not in lol.linked_ref_lo_ids %}<span class="aq-consumed-tag">{{ lo.used_in|join:", " }}</span>{% endif %}
+                                                <strong style="color:var(--aq-navy-800);">[{{ lo.outcome_code|default:lo.pilos_type }}]</strong>
+                                                {{ lo.outcome_text }}
+                                            </span>
+                                        </label>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="{{ ref_outcomes_grouped|length|default:1|add:2 }}" class="aq-empty-state">
+                        لم تُضف مخرجات تعلم بعد؛ اختر من أعمدة المرجعيات أعلاه واكتب الصيغة النهائية في نفس الصف.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+{% elif subtab == 'matrix' %}
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>مصفوفة مواءمة الأهداف مع المخرجات</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="انقر على الخلية لربط أو فصل الهدف عن المخرج؛ يجب ارتباط كل هدف بمخرج واحد على الأقل.">i</span>
+        </div>
+    </div>
+
+    {% if obj_alignments and draft_po_pilo_rows %}
+    <div class="aq-matrix-wrap">
+        <table class="aq-matrix-table" id="aq-po-pilo-matrix" data-api-url="{% url 'program_specs:api_toggle_po_pilo' spec.pk %}">
+            <thead>
+                <tr>
+                    <th style="width:82px;">المخرج</th>
+                    <th style="text-align:right; min-width:260px;">النص</th>
+                    {% for olm in obj_alignments %}
+                    <th style="width:92px;" data-tip="{{ olm.final_objective_version }}">{{ olm.objective_code }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in draft_po_pilo_rows %}
+                <tr>
+                    <td style="text-align:center;"><span class="aq-code-tag">{{ row.lol.plo_code }}</span></td>
+                    <td>{{ row.lol.final_version }}</td>
+                    {% for cell in row.cells %}
+                    <td style="text-align:center;">
+                        <button
+                            type="button"
+                            class="aq-check-cell-btn js-po-pilo-btn {% if cell.checked %}is-checked{% endif %}"
+                            data-po-id="{{ cell.olm_id }}"
+                            data-pilo-id="{{ row.lol.pk }}"
+                            aria-label="{{ row.lol.plo_code }} × {{ cell.olm.objective_code }}"
+                        >{% if cell.checked %}✓{% endif %}</button>
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="aq-empty-state">أضف أهداف البرنامج ومخرجات التعلم أولاً لعرض المصفوفة.</div>
+    {% endif %}
+</section>
+
+{% elif subtab == 'strategies' %}
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>ربط المخرجات بطرق التدريس والتقييم</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="اختر طرق التدريس وأساليب التقييم المناسبة لكل مخرج تعلم بالنقر عليها.">i</span>
+        </div>
+        <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="aq-add-strategy-panel">+ إضافة طريقة</button>
+    </div>
+
+    <div id="aq-add-strategy-panel" class="aq-form-panel" style="display:none;">
+        <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 4 %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="quick_add_strategy">
+            <input type="hidden" name="subtab" value="strategies">
+            <div class="aq-grid-3">
+                <div class="aq-field">
+                    <label class="aq-label">النوع</label>
+                    <select name="strategy_kind" class="aq-select">
+                        <option value="teaching">طريقة تدريس</option>
+                        <option value="assessment">طريقة تقييم</option>
+                    </select>
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">اسم الطريقة <span class="aq-req">*</span></label>
+                    <input type="text" name="strategy_name" class="aq-input" placeholder="اسم الطريقة..." required>
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">الوصف</label>
+                    <input type="text" name="strategy_description" class="aq-input" placeholder="الوصف...">
+                </div>
+            </div>
+            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm" style="margin-top:6px;">حفظ</button>
+        </form>
+    </div>
+
+    {% if not teaching_strategies and not assessment_strategies %}
+    <div class="aq-empty-state">لا توجد طرق تدريس أو تقييم مضافة.</div>
+    {% elif draft_pilo_strategy_rows %}
+    <div id="aq-pilo-strategies-wrap" class="aq-list-stack" data-api-url="{% url 'program_specs:api_toggle_pilo_strategy' spec.pk %}">
+        {% for row in draft_pilo_strategy_rows %}
+        <div class="aq-list-row">
+            <div style="margin-bottom:10px;">
+                <span class="aq-code-tag">{{ row.lol.plo_code }}</span>
+                <strong style="margin-right:6px; color:var(--aq-navy-900); font-size:14px;">{{ row.lol.final_version }}</strong>
+            </div>
+            <div class="aq-grid-2">
+                <div>
+                    <div style="font-size:12px; font-weight:700; color:var(--aq-muted); margin-bottom:6px;">طرق التدريس</div>
+                    <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                        {% for tc in row.teaching_cells %}
+                        <button
+                            type="button"
+                            class="aq-chip-toggle js-strategy-chip {% if tc.checked %}is-checked{% endif %}"
+                            data-pilo-id="{{ row.lol.pk }}"
+                            data-kind="teaching"
+                            data-strategy-id="{{ tc.strategy.pk }}"
+                        >
+                            <span class="js-chip-icon">{% if tc.checked %}✓{% else %}+{% endif %}</span>
+                            <span>{{ tc.strategy.strategy_name }}</span>
+                        </button>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div>
+                    <div style="font-size:12px; font-weight:700; color:var(--aq-muted); margin-bottom:6px;">طرق التقييم</div>
+                    <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                        {% for ac in row.assessment_cells %}
+                        <button
+                            type="button"
+                            class="aq-chip-toggle js-strategy-chip {% if ac.checked %}is-checked{% endif %}"
+                            data-pilo-id="{{ row.lol.pk }}"
+                            data-kind="assessment"
+                            data-strategy-id="{{ ac.strategy.pk }}"
+                        >
+                            <span class="js-chip-icon">{% if ac.checked %}✓{% else %}+{% endif %}</span>
+                            <span>{{ ac.strategy.strategy_name }}</span>
+                        </button>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="aq-empty-state">أضف مخرجات التعلم أولاً لربطها بالاستراتيجيات.</div>
+    {% endif %}
+</section>
+
+{% else %}
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>مواصفات وسمات الخريج ومواءمتها</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="أضف سمات خريج البرنامج ثم حدّد مخرجات التعلم التي تحقق كل سمة في المصفوفة.">i</span>
+        </div>
+        <button type="button" class="aq-btn aq-btn-primary aq-btn-sm" data-toggle-panel="aq-add-ga-box">+ إضافة سمة</button>
+    </div>
+
+    <div id="aq-add-ga-box" class="aq-form-panel" style="display:none;">
+        <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 4 %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_ga">
+            <input type="hidden" name="subtab" value="gas">
+            <div class="aq-grid-3">
+                <div class="aq-field">
+                    <label class="aq-label">رمز السمة</label>
+                    <input type="text" name="attribute_code" class="aq-input" dir="ltr" placeholder="رمز السمة...">
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">عنوان السمة <span class="aq-req">*</span></label>
+                    <input type="text" name="title" class="aq-input" placeholder="عنوان السمة..." required>
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">الوصف</label>
+                    <input type="text" name="description" class="aq-input" placeholder="الوصف...">
+                </div>
+            </div>
+            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm" style="margin-top:6px;">حفظ</button>
+        </form>
+    </div>
+
+    {% if draft_ga_pilo_rows %}
+    <div class="aq-matrix-wrap">
+        <table class="aq-matrix-table" id="aq-ga-pilo-matrix" data-api-url="{% url 'program_specs:api_toggle_ga_pilo' spec.pk %}">
+            <thead>
+                <tr>
+                    <th style="width:72px;">الرمز</th>
+                    <th style="text-align:right; min-width:210px;">سمة الخريج</th>
+                    {% for lol in pilo_alignments %}
+                    <th style="width:58px;" data-tip="{{ lol.final_version }}">{{ lol.plo_code }}</th>
+                    {% endfor %}
+                    <th style="width:72px;">إجراء</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in draft_ga_pilo_rows %}
+                <tr>
+                    <td style="text-align:center;"><span class="aq-code-tag">{{ row.code }}</span></td>
+                    <td>
+                        <strong>{{ row.gs.title }}</strong>
+                        {% if row.gs.description %}<div style="font-size:12px; color:var(--aq-muted);">{{ row.gs.description }}</div>{% endif %}
+                        {% include "program_specs/portal/_specifier_note_badge.html" with note=row.gs.reviewer_note %}
+                    </td>
+                    {% for cell in row.cells %}
+                    <td style="text-align:center;">
+                        <button
+                            type="button"
+                            class="aq-check-cell-btn js-ga-pilo-btn {% if cell.checked %}is-checked{% endif %}"
+                            data-ga-id="{{ row.gs.pk }}"
+                            data-pilo-id="{{ cell.lol_id }}"
+                            aria-label="{{ row.code }} × {{ cell.lol.plo_code }}"
+                        >{% if cell.checked %}✓{% endif %}</button>
+                    </td>
+                    {% endfor %}
+                    <td style="text-align:center;">
+                        <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 4 %}" onsubmit="return confirm('حذف سمة الخريج؟');" style="margin:0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete_ga">
+                            <input type="hidden" name="subtab" value="gas">
+                            <input type="hidden" name="gs_id" value="{{ row.gs.pk }}">
+                            <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="aq-empty-state">لم تُضف سمات للخريج بعد.</div>
+    {% endif %}
+</section>
+{% endif %}
+
+<div class="aq-step-footer-nav">
+    <a href="{% url 'program_specs:wizard_step' spec.pk 3 %}" class="aq-btn aq-btn-outline">&rarr; المرجعيات المقارنة</a>
+    <div id="aq-next-step-wrap" data-next-url="{{ next_step_meta.url }}" data-next-label="المقررات والخطة">
+        {% if next_step_meta.unlocked %}
+        <a href="{{ next_step_meta.url }}" class="aq-btn aq-btn-primary">المقررات والخطة &larr;</a>
+        {% else %}
+        <span class="aq-btn aq-btn-locked" tabindex="0" data-tip="{{ next_step_meta.lock_reason }}">🔒 المقررات والخطة</span>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,26 +1,27 @@
 {% extends 'academic_structure/base.html' %}
 
-{% block banner_title %}{{ program.program_name|default:"Bachelor of Science in Information Technology" }}{% endblock %}
-{% block banner_subtitle %}Program Specifications - Bachelor's Degree{% endblock %}
-{% block banner_badge %}CAQA - Yemen Accredited Template (T3){% endblock %}
+{% block banner_title %}{{ program.program_name }}{% endblock %}
+{% block banner_subtitle %}Program Specifications - {{ program_specification.degree_type|default:program.degree_awarded }}{% endblock %}
+{% block banner_badge %}{% firstof ssot_council_en institution.accreditation_council_en "CAQA Accredited Template (T3)" %}{% endblock %}
 
 {% block content %}
 
-<!-- 1. معلومات عامة وتحديد البرنامج -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Program Identification and General Information </span>
+<!-- 1. Program Identification and General Information -->
+<div class="section-bar">
     <span class="num-badge">1</span>
+    <span class="sec-text">Program Identification and General Information</span>
 </div>
 
 <table class="data-table">
     <tbody>
         <tr>
-            <td class="val-col">
-                {{ program.program_name }}{% if program_specification.degree_type %} - {{ program_specification.degree_type }}{% endif %}
-            </td>
             <td class="label-col">Program title and degree</td>
+            <td class="val-col font-bold">
+                {{ program.program_name }}{% if program_specification.degree_type %} — {{ program_specification.degree_type }}{% endif %}
+            </td>
         </tr>
         <tr>
+            <td class="label-col">Unit responsible to grant degree</td>
             <td class="val-col">
                 {% if program_specification.responsible_unit %}
                     {{ program_specification.responsible_unit.english_name }}
@@ -30,85 +31,62 @@
                     -
                 {% endif %}
             </td>
-            <td class="label-col">Unit responsible to grant degree</td>
         </tr>
         <tr>
-            <td class="val-col">
-                {{ department.english_name|default:"-" }}
-            </td>
             <td class="label-col">Unit responsible in program implementation</td>
+            <td class="val-col">{{ department.english_name|default:"-" }}</td>
         </tr>
         <tr>
-            <td class="val-col">
-                {{ program_specification.participators|default:"-" }}
-            </td>
             <td class="label-col">Departments / scientific departments participating in the program</td>
+            <td class="val-col">{{ program_specification.participators|default:"-" }}</td>
         </tr>
         <tr>
-            <td class="val-col text-blue font-bold">
-                {{ program_specification.language_of_instruction|default:"English and Arabic" }}
-            </td>
-             <td class="label-col">Program study language</td>
+            <td class="label-col">Program study language</td>
+            <td class="val-col text-blue font-bold">{{ program_specification.language_of_instruction|default:"English and Arabic" }}</td>
         </tr>
         <tr>
-            <td class="val-col">
-                {{ program_specification.beginning_of_study_year|default:"-" }}
-            </td>
             <td class="label-col">Beginning of the study year</td>
+            <td class="val-col">{{ program_specification.beginning_of_study_year|default:"-" }}</td>
         </tr>
         <tr>
-            <td class="val-col text-green font-bold">
-                {{ program_specification.attendance_system|default:"Compulsory Attendance" }}
-            </td>
             <td class="label-col">Program attendance system</td>
+            <td class="val-col text-green font-bold">{{ program_specification.attendance_system|default:"Compulsory Attendance" }}</td>
         </tr>
         <tr>
-            <td class="val-col">
-                {{ program_specification.place_implementation|default:"University Campus" }}
-            </td>
             <td class="label-col">Program place implementation</td>
+            <td class="val-col">{{ program_specification.place_implementation|default:"University Campus" }}</td>
         </tr>
         <tr>
-           <td class="val-col">
-                {{ program_specification.study_system|default:"Semesters" }}
-            </td>
             <td class="label-col">Program study system</td>
+            <td class="val-col">{{ program_specification.study_system|default:"Semesters" }}</td>
         </tr>
         <tr>
-            <td class="val-col">
-                {% if program_specification.durationSemesters %}
-                    {{ program_specification.durationSemesters }} Semesters
-                {% elif program.duration_years %}
-                    {{ program.duration_years }} Years (8 Semesters)
-                {% else %}
-                    4 Years (8 Semesters)
-                {% endif %}
-            </td>
             <td class="label-col">Time required to graduate</td>
-        </tr>
-        <tr>
-            <td class="val-col font-bold text-blue">
-                {{ program.total_credit_hours|default:total_structure_hours }} Credit Hours
-            </td>
-            <td class="label-col">Total credit hours required to complete program</td>
-        </tr>
-        <tr>
             <td class="val-col">
-                {{ program_specification.admission_qualifications|default:"High School Degree" }}
+                {% if program.duration_years %}{{ program.duration_years }} Years{% endif %}
+                {% if program_specification.durationSemesters %}({{ program_specification.durationSemesters }} Semesters){% endif %}
             </td>
-            <td class="label-col">Admission qualifications</td>
         </tr>
         <tr>
-            <td class="val-col text-blue">
+            <td class="label-col">Total credit hours required to complete program</td>
+            <td class="val-col font-bold text-blue">{{ program.total_credit_hours|default:total_structure_hours|floatformat:"-2" }} Credit Hours</td>
+        </tr>
+        <tr>
+            <td class="label-col">Admission qualifications</td>
+            <td class="val-col" dir="auto">{{ program_specification.admission_qualifications|default:"High School Degree" }}</td>
+        </tr>
+        <tr>
+            <td class="label-col">Prepared by</td>
+            <td class="val-col text-blue" dir="auto">
                 {% if program_specification.prepared_by %}
                     {{ program_specification.prepared_by|linebreaksbr }}
                 {% else %}
                     -
                 {% endif %}
             </td>
-            <td class="label-col">Prepared by</td>
         </tr>
         <tr>
+            <td class="label-col">Last date approval for program specifications</td>
             <td class="val-col">
                 {% if program_specification.last_date_approval %}
                     {{ program_specification.last_date_approval }}
@@ -118,22 +96,21 @@
                     -
                 {% endif %}
             </td>
-            <td class="label-col">Last date approval  for program specifications</td>
         </tr>
     </tbody>
 </table>
 
 <div class="page-break"></div>
 
-<!-- 2. مقدمة البرنامج والفرص والوظائف الواعدة -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Introduction and Promising Jobs </span>
+<!-- 2. Introduction and Promising Jobs -->
+<div class="section-bar">
     <span class="num-badge">2</span>
+    <span class="sec-text">Introduction and Promising Jobs</span>
 </div>
 
 <div class="info-card">
     <div class="info-card-title text-left">Introduction:</div>
-    <div class="info-card-content ltr" style="font-size: 14px;">
+    <div class="info-card-content" style="font-size: 14px;" dir="auto">
         {% if program_specification.introduction %}
             {{ program_specification.introduction|linebreaksbr }}
         {% else %}
@@ -141,7 +118,7 @@
         {% endif %}
         <br><br><strong>Key objectives of the program include:</strong><br><br>
         {% for obj in program_objs %}
-            • {{ obj.objective_text }}<br>
+            • <span dir="auto">{{ obj.objective_text }}</span><br>
         {% empty %}
             -
         {% endfor %}
@@ -149,26 +126,27 @@
 </div>
 
 <div style="text-align: left; margin-top: 14px; margin-bottom: 6px;">
-    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">
-        Promising Jobs:
-    </span>
+    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">Promising Jobs:</span>
 </div>
-
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 70%;">Responsibilities & Skills</th>
-            <th style="width: 27%;">Job Role</th>
-            <th style="width: 20%;">Order</th>
+            <th style="width: 10%;">Order</th>
+            <th style="width: 30%;">Job Role</th>
+            <th style="width: 60%;">Responsibilities &amp; Skills</th>
         </tr>
     </thead>
     <tbody>
         {% for job in promising_jobs %}
         <tr>
-            <td class="ltr" style="font-size: 13px;">{{ job.job_description }}</td>
-            <td class="ltr font-bold text-blue text-center" style="font-size: 13px;">{{ job.job_title }}</td>
-            <td class="ltr text-center" style="font-size: 13.5px;">{{ job.job_order }}</td>
+            <td class="text-center" style="font-size: 13.5px;">{{ job.job_order }}</td>
+            <td class="font-bold text-blue" style="font-size: 13px;" dir="auto">{{ job.job_title }}</td>
+            <td style="font-size: 13px;" dir="auto">{{ job.job_description|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="3" class="text-center" style="padding: 10px; color: #64748b;">No promising jobs recorded.</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -176,170 +154,152 @@
 
 <div class="page-break"></div>
 
-<!-- 3. رؤية ورسالة وأهداف الجامعة -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> University Vision, Mission, Values, and Objectives </span>
+<!-- 3. University Vision, Mission, Values, and Objectives -->
+<div class="section-bar">
     <span class="num-badge">3</span>
+    <span class="sec-text">University Vision, Mission, Values, and Objectives</span>
 </div>
 
-
 <div class="info-card">
-    <div class="info-card-content" style="font-size: 13.8px;">
-        <p><strong class="text-blue">University Vision:</strong><br>
-            {{ university.vision }}
-        </p>
-        <p><strong class="text-blue">University Mission:</strong><br>
-            {{ university.mission }}
-        </p>
+    <div class="info-card-content" style="font-size: 13.8px;" dir="auto">
+        <p><strong class="text-blue">University Vision:</strong><br>{{ university.vision|default:"—" }}</p>
+        <p><strong class="text-blue">University Mission:</strong><br>{{ university.mission|default:"—" }}</p>
     </div>
 </div>
 
 <div style="text-align: left; margin-top: 14px; margin-bottom: 6px;">
-    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">
-        University Goals:
-    </span>
+    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">University Goals:</span>
 </div>
-
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 70%;">Objective Description</th>
-            <th style="width: 15%;">Objective Code</th>
+            <th style="width: 18%;">Objective Code</th>
+            <th style="width: 82%;">Objective Description</th>
         </tr>
     </thead>
     <tbody>
         {% for uo in univ_objs %}
         <tr>
-            <td class="ltr" style="font-size: 13.1px;">{{ uo.objective_text }}</td>
-            <td class="ltr font-bold text-blue text-center" style="font-size: 13.2px;">{{ uo.objective_code }}</td>
+            <td class="font-bold text-blue text-center" style="font-size: 13.2px;">{{ uo.objective_code }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ uo.objective_text }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #64748b;">No university objectives recorded.</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
 
-
-<!-- 4. رؤية ورسالة وأهداف  الكلية -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Faculty Vision, Mission, Values, and Objectives </span>
+<!-- 4. Faculty Vision, Mission, Values, and Objectives -->
+<div class="section-bar">
     <span class="num-badge">4</span>
+    <span class="sec-text">Faculty Vision, Mission, Values, and Objectives</span>
 </div>
 
-
 <div class="info-card">
-    <div class="info-card-content" style="font-size: 13.8px;">
-        <p><strong class="text-blue">Faculty Vision:</strong><br>
-            {{ faculty.vision }}
-        </p>
-        <p><strong class="text-blue">Faculty Mission:</strong><br>
-            {{ faculty.mission }}
-        </p>
+    <div class="info-card-content" style="font-size: 13.8px;" dir="auto">
+        <p><strong class="text-blue">Faculty Vision:</strong><br>{{ faculty.vision|default:"—" }}</p>
+        <p><strong class="text-blue">Faculty Mission:</strong><br>{{ faculty.mission|default:"—" }}</p>
     </div>
 </div>
 
 <div style="text-align: left; margin-top: 14px; margin-bottom: 6px;">
-    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">
-        Faculty Objectives:
-    </span>
+    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">Faculty Objectives:</span>
 </div>
-
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 70%;">Objective Description</th>
-            <th style="width: 15%;">Objective Code</th>
+            <th style="width: 18%;">Objective Code</th>
+            <th style="width: 82%;">Objective Description</th>
         </tr>
     </thead>
     <tbody>
         {% for fo in faculty_objs %}
         <tr>
-            <td class="ltr" style="font-size: 13.1px;">{{ fo.objective_text }}</td>
-            <td class="ltr font-bold text-blue text-center" style="font-size: 13.2px;">{{ fo.objective_code }}</td>
+            <td class="font-bold text-blue text-center" style="font-size: 13.2px;">{{ fo.objective_code }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ fo.objective_text }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #64748b;">No faculty objectives recorded.</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
 
-
-
-<!-- 5. رؤية ورسالة وأهداف  القسم -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Department Vision, Mission, and Objectives </span>
+<!-- 5. Department Vision, Mission, and Objectives -->
+<div class="section-bar">
     <span class="num-badge">5</span>
+    <span class="sec-text">Department Vision, Mission, and Objectives</span>
 </div>
 
-
 <div class="info-card">
-    <div class="info-card-content" style="font-size: 13.8px;">
-        <p><strong class="text-blue">Department Vision:</strong><br>
-            {{ department.vision }}
-        </p>
-        <p><strong class="text-blue">Department Mission:</strong><br>
-            {{ department.mission }}
-        </p>
+    <div class="info-card-content" style="font-size: 13.8px;" dir="auto">
+        <p><strong class="text-blue">Department Vision:</strong><br>{{ department.vision|default:"—" }}</p>
+        <p><strong class="text-blue">Department Mission:</strong><br>{{ department.mission|default:"—" }}</p>
     </div>
 </div>
 
 <div style="text-align: left; margin-top: 14px; margin-bottom: 6px;">
-    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">
-        Department Objectives:
-    </span>
+    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">Department Objectives:</span>
 </div>
-
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 70%;">Objective Description</th>
-            <th style="width: 15%;">Objective Code</th>
+            <th style="width: 18%;">Objective Code</th>
+            <th style="width: 82%;">Objective Description</th>
         </tr>
     </thead>
     <tbody>
         {% for do in dept_objs %}
         <tr>
-            <td class="ltr" style="font-size: 13.1px;">{{ do.objective_text }}</td>
-            <td class="ltr font-bold text-blue text-center" style="font-size: 13.2px;">{{ do.objective_code }}</td>
+            <td class="font-bold text-blue text-center" style="font-size: 13.2px;">{{ do.objective_code }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ do.objective_text }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #64748b;">No department objectives recorded.</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
 
-
-<!-- 6. رؤية وأهداف  البرنامج -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Program Mission and Objectives </span>
+<!-- 6. Program Mission and Objectives -->
+<div class="section-bar">
     <span class="num-badge">6</span>
+    <span class="sec-text">Program Mission and Objectives</span>
 </div>
 
-
 <div class="info-card">
-    <div class="info-card-content" style="font-size: 13.8px;">
-        <p><strong class="text-blue">Program Mission:</strong><br>
-            {{ program_specification.mission|default:program.mission }}
-        </p>
+    <div class="info-card-content" style="font-size: 13.8px;" dir="auto">
+        <p><strong class="text-blue">Program Mission:</strong><br>{{ program_specification.mission|default:program.mission|default:"—" }}</p>
     </div>
 </div>
 
 <div style="text-align: left; margin-top: 14px; margin-bottom: 6px;">
-    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">
-        Program Objectives:
-    </span>
+    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">Program Objectives:</span>
 </div>
-
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 70%;">Objective Description</th>
-            <th style="width: 15%;">Objective Code</th>
+            <th style="width: 18%;">Objective Code</th>
+            <th style="width: 82%;">Objective Description</th>
         </tr>
     </thead>
     <tbody>
         {% for po in program_objs %}
         <tr>
-            <td class="ltr" style="font-size: 13.1px;">{{ po.objective_text }}</td>
-            <td class="ltr font-bold text-blue text-center" style="font-size: 13.2px;">{{ po.objective_id }}</td>
+            <td class="font-bold text-blue text-center" style="font-size: 13.2px;">{{ po.objective_id }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ po.objective_text }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #64748b;">No program objectives recorded.</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -347,27 +307,32 @@
 
 <div class="page-break"></div>
 
-<!-- 7. المرجعيات والمعايير الأكاديمية للبرنامج -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Program Academic References </span>
+<!-- 7. Program Academic References -->
+<div class="section-bar">
     <span class="num-badge">7</span>
+    <span class="sec-text">Program Academic References</span>
 </div>
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 22%;">Univ. Website / Accrediting Body</th>
-            <th style="width: 14%;">Reference Type</th>
-            <th style="width: 12%;">Country</th>
-            <th style="width: 14%;">Department</th>
-            <th style="width: 14%;">Faculty</th>
             <th style="width: 24%;">University / Body Name</th>
+            <th style="width: 14%;">Faculty</th>
+            <th style="width: 14%;">Department</th>
+            <th style="width: 12%;">Country</th>
+            <th style="width: 14%;">Reference Type</th>
+            <th style="width: 22%;">Univ. Website / Accrediting Body</th>
         </tr>
     </thead>
     <tbody>
         {% for ref in reference_program %}
         <tr>
-            <td class="ltr text-left" style="font-size: 12.5px;">
+            <td class="font-bold text-blue" style="text-align: center; font-size: 13.2px;" dir="auto">{{ ref.university_name|default:"-" }}</td>
+            <td class="text-center" style="font-size: 12.5px;" dir="auto">{{ ref.faculty|default:"-" }}</td>
+            <td class="text-center" style="font-size: 12.5px;" dir="auto">{{ ref.department|default:"-" }}</td>
+            <td class="text-center" style="font-size: 12.5px;" dir="auto">{{ ref.country|default:"-" }}</td>
+            <td class="text-center" style="font-size: 12.5px;"><span class="badge badge-info">{{ ref.reference_type|default:ref.program_accrediting_body|title }}</span></td>
+            <td class="text-left" style="font-size: 12.5px;">
                 {% if ref.program_accrediting_body %}
                     <div style="font-weight: 600; color: #1e3a8a; margin-bottom: 3px;">{{ ref.program_accrediting_body }}</div>
                 {% endif %}
@@ -377,120 +342,211 @@
                     -
                 {% endif %}
             </td>
-            <td class="text-center" style="font-size: 12.5px;"><span class="badge badge-info">{{ ref.reference_type|default:ref.program_accrediting_body|title }}</span></td>
-            <td class="text-center" style="font-size: 12.5px;">{{ ref.country|default:"-" }}</td>
-            <td class="text-center" style="font-size: 12.5px;">{{ ref.department|default:"-" }}</td>
-            <td class="text-center" style="font-size: 12.5px;">{{ ref.faculty|default:"-" }}</td>
-            <td class="font-bold text-blue" style="text-align: center; font-size: 13.2px;">{{ ref.university_name|default:"-" }}</td>
         </tr>
         {% empty %}
         <tr>
-            <td colspan="6" class="text-center" style="padding: 12px; color: #6b7280;">لا توجد مراجع مسجلة حالياً</td>
+            <td colspan="6" class="text-center" style="padding: 12px; color: #6b7280;">No academic references recorded yet.</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
 
-<!-- 8. مواصفات وخصائص خريج البرنامج -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Graduate Attributes </span>
+<!-- 8. Graduate Attributes & GA x PILO Matrix -->
+<div class="section-bar">
     <span class="num-badge">8</span>
+    <span class="sec-text">Graduate Attributes &amp; Alignment with PILOs</span>
 </div>
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 55%;">Description</th>
-            <th style="width: 6%;">Code</th>
-            <th style="width: 27%;">Attribute</th>
+            <th style="width: 10%;">Code</th>
+            <th style="width: 30%;">Attribute</th>
+            <th style="width: 60%;">Description</th>
         </tr>
     </thead>
     <tbody>
         {% for ga in graduate_attrs %}
         <tr>
-            <td class="ltr text-left" style="font-size: 13.1px;">{{ ga.description }}</td>
             <td class="font-bold text-center" style="font-size: 12px;">{{ ga.attribute_code }}</td>
-            <td class="font-bold text-blue text-left" style="font-size: 13.2px;">{{ ga.attribute_name }}</td>
+            <td class="font-bold text-blue" style="font-size: 13.2px;" dir="auto">{{ ga.attribute_name }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ ga.description|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="3" class="text-center" style="padding: 10px; color: #64748b;">No graduate attributes recorded.</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
 
+{% if ga_pilo_matrix and pilos %}
+<div style="text-align: left; margin-top: 10px; margin-bottom: 6px;">
+    <span style="font-size: 13.5px; font-weight: 700; color: #1e3a8a;">Graduate Attributes × PILOs Alignment Matrix:</span>
+</div>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th style="width: 10%;">GA</th>
+            <th style="width: 30%;">Attribute</th>
+            {% for p in pilos %}
+            <th>{{ p.plo_code }}</th>
+            {% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in ga_pilo_matrix %}
+        <tr>
+            <td class="text-center font-bold">{{ row.attribute_code }}</td>
+            <td dir="auto">{{ row.attribute_name }}</td>
+            {% for f in row.flags %}
+            <td class="text-center">{% if f %}<span class="check-mark">✓</span>{% else %}<span class="cross-mark">—</span>{% endif %}</td>
+            {% endfor %}
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+
 <div class="page-break"></div>
 
-<!-- 9. مخرجات التعلم المقصودة للبرنامج الأكاديمي -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text">Program Intended Learning Outcomes (PILOs)</span>
+<!-- 9. Program Intended Learning Outcomes (PILOs) & PO x PILO Matrix -->
+<div class="section-bar">
     <span class="num-badge">9</span>
+    <span class="sec-text">Program Intended Learning Outcomes (PILOs) &amp; PO Alignment</span>
 </div>
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 55%;">Description</th>
             <th style="width: 10%;">Code</th>
-            <th style="width: 29%;">PILOs Type</th>
+            <th style="width: 28%;">PILOs Domain</th>
+            <th style="width: 62%;">Description</th>
         </tr>
     </thead>
     <tbody>
         {% for pos in pilos %}
-            <tr>
-                <td class="ltr text-left" style="font-size: 13.1px;">{{ pos.pilos_text }}</td>
-                <td class="font-bold text-center" style="font-size: 13.2px;">{{ pos.plo_code }}</td>
-                <td class="font-bold text-blue text-left" style="font-size: 13.2px;">{{ pos.pilos_type }}</td>
-            </tr>
+        <tr>
+            <td class="font-bold text-center" style="font-size: 13.2px;">{{ pos.plo_code }}</td>
+            <td class="font-bold text-blue" style="font-size: 13.2px;">{{ pos.pilos_type }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ pos.pilos_text }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="3" class="text-center" style="padding: 10px; color: #64748b;">No PILOs recorded.</td>
+        </tr>
         {% endfor %}
     </tbody>
 </table>
 
+{% if po_pilo_matrix and program_objs %}
+<div style="text-align: left; margin-top: 10px; margin-bottom: 6px;">
+    <span style="font-size: 13.5px; font-weight: 700; color: #1e3a8a;">Program Objectives (POs) × PILOs Alignment Matrix:</span>
+</div>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th style="width: 10%;">PILO</th>
+            <th style="width: 35%;">Learning Outcome</th>
+            {% for po in program_objs %}
+            <th>{{ po.objective_id }}</th>
+            {% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in po_pilo_matrix %}
+        <tr>
+            <td class="text-center font-bold">{{ row.plo_code }}</td>
+            <td dir="auto" style="font-size: 12px;">{{ row.pilos_text }}</td>
+            {% for f in row.flags %}
+            <td class="text-center">{% if f %}<span class="check-mark">✓</span>{% else %}<span class="cross-mark">—</span>{% endif %}</td>
+            {% endfor %}
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+
 <div class="page-break"></div>
 
-<!-- 10. استراتيجيات التدريس -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Teaching Strategy </span>
+<!-- 10. Teaching Strategy -->
+<div class="section-bar">
     <span class="num-badge">10</span>
+    <span class="sec-text">Teaching Strategy</span>
 </div>
-
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 70%;">Description of how it will be used</th>
             <th style="width: 30%;">Teaching Strategy</th>
+            <th style="width: 70%;">Description of how it will be used</th>
         </tr>
     </thead>
     <tbody>
         {% for ts in teaching_strats %}
         <tr>
-            <td class="ltr text-left" style="font-size: 13.1px;">{{ ts.teaching_strategy_description }}</td>
-            <td class="font-bold text-blue ltr text-left" style="font-size: 13.2px;">{{ ts.teaching_strategy_name }}</td>
+            <td class="font-bold text-blue" style="font-size: 13.2px;" dir="auto">{{ ts.teaching_strategy_name }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ ts.teaching_strategy_description|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #64748b;">No teaching strategies recorded.</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
 
-
-<!-- 11. استراتيجيات التقييم -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Assessment Strategy </span>
+<!-- 11. Assessment Strategy -->
+<div class="section-bar">
     <span class="num-badge">11</span>
+    <span class="sec-text">Assessment Strategy</span>
 </div>
-
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 70%;">Its description(in which course it will be used and in which rate)</th>
             <th style="width: 30%;">Assessment Strategy</th>
+            <th style="width: 70%;">Description (in which course and rate it is used)</th>
         </tr>
     </thead>
     <tbody>
         {% for ast in assessment_strats %}
         <tr>
-            <td class="ltr text-left" style="font-size: 13.1px;">{{ ast.assessment_strategy_description }}</td>
-            <td class="font-bold text-blue ltr text-left" style="font-size: 13.2px;">
-                {{ ast.assessment_strategy_name }}
-            </td>
+            <td class="font-bold text-blue" style="font-size: 13.2px;" dir="auto">{{ ast.assessment_strategy_name }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ ast.assessment_strategy_description|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #64748b;">No assessment strategies recorded.</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<!-- 12. PILO x Teaching & Assessment Strategies Matrix -->
+<div class="section-bar">
+    <span class="num-badge">12</span>
+    <span class="sec-text">Alignment of PILOs with Teaching &amp; Assessment Strategies</span>
+</div>
+
+<table class="data-table">
+    <thead>
+        <tr>
+            <th style="width: 12%;">PILO Code</th>
+            <th style="width: 44%;">Teaching Strategies</th>
+            <th style="width: 44%;">Assessment Strategies</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in pilo_strategy_matrix %}
+        <tr>
+            <td class="text-center font-bold text-blue">{{ row.plo_code }}</td>
+            <td dir="auto">{% if row.teaching_strategies %}{{ row.teaching_strategies|join:", " }}{% else %}—{% endif %}</td>
+            <td dir="auto">{% if row.assessment_strategies %}{{ row.assessment_strategies|join:", " }}{% else %}—{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="3" class="text-center" style="padding: 10px; color: #64748b;">No PILO-strategy alignments recorded.</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -498,56 +554,92 @@
 
 <div class="page-break"></div>
 
-<!-- 13. مواصفات المشروع -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Project Assessment </span>
+<!-- 13. Project Assessment -->
+<div class="section-bar">
     <span class="num-badge">13</span>
+    <span class="sec-text">Project Assessment</span>
 </div>
-
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 50%;">Marks Distribution</th>
-            <th style="width: 50%;">Item</th>
+            <th style="width: 70%;">Item</th>
+            <th style="width: 30%;">Marks Distribution</th>
         </tr>
     </thead>
     <tbody>
         {% for pa in project_assessment %}
         <tr>
-            <td class="text-center font-bold text-blue" style="font-size: 13.1;">{{ pa.marks_distribution }}</td>
-            <td class="font-bold text-left" style="font-size: 13.2px;">{{ pa.item }}</td>
+            <td class="font-bold" style="font-size: 13.2px;" dir="auto">{{ pa.item }}</td>
+            <td class="text-center font-bold text-blue" style="font-size: 13.1px;">{{ pa.marks_distribution }}%</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #64748b;">No project assessment criteria recorded.</td>
         </tr>
         {% endfor %}
     </tbody>
     <tfoot>
         <tr>
-            <td class="text-center font-bold" style="font-size: 13.2px;">{{ total_project_marks|default:"100" }}</td>
             <td class="font-bold text-center" style="font-size: 13.2px;">Total</td>
+            <td class="text-center font-bold" style="font-size: 13.2px;">{{ total_project_marks|default:"0" }}%</td>
         </tr>
     </tfoot>
 </table>
 
-<div class="page-break"></div>
-
-<!-- 14. مواصفات التدريب -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Training Course Assessment </span>
+<!-- 14. Training Course Assessment -->
+<div class="section-bar">
     <span class="num-badge">14</span>
+    <span class="sec-text">Training Course Assessment</span>
 </div>
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 60%;">Description</th>
-            <th style="width: 24%;">Training Assessment</th>
+            <th style="width: 30%;">Training Assessment</th>
+            <th style="width: 70%;">Description</th>
         </tr>
     </thead>
     <tbody>
         {% for ta in training_assessment %}
         <tr>
-            <td class="ltr text-left" style="font-size: 13.2px;">{{ ta.training_course_assessment_text|linebreaks }}</td>
-            <td class="font-bold text-blue text-left" style="font-size: 13.2px;">{{ ta.training_course_assessment_title }}</td>
+            <td class="font-bold text-blue" style="font-size: 13.2px;" dir="auto">{{ ta.training_course_assessment_title }}</td>
+            <td style="font-size: 13.2px;" dir="auto">{{ ta.training_course_assessment_text|linebreaks }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #64748b;">No training assessment criteria recorded.</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<!-- 15. Grading Scale & Passing Grade -->
+<div class="section-bar">
+    <span class="num-badge">15</span>
+    <span class="sec-text">Grading Scale &amp; Passing Criteria{% if effective_passing_grade is not None %} (Min Passing: {{ effective_passing_grade|floatformat:"-2" }}%){% endif %}</span>
+</div>
+
+<table class="data-table">
+    <thead>
+        <tr>
+            <th style="width: 25%;">Percentage Range (%)</th>
+            <th style="width: 25%;">Grade (EN)</th>
+            <th style="width: 25%;">Grade (AR)</th>
+            <th style="width: 25%;">Status</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for gs in grading_scales %}
+        <tr>
+            <td class="text-center font-bold">{{ gs.range_display }}%</td>
+            <td class="text-center font-bold text-blue">{{ gs.grade_en|default:"—" }}</td>
+            <td class="text-center">{{ gs.grade_ar }}</td>
+            <td class="text-center">{% if gs.is_passing %}<span class="badge badge-success">Pass</span>{% else %}<span class="badge badge-danger">Fail</span>{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="4" class="text-center" style="padding: 10px; color: #64748b;">No grading scale recorded.</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -555,255 +647,271 @@
 
 <div class="page-break"></div>
 
-
-<!-- 16. هيكل البرنامج وتوزيع الساعات المعتمدة -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Program Structure & Credit Hours</span>
+<!-- 16. Program Structure & Credit Hours -->
+<div class="section-bar">
     <span class="num-badge">16</span>
+    <span class="sec-text">Program Structure &amp; Credit Hours</span>
 </div>
-
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 20%;">% Rational Weight</th>
-            <th style="width: 15%;">Credit Hours</th>
+            <th style="width: 8%;">No.</th>
+            <th style="width: 42%;">Requirements</th>
             <th style="width: 15%;">No. of Courses</th>
-            <th style="width: 35%;">Requirements</th>
-            <th style="width: 5%;">Number</th>
+            <th style="width: 15%;">Credit Hours</th>
+            <th style="width: 20%;">% Rational Weight</th>
         </tr>
     </thead>
     <tbody>
         {% for ps in program_structures %}
         <tr>
-            <td class="text-center font-bold text-blue">{{ ps.rational_weight }}</td>
-            <td class="text-center font-bold text-blue">{{ ps.credit_hours }}</td>
-            <td class="text-center font-bold text-blue">{{ ps.number_of_courses }}</td>
-            <td class="font-bold text-center" style="font-size: 13.2px;">{{ ps.requirement_title }}</td>
             <td class="font-bold text-center">{{ ps.requirement_number }}</td>
+            <td class="font-bold" style="font-size: 13.2px;">{{ ps.requirement_title }}</td>
+            <td class="text-center font-bold text-blue">{{ ps.number_of_courses }}</td>
+            <td class="text-center font-bold text-blue">{{ ps.credit_hours|floatformat:"-2" }}</td>
+            <td class="text-center font-bold text-blue">{{ ps.rational_weight }}</td>
         </tr>
         {% endfor %}
     </tbody>
     <tfoot>
         <tr>
-            <td class="text-center font-bold" style="font-size: 13.6px;">100%</td>
-            <td class="text-center font-bold" style="font-size: 13.6px;">{{ total_structure_hours}}</td>
-            <td class="text-center font-bold" style="font-size: 13.6px;">{{ total_structure_courses}}</td>
-            <td class="font-bold text-center" style="font-size: 13.6px;">:Total</td>
             <td class="font-bold"></td>
+            <td class="font-bold text-center" style="font-size: 13.6px;">Total:</td>
+            <td class="text-center font-bold" style="font-size: 13.6px;">{{ total_structure_courses }}</td>
+            <td class="text-center font-bold" style="font-size: 13.6px;">{{ total_structure_hours|floatformat:"-2" }}</td>
+            <td class="text-center font-bold" style="font-size: 13.6px;">{% if total_structure_hours %}100%{% else %}0%{% endif %}</td>
         </tr>
     </tfoot>
 </table>
 
 <div class="page-break"></div>
 
-<!-- 17. الخطة الدراسية التفصيلية حسب المستويات والفصول -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Study Plan - ({{ total_structure_courses|default:total_plan_courses }} Courses)</span>
+<!-- 17. Study Plan -->
+<div class="section-bar">
     <span class="num-badge">17</span>
+    <span class="sec-text">Study Plan - ({{ total_structure_courses|default:total_plan_courses }} Courses)</span>
 </div>
 
 {% for lvl in semesters_data %}
-<div style="text-align: left; margin-top: 14px; margin-bottom: 6px;">
+<div style="text-align: left; margin-top: 14px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;">
     <span style="font-size: 14.5px; font-weight: 700; color: #1e3a8a;">
-        Level {{ lvl.level }} | Semester {{ lvl.level.semester_number }} 📌
+        Level {{ lvl.level }} | Semester {{ lvl.level.semester_number }}
+    </span>
+    <span style="font-size: 12.5px; font-weight: 700; color: #047857;">
+        Semester Credit Hours: {{ lvl.total_credit_hours|floatformat:"-2" }}
     </span>
 </div>
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 7%;">Pre-<br>request</th>
-            <th style="width: 7%;">Course-<br>request</th>
-            <th style="width: 5%;">(P)</th>
-            <th style="width: 5%;">(T)</th>
-            <th style="width: 5%;">(L)</th>
-            <th style="width: 7%;">Credit Hours</th>
-            <th style="width: 25%;">Course<br>Arabic</th>
-            <th style="width: 23%;">Course English</th>
+            <th style="width: 7%;">Level-<br>Semester</th>
             <th style="width: 10%;">Course<br>Code</th>
-            <th style="width: 6%;">-Level<br>Semester</th>
+            <th style="width: 24%;">Course English</th>
+            <th style="width: 24%;">Course Arabic</th>
+            <th style="width: 7%;">Credit<br>Hours</th>
+            <th style="width: 4%;">(L)</th>
+            <th style="width: 4%;">(T)</th>
+            <th style="width: 4%;">(P)</th>
+            <th style="width: 8%;">Co-<br>requisite</th>
+            <th style="width: 8%;">Pre-<br>requisite</th>
         </tr>
     </thead>
     <tbody>
         {% for c in lvl.courses %}
-            <tr {% if c.is_plan_slot %}style="background-color: #f0fdf4;"{% endif %}>
-                <td class="text-center" style="font-size: 12px;">
-                    {% if c.pre_request %}
-                        <span class="font-bold text-blue">{{ c.pre_request.course_code }}</span>
-                        {% if c.pre_request.english_name %}<br><span style="font-size: 11px; color: #334155;">{{ c.pre_request.english_name }}</span>{% endif %}
-                    {% else %}
-                        —
-                    {% endif %}
-                </td>
-                <td class="text-center" style="font-size: 12px;">
-                    {% if c.course_request %}
-                        <span class="font-bold text-blue">{{ c.course_request.course_code }}</span>
-                        {% if c.course_request.english_name %}<br><span style="font-size: 11px; color: #334155;">{{ c.course_request.english_name }}</span>{% endif %}
-                    {% else %}
-                        —
-                    {% endif %}
-                </td>
-                <td class="text-center" style="font-size: 13px;">{{ c.practical_hours }}</td>
-                <td class="text-center" style="font-size: 13px;">{{ c.tutorial_hours }}</td>
-                <td class="text-center" style="font-size: 13px;">{{ c.lecture_hours }}</td>
-                <td class="text-center" style="font-size: 13px;">{{ c.credit_hours }}</td>
-                <td class="text-center" style="font-size: 13px;">{{ c.arabic_name }}</td>
-                <td class="ltr text-center" style="font-size: 13px;">
-                    {{ c.english_name }}
-                    {% if c.is_plan_slot %}
-                        <br><span style="font-size: 11px; color: #047857; font-weight: 700;">(Elective Slot in Plan)</span>
-                    {% endif %}
-                </td>
-                <td class="text-center font-bold text-blue" style="font-size: 13px;">{{ c.course_code }}</td>
-                <td class="text-center font-bold" style="font-size: 13px;">{{ lvl.level.level_code }}</td>
-            </tr>
+        <tr {% if c.is_plan_slot %}style="background-color: #f0fdf4;"{% endif %}>
+            <td class="text-center font-bold" style="font-size: 13px;">{{ lvl.level.level_code }}</td>
+            <td class="text-center font-bold text-blue" style="font-size: 13px;">{{ c.course_code }}</td>
+            <td class="text-center" style="font-size: 13px;">
+                {{ c.english_name }}
+                {% if c.is_plan_slot %}
+                    <br><span style="font-size: 11px; color: #047857; font-weight: 700;">(Elective Slot in Plan)</span>
+                {% endif %}
+            </td>
+            <td class="text-center" style="font-size: 13px;" dir="rtl">{{ c.arabic_name }}</td>
+            <td class="text-center font-bold" style="font-size: 13px;">{{ c.credit_hours|floatformat:"-2" }}</td>
+            <td class="text-center" style="font-size: 13px;">{{ c.lecture_hours }}</td>
+            <td class="text-center" style="font-size: 13px;">{{ c.tutorial_hours }}</td>
+            <td class="text-center" style="font-size: 13px;">{{ c.practical_hours }}</td>
+            <td class="text-center" style="font-size: 12px;">
+                {% if c.course_request %}
+                    <span class="font-bold text-blue">{{ c.course_request.course_code }}</span>
+                {% else %}—{% endif %}
+            </td>
+            <td class="text-center" style="font-size: 12px;">
+                {% if c.pre_request %}
+                    <span class="font-bold text-blue">{{ c.pre_request.course_code }}</span>
+                {% else %}—{% endif %}
+            </td>
+        </tr>
         {% endfor %}
     </tbody>
 </table>
 {% endfor %}
 
-
-
 <div style="text-align: left; margin-top: 14px; margin-bottom: 6px;">
-    <span style="font-size: 14.5px; font-weight: 700; color: #1e3a8a;">
-        Elective Courses 📌
-    </span>
+    <span style="font-size: 14.5px; font-weight: 700; color: #1e3a8a;">Elective Courses ({{ elective_groups|length }} Groups):</span>
 </div>
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 7%;">Pre-<br>request</th>
-            <th style="width: 7%;">Course-<br>request</th>
-            <th style="width: 5%;">(P)</th>
-            <th style="width: 5%;">(T)</th>
-            <th style="width: 5%;">(L)</th>
-            <th style="width: 7%;">Credit Hours</th>
-            <th style="width: 25%;">Course<br>Arabic</th>
-            <th style="width: 23%;">Course English</th>
+            <th style="width: 7%;">Level-<br>Semester</th>
             <th style="width: 10%;">Course<br>Code</th>
-            <th style="width: 6%;">Level-<br>Semester</th>
+            <th style="width: 24%;">Course English</th>
+            <th style="width: 24%;">Course Arabic</th>
+            <th style="width: 7%;">Credit<br>Hours</th>
+            <th style="width: 4%;">(L)</th>
+            <th style="width: 4%;">(T)</th>
+            <th style="width: 4%;">(P)</th>
+            <th style="width: 8%;">Co-<br>requisite</th>
+            <th style="width: 8%;">Pre-<br>requisite</th>
         </tr>
     </thead>
     <tbody>
         {% for grp in elective_groups %}
             {% for c in grp.courses %}
             <tr style="{% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">
-                <td class="text-center" style="font-size: 12px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">
-                    {% if c.pre_request %}
-                        <span class="font-bold text-blue">{{ c.pre_request.course_code }}</span>
-                        {% if c.pre_request.english_name %}<br><span style="font-size: 11px; color: #334155;">{{ c.pre_request.english_name }}</span>{% endif %}
-                    {% else %}
-                        —
-                    {% endif %}
-                </td>
-                <td class="text-center" style="font-size: 12px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">
-                    {% if c.course_request %}
-                        <span class="font-bold text-blue">{{ c.course_request.course_code }}</span>
-                        {% if c.course_request.english_name %}<br><span style="font-size: 11px; color: #334155;">{{ c.course_request.english_name }}</span>{% endif %}
-                    {% else %}
-                        —
-                    {% endif %}
-                </td>
-                <td class="text-center" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.practical_hours }}</td>
-                <td class="text-center" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.tutorial_hours }}</td>
-                <td class="text-center" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.lecture_hours }}</td>
-                <td class="text-center" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.credit_hours }}</td>
-                <td class="text-center" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.arabic_name }}</td>
-                <td class="ltr text-center" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.english_name }}</td>
-                <td class="text-center font-bold text-blue" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.course_code }}</td>
                 {% if forloop.first %}
-                <td class="text-center font-bold" rowspan="{{ grp.count }}" style="vertical-align: middle; font-size: 14px; background-color: #ffffff; border-bottom: 4px solid #000000;">
+                <td class="text-center font-bold" rowspan="{{ grp.count }}" style="vertical-align: middle; font-size: 14px; background-color: #ffffff; {% if not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">
                     {{ grp.level_semester }}
                 </td>
                 {% endif %}
+                <td class="text-center font-bold text-blue" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.course_code }}</td>
+                <td class="text-center" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.english_name }}</td>
+                <td class="text-center" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}" dir="rtl">{{ c.arabic_name }}</td>
+                <td class="text-center font-bold" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.credit_hours|floatformat:"-2" }}</td>
+                <td class="text-center" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.lecture_hours }}</td>
+                <td class="text-center" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.tutorial_hours }}</td>
+                <td class="text-center" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.practical_hours }}</td>
+                <td class="text-center" style="font-size: 12px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">
+                    {% if c.course_request %}<span class="font-bold text-blue">{{ c.course_request.course_code }}</span>{% else %}—{% endif %}
+                </td>
+                <td class="text-center" style="font-size: 12px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">
+                    {% if c.pre_request %}<span class="font-bold text-blue">{{ c.pre_request.course_code }}</span>{% else %}—{% endif %}
+                </td>
             </tr>
             {% endfor %}
-            {% if not forloop.last %}
-            <!-- خط أسود بارز للتفريق بين اختياري 1 واختياري 2 -->
-            <tr style="height: 4px; padding: 0; margin: 0; background-color: #000000; line-height: 0;">
-                <td colspan="10" style="height: 4px; padding: 0; margin: 0; background-color: #000000; border: none;"></td>
-            </tr>
-            {% endif %}
+        {% empty %}
+        <tr>
+            <td colspan="10" class="text-center" style="padding: 10px; color: #64748b;">No elective courses recorded.</td>
+        </tr>
         {% endfor %}
     </tbody>
 </table>
 
+{% if curriculum_map_rows and pilos %}
+<div style="text-align: left; margin-top: 14px; margin-bottom: 6px;">
+    <span style="font-size: 14.5px; font-weight: 700; color: #1e3a8a;">Curriculum Map (Courses × PILOs — I / P / M/A):</span>
+</div>
+<table class="data-table" style="font-size: 11px;">
+    <thead>
+        <tr>
+            <th style="width: 10%;">Code</th>
+            <th style="width: 28%;">Course</th>
+            {% for p in pilos %}
+            <th>{{ p.plo_code }}</th>
+            {% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in curriculum_map_rows %}
+        <tr>
+            <td class="text-center font-bold">{{ row.course_code }}</td>
+            <td dir="auto">{{ row.course_name }}{% if row.is_option %} (Elective Option){% endif %}</td>
+            {% for cell in row.cells %}
+            <td class="text-center font-bold">{% if cell %}{{ cell }}{% else %}—{% endif %}</td>
+            {% endfor %}
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
 
 <div class="page-break"></div>
 
-<!-- 18. التجهيزات والموارد التعليمية -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Facilities Required for Running the Program </span>
+<!-- 18. Facilities Required for Running the Program -->
+<div class="section-bar">
     <span class="num-badge">18</span>
+    <span class="sec-text">Facilities Required for Running the Program</span>
 </div>
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 60%;">Facility Name</th>
-            <th style="width: 40%;">Facility Type</th>
+            <th style="width: 38%;">Facility Type</th>
+            <th style="width: 62%;">Facility Name</th>
         </tr>
     </thead>
     <tbody>
         {% for f in facilities %}
         <tr>
-            <td class="ltr text-left" style="font-size: 13.1px;">{{ f.facility_name }}</td>
-            <td class="font-bold text-blue ltr text-left" style="font-size: 13.2px;">{{ f.facility_type }}</td>
+            <td class="font-bold text-blue" style="font-size: 13.2px;" dir="auto">{{ f.facility_type }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ f.facility_name }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #64748b;">No facilities recorded.</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
 
-
 <div class="page-break"></div>
 
-<!-- 19. وتقييم البرنامج -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Program Assessment </span>
+<!-- 19. Program Assessment -->
+<div class="section-bar">
     <span class="num-badge">19</span>
+    <span class="sec-text">Program Assessment</span>
 </div>
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 15%;">Sample</th>
-            <th style="width: 25%;">Instruments used</th>
-            <th style="width: 60%;">Type of the Sample who Assess the program</th>
+            <th style="width: 45%;">Type of the Sample who Assess the Program</th>
+            <th style="width: 35%;">Instruments Used</th>
+            <th style="width: 20%;">Sample</th>
         </tr>
     </thead>
     <tbody>
         {% for pa in assessments %}
         <tr>
-            <td class="ltr text-center" style="font-size: 13.1px;">{{ pa.sample}}</td>
-            <td class="ltr text-center" style="font-size: 13.1px;">{{ pa.instruments_used }}</td>
-            <td class="font-bold text-blue ltr text-left" style="font-size: 13.2px;">{{ pa.assessment_type }}</td>
+            <td class="font-bold text-blue" style="font-size: 13.2px;" dir="auto">{{ pa.assessment_type }}</td>
+            <td class="text-center" style="font-size: 13.1px;" dir="auto">{{ pa.instruments_used }}</td>
+            <td class="text-center" style="font-size: 13.1px;">{{ pa.sample }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="3" class="text-center" style="padding: 10px; color: #64748b;">No program assessment rows recorded.</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
 
-
 <div class="page-break"></div>
 
-<!-- 20. السياسات واللوائح الأكاديمية للبرنامج -->
-<div class="section-bar" style="text-align: left;">
-    <span class="sec-text"> Program Policies </span>
+<!-- 20. Program Policies -->
+<div class="section-bar">
     <span class="num-badge">20</span>
+    <span class="sec-text">Program Policies</span>
 </div>
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 70%;">Regulations & Rules</th>
             <th style="width: 30%;">Policy Title</th>
+            <th style="width: 70%;">Regulations &amp; Rules</th>
         </tr>
     </thead>
     <tbody>
         {% for pol in policies %}
         <tr>
-            <td class="ltr text-left" style="font-size: 13.1px;">{{ pol.policy_text }}</td>
-            <td class="font-bold text-blue ltr text-left" style="font-size: 13.2px;">{{ pol.policy_title }}</td>
+            <td class="font-bold text-blue" style="font-size: 13.2px;" dir="auto">{{ pol.policy_title }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ pol.policy_text }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #64748b;">No program policies recorded.</td>
         </tr>
         {% endfor %}
     </tbody>

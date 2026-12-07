@@ -1,7 +1,7 @@
 """
 محرك التوليد والتصدير الاحترافي لكافة ملاحق البرنامج الأكاديمي بصيغة Word (.docx) وحزمة (.zip).
-يولّد الملاحق المعتمدة وفق هيكل وتنظيم مجلد (AQMAS/docs) ومجلس الاعتماد الأكاديمي (CAQA)،
-اعتماداً كلياً وديناميكياً 100% على مدخلات النظام في (app1, app2, app3, core) وبهوية بصرية موحدة.
+يولّد الملاحق المعتمدة وفق هيكل وتنظيم مجلس الاعتماد الأكاديمي (CAQA) والنماذج المرجعية المعتمدة،
+اعتماداً كلياً وديناميكياً 100% على مدخلات النظام وبهوية بصرية موحدة.
 """
 
 from collections import defaultdict
@@ -9,16 +9,18 @@ import io
 import re
 import zipfile
 
+from django.db import models
 import docx
 from docx.enum.section import WD_ORIENT, WD_SECTION
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from docx.shared import Inches, RGBColor
+from docx.oxml import OxmlElement, parse_xml
+from docx.oxml.ns import nsdecls, qn
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
+from docx.shared import Inches, Pt, RGBColor
 
-from academic_structure.models import AcademicProgram, Domain
-from academic_structure.services.study_plan_helpers import is_course_elective
-from program_specs.models import PILOStrategyAlignment, ProgramSpecification
-from program_specs.services.alignment_helpers import enrich_program_spec_context
+from core.context_processors import get_ssot_context, resolve_active_university
 from core.docx_styler import (
+    DARK_TEXT,
     PRIMARY_COLOR,
     add_document_header,
     add_section_heading,
@@ -32,6 +34,20 @@ from core.docx_styler import (
     set_table_rtl,
     style_table_cell,
 )
+from program_specs.models import (
+    CoursesLinking,
+    Domain as SpecDomain,
+    PILOStrategyAlignment,
+    ProgramSpecification,
+)
+from program_specs.services.alignment_helpers import (
+    enrich_program_spec_context,
+    is_spec_course_elective,
+)
+from program_specs.services.rich_text_docx import (
+    build_default_annex1_html,
+    render_rich_html_to_docx,
+)
 
 try:
     from course_specs.models import CourseSpecification
@@ -39,7 +55,7 @@ except ImportError:
     CourseSpecification = None
 
 
-# فهرس الملاحق المعتمد (مطابق لهيكل وتسميات مجلد AQMAS/docs + الملاحق 16 و18 و19)
+# فهرس الملاحق المعتمد (ملحق 11 وملحق 15 باتجاه طولي Portrait مطابق للملفين المرجعيين)
 ANNEX_CATALOG_META = [
     (
         "1",
@@ -86,7 +102,7 @@ ANNEX_CATALOG_META = [
     (
         "7",
         "ملحق (7): مواءمة أهداف البرنامج مع مخرجات التعلم المقصودة للبرنامج",
-        "Annex (7): Alignment of Program Objectives with Program Intended Learning Outcomes (POs × PILOs)",
+        "Annex (7): Alignment of Program Objectives with Program Intended Learning Outcomes (PILOs × POs)",
         "07. ملحق (7) مواءمة أهداف البرنامج مع مخرجات التعلم.docx",
         False,
     ),
@@ -121,9 +137,9 @@ ANNEX_CATALOG_META = [
     (
         "11",
         "ملحق (11): مواءمة مخرجات التعلم المقصودة للبرنامج مع المعايير المرجعية الدولية للمحتوى",
-        "Annex (11): Alignment of PILOs with International Accreditation Criteria (ABET / ACM-IEEE)",
+        "Annex (11): Survey of Intended Learning Outcomes with International Accreditation Criteria",
         "11. ملحق (11) مواءمة مخرجات التعلم المقصودة للبرنامج مع المعايير المرجعية الدولية للمحتوى.docx",
-        True,
+        False,
     ),
     (
         "12",
@@ -135,23 +151,23 @@ ANNEX_CATALOG_META = [
     (
         "13",
         "ملحق (13): ترميز المقررات الدراسية للبرنامج",
-        "Annex (13): Course Coding Mechanism & Semester Course Codes",
+        "Annex (13): Course Coding Mechanism & Domain Verification Table",
         "13. ملحق (13) ترميز المقررات الدراسية للبرنامج.docx",
         False,
     ),
     (
         "14",
         "ملحق (14): مصفوفة مواءمة المقررات الدراسية مع مخرجات البرنامج (خارطة المنهاج)",
-        "Annex (14): Matrix of Mapping Program PILOs with Courses (Curriculum Map [I / M / A])",
+        "Annex (14): Matrix of Mapping Program PILOs with Courses (Curriculum Map [I / P / M/A])",
         "14. ملحق (14) مصفوفة مواءمة المقررات الدراسية مع مخرجات البرنامج (خارطة المنهاج).docx",
         True,
     ),
     (
         "15",
         "ملحق (15): الخطة الدراسية للبرنامج",
-        "Annex (15): Program Study Plan (Paired Semesters & Elective Courses)",
+        "Annex (15): Study Plan",
         "15. ملحق (15) الخطة الدراسية للبرنامج.docx",
-        True,
+        False,
     ),
     (
         "16",
@@ -193,24 +209,31 @@ DOMAIN_META = [
     (
         "A",
         "أ. المعرفة والفهم (A. Knowledge and Understanding)",
-        "Upon successful completion of this undergraduate program, graduates will be able to:",
+        "Upon successful completion of this undergraduate program, graduates should be able to:",
     ),
     (
         "B",
         "ب. المهارات الذهنية والفكرية (B. Cognitive / Intellectual Skills)",
-        "Upon successful completion of this undergraduate program, graduates will be able to:",
+        "Upon successful completion of this undergraduate program, graduates should be able to:",
     ),
     (
         "C",
         "ج. المهارات المهنية والعملية (C. Practical and Professional Skills)",
-        "Upon successful completion of this undergraduate program, graduates will be able to:",
+        "Upon successful completion of this undergraduate program, graduates should be able to:",
     ),
     (
         "D",
         "د. المهارات العامة والقابلة للنقل (D. General and Transferable Skills)",
-        "Upon successful completion of this undergraduate program, graduates will be able to:",
+        "Upon successful completion of this undergraduate program, graduates should be able to:",
     ),
 ]
+
+DOMAIN_EN_SHORT = {
+    "A": ("A.\n\nKnowledge and Understanding", "EEEAF2"),
+    "B": ("B.\n\nCognitive/ Intellectual Skills", "FEEFE2"),
+    "C": ("C.\n\nPractical and Professional Skills", "E5F8DC"),
+    "D": ("D.\n\nGeneral and Transferable Skills", "FFFFCC"),
+}
 
 ORDINAL_AR_EN = [
     ("الأول", "1st"),
@@ -223,21 +246,289 @@ ORDINAL_AR_EN = [
     ("الثامن", "8th"),
 ]
 
+LEVEL_AR_LABELS = {
+    1: "المستوى الأول",
+    2: "المستوى الثاني",
+    3: "المستوى الثالث",
+    4: "المستوى الرابع",
+    5: "المستوى الخامس",
+    6: "المستوى السادس",
+}
 
-def _normalize_annex_key(annex_num) -> str:
+
+def _normalize_annex_key(annex_num) -> str | None:
     s = str(annex_num or "").strip().lower()
+    if not s:
+        return None
     if s in ("-", "0", "pilos", "ilo"):
         return "-"
     if s in ANNEX_META_BY_KEY:
         return s
     if s.isdigit() and str(int(s)) in ANNEX_META_BY_KEY:
         return str(int(s))
-    return "1"
+    return None
 
 
 def _fmt_num(val):
     f = float(val or 0)
     return int(f) if f.is_integer() else round(f, 2)
+
+
+def _set_cell_vmerge(cell, restart: bool = False):
+    """دمج الخلايا عمودياً في جداول Word OpenXML."""
+    tcPr = cell._tc.get_or_add_tcPr()
+    existing = tcPr.find(qn("w:vMerge"))
+    if existing is not None:
+        tcPr.remove(existing)
+    if restart:
+        tcPr.append(parse_xml(f'<w:vMerge {nsdecls("w")} w:val="restart"/>'))
+    else:
+        tcPr.append(parse_xml(f'<w:vMerge {nsdecls("w")}/>'))
+
+
+def _add_docx_hyperlink(paragraph, url: str, text: str, font_size: float = 8.5):
+    """إدراج رابط تشعبي قابل للنقر داخل خلية أو فقرة Word."""
+    clean_url = (url or "").strip()
+    if clean_url.startswith("www."):
+        clean_url = "https://" + clean_url
+    part = paragraph.part
+    r_id = part.relate_to(clean_url, RT.HYPERLINK, is_external=True)
+
+    hyperlink = OxmlElement("w:hyperlink")
+    hyperlink.set(qn("r:id"), r_id)
+
+    new_run = OxmlElement("w:r")
+    rPr = OxmlElement("w:rPr")
+
+    rFonts = OxmlElement("w:rFonts")
+    rFonts.set(qn("w:ascii"), "Arial")
+    rFonts.set(qn("w:hAnsi"), "Arial")
+    rFonts.set(qn("w:cs"), "Arial")
+    rPr.append(rFonts)
+
+    c = OxmlElement("w:color")
+    c.set(qn("w:val"), "1D4ED8")
+    rPr.append(c)
+
+    u = OxmlElement("w:u")
+    u.set(qn("w:val"), "single")
+    rPr.append(u)
+
+    sz = OxmlElement("w:sz")
+    sz.set(qn("w:val"), str(int(font_size * 2)))
+    rPr.append(sz)
+    szCs = OxmlElement("w:szCs")
+    szCs.set(qn("w:val"), str(int(font_size * 2)))
+    rPr.append(szCs)
+
+    new_run.append(rPr)
+    t_el = OxmlElement("w:t")
+    t_el.text = text
+    new_run.append(t_el)
+
+    hyperlink.append(new_run)
+    paragraph._p.append(hyperlink)
+
+
+def build_annex12_rows_and_totals(spec, offerings, elective_groups=None, domains=None):
+    """
+    بناء بيانات ملحق (12) الموحدة بين Word و PDF/HTML (معزولة 100% داخل program_specs):
+    - صفوف المجالات العلمية (المقررات الإجبارية المرتبطة بكل مجال مرتبة عمودياً).
+    - صف اختياري للمقررات العامة غير المرتبطة بمجال تخصصي (إن وجدت).
+    - صفوف المقررات الاختيارية تحت المجالات بنفس الجدول والصيغة تماماً.
+    """
+    if domains is None:
+        domains = (
+            list(
+                SpecDomain.objects.filter(program_specification=spec).order_by(
+                    "order", "theme_code", "pk"
+                )
+            )
+            if isinstance(spec, ProgramSpecification)
+            else []
+        )
+    else:
+        domains = list(domains)
+    comp_offerings = [off for off in offerings if off.course and not is_spec_course_elective(off.course)]
+    elec_offerings = [off for off in offerings if off.course and is_spec_course_elective(off.course)]
+
+    # حساب المقام الكلي للساعات المعتمدة في الخطة (كل مجموعة اختيارية تُحتسب مرة واحدة)
+    seen_elec_slots = set()
+    elec_slots_in_plan = []
+    for off in elec_offerings:
+        c = off.course
+        grp_key = c.parent_elective_course_id or c.pk
+        if grp_key in seen_elec_slots:
+            continue
+        seen_elec_slots.add(grp_key)
+        elec_slots_in_plan.append(off)
+
+    comp_total_ch = sum(float(off.course.credit_hours or 0) for off in comp_offerings)
+    elec_total_ch = sum(float(off.course.credit_hours or 0) for off in elec_slots_in_plan)
+    grand_ch_float = comp_total_ch + elec_total_ch
+    denom = grand_ch_float if grand_ch_float > 0 else 1.0
+
+    rows = []
+    used_comp_course_ids = set()
+    seq_no = 1
+
+    for d in domains:
+        d_offs = [
+            off
+            for off in comp_offerings
+            if (
+                getattr(off.course, "domain_id_id", None) == d.pk
+                or (getattr(off, "domain", None) and off.domain.pk == d.pk)
+            )
+            and off.course_id not in used_comp_course_ids
+        ]
+        d_offs.sort(key=lambda o: (o.course.order_in_domain or 1, o.course.level_number or 1, o.course.course_code or ""))
+        for o in d_offs:
+            used_comp_course_ids.add(o.course_id)
+        d_courses = [o.course for o in d_offs]
+        ch_sum = sum(float(c.credit_hours or 0) for c in d_courses)
+        pct = round((ch_sum / denom) * 100.0, 2) if grand_ch_float > 0 else 0.0
+        rows.append(
+            {
+                "no": seq_no,
+                "code": d.theme_code if d.theme_code is not None else str(seq_no),
+                "title": d.domain_name,
+                "courses": d_courses,
+                "courses_count": len(d_courses),
+                "credit_hours": _fmt_num(ch_sum),
+                "weight_pct": f"{pct:.2f}%",
+                "is_elective_row": False,
+            }
+        )
+        seq_no += 1
+
+    # المقررات الإجبارية التي أُضيفت بدون مجال محدد (لأن المجال اختياري)
+    unassigned_comp = [off.course for off in comp_offerings if off.course_id not in used_comp_course_ids]
+    if unassigned_comp:
+        ch_sum = sum(float(c.credit_hours or 0) for c in unassigned_comp)
+        pct = round((ch_sum / denom) * 100.0, 2) if grand_ch_float > 0 else 0.0
+        rows.append(
+            {
+                "no": seq_no,
+                "code": "0",
+                "title": "متطلبات ومقررات عامة (بدون مجال تخصصي محدد)",
+                "courses": unassigned_comp,
+                "courses_count": len(unassigned_comp),
+                "credit_hours": _fmt_num(ch_sum),
+                "weight_pct": f"{pct:.2f}%",
+                "is_elective_row": False,
+            }
+        )
+        seq_no += 1
+
+    # عرض المقررات الاختيارية تحت المجالات بنفس الجدول والصيغة (المجموعات + الاختياريات المستقلة)
+    grouped_slot_ids: set[int] = set()
+    if elective_groups:
+        for grp in elective_groups:
+            slot_c = grp.get("slot_course")
+            if slot_c is not None:
+                grouped_slot_ids.add(slot_c.pk)
+            opt_courses = list(grp.get("option_courses") or [])
+            display_courses = opt_courses if opt_courses else ([slot_c] if slot_c else [])
+            ch_val = float(grp.get("required_credits") or (slot_c.credit_hours if slot_c else 0) or 0)
+            pct = round((ch_val / denom) * 100.0, 2) if grand_ch_float > 0 else 0.0
+            rows.append(
+                {
+                    "no": seq_no,
+                    "code": slot_c.course_code if slot_c else f"E{grp.get('group_number', '')}",
+                    "title": f"مقررات اختيارية: {grp.get('slot_name_ar') or 'مجموعة اختيارية'} (يختار الطالب مقرراً واحداً)",
+                    "courses": display_courses,
+                    "courses_count": 1,
+                    "credit_hours": _fmt_num(ch_val),
+                    "weight_pct": f"{pct:.2f}%",
+                    "is_elective_row": True,
+                }
+            )
+            seq_no += 1
+
+    standalone_elec_slots = [
+        off
+        for off in elec_slots_in_plan
+        if (off.course.parent_elective_course_id or off.course.pk) not in grouped_slot_ids
+    ]
+    if standalone_elec_slots:
+        e_courses = [off.course for off in standalone_elec_slots]
+        standalone_ch = sum(float(c.credit_hours or 0) for c in e_courses)
+        pct = round((standalone_ch / denom) * 100.0, 2) if grand_ch_float > 0 else 0.0
+        rows.append(
+            {
+                "no": seq_no,
+                "code": "E",
+                "title": "المقررات الاختيارية التخصصية (Elective Courses)",
+                "courses": e_courses,
+                "courses_count": len(e_courses),
+                "credit_hours": _fmt_num(standalone_ch),
+                "weight_pct": f"{pct:.2f}%",
+                "is_elective_row": True,
+            }
+        )
+
+    grand_courses = len(comp_offerings) + len(elec_slots_in_plan)
+    return {
+        "rows": rows,
+        "grand_courses": grand_courses,
+        "grand_ch": _fmt_num(grand_ch_float),
+    }
+
+
+def build_annex13_coding_rows(expanded_offerings):
+    """
+    بناء جدول التحقق الرقمي من الترميز لملحق (13) مرتباً بحسب المجال ثم الترتيب داخل المجال:
+    الأعمدة: م. | المستوى/الفصل | المجال | الترتيب داخل المجال | الكود
+    """
+    seen_ids = set()
+    raw_items = []
+
+    for off in expanded_offerings:
+        c = getattr(off, "course", None)
+        if not c or c.pk in seen_ids:
+            continue
+        if c.elective_mode == CoursesLinking.ElectiveMode.PLAN_SLOT:
+            continue
+        seen_ids.add(c.pk)
+
+        lvl_no = (
+            int(off.academic_level.level_number)
+            if (getattr(off, "academic_level", None) and str(off.academic_level.level_number).isdigit())
+            else (c.level_number or 1)
+        )
+        sem_no = (
+            int(off.academic_level.semester_number)
+            if (getattr(off, "academic_level", None) and str(off.academic_level.semester_number).isdigit())
+            else (c.semester_number or 1)
+        )
+
+        dom_obj = c.domain or getattr(off, "domain", None)
+        if dom_obj and dom_obj.theme_code is not None and str(dom_obj.theme_code).strip() != "":
+            dom_str = str(dom_obj.theme_code).strip()
+        else:
+            m = re.match(r"^[A-Za-z]+(\d)(\d)([0-9])(\d+)$", (c.course_code or "").strip())
+            dom_str = m.group(3) if m else "0"
+
+        ord_num = int(c.order_in_domain or 1)
+        dom_sort = int(dom_str) if dom_str.isdigit() else 99
+        raw_items.append(
+            {
+                "dom_sort": dom_sort,
+                "ord_sort": ord_num,
+                "lvl": lvl_no,
+                "sem": sem_no,
+                "level_sem": f"{lvl_no} / {sem_no}",
+                "domain_num": dom_str,
+                "order_in_domain": ord_num,
+                "code": c.course_code or "—",
+            }
+        )
+
+    raw_items.sort(key=lambda x: (x["dom_sort"], x["ord_sort"], x["lvl"], x["sem"], x["code"]))
+    for idx, item in enumerate(raw_items, start=1):
+        item["no"] = idx
+    return raw_items
 
 
 def _apply_section_orientation(section, landscape: bool):
@@ -259,7 +550,7 @@ def _apply_section_orientation(section, landscape: bool):
         section.right_margin = Inches(0.55)
 
 
-def _add_note_paragraph(doc, text: str, ltr: bool = False):
+def _add_note_paragraph(doc, text: str, ltr: bool = False, bold: bool = False):
     p = doc.add_paragraph()
     if ltr:
         set_ltr(p)
@@ -267,6 +558,8 @@ def _add_note_paragraph(doc, text: str, ltr: bool = False):
         set_rtl(p)
     r = p.add_run(text)
     r.font.name = "Arial"
+    r.font.size = Pt(9.5)
+    r.bold = bold
     return p
 
 
@@ -338,8 +631,7 @@ def _pilo_mapping_lookup(ctx):
     by_id = {}
     by_code = {}
     for m in ctx.get("pilo_alignments", []):
-        if m.program_pilo_id:
-            by_id[m.program_pilo_id] = m
+        by_id[m.pk] = m
         if m.plo_code:
             by_code[m.plo_code] = m
     return by_id, by_code
@@ -356,9 +648,9 @@ def _prog_ordinal_label(idx0: int, uni_name: str = "") -> str:
     return f"البرنامج {ar_ord} ({en_ord})"
 
 
-def _render_annex_section(doc, key: str, spec, ctx):
-    """بناء محتوى وجداول ومصفوفات كل ملحق وفق هيكل مجلد AQMAS/docs من قاعدة البيانات مباشرة."""
-    program = spec.academic_program_id if spec else AcademicProgram.objects.first()
+def _render_annex_section(doc, key: str, spec, ctx, base_url: str = "http://127.0.0.1:8000"):
+    """بناء محتوى وجداول ومصفوفات كل ملحق من بيانات program_specs فقط وفق المواصفات المعتمدة."""
+    program = spec.academic_program_id if spec else None
     dept = program.academic_unit_id if program else None
     faculty = dept.parent_unit_id if dept else None
     pilos = list(ctx.get("pilos", []))
@@ -367,120 +659,62 @@ def _render_annex_section(doc, key: str, spec, ctx):
     nars_refs = list(ctx.get("nars_refs", []))
     bodies_refs = list(ctx.get("bodies_refs", []))
     offerings = list(ctx.get("offerings", []))
+    expanded_offerings = list(ctx.get("all_plan_and_option_offerings") or offerings)
 
     # =========================================================================
-    # ملحق (1): معايير المحتوى العلمي لهيئة اعتماد دولية (ACM/IEEE & ABET)
+    # ملحق (1): معايير المحتوى العلمي لهيئة اعتماد دولية (Rich Text + صور)
     # =========================================================================
     if key == "1":
-        _add_note_paragraph(
-            doc,
-            f"يستعرض هذا الملحق المعايير والإرشادات المرجعية الدولية للمحتوى العلمي ومخرجات التعلم المعتمدة لبرنامج ({program.program_name if program else '—'}):",
-        )
-        if bodies_refs:
-            t_sum = _create_table(
-                doc,
-                [
-                    "م",
-                    "المعيار / الهيئة الدولية المرجعية",
-                    "الجهة المانحة",
-                    "الدولة / النطاق",
-                    "عدد المخرجات المرجعية",
-                    "الرابط الرسمي وأوجه الاستفادة",
-                ],
-                font_size=9,
-            )
-            for idx, br in enumerate(bodies_refs, start=1):
-                los_list = list(br.learning_outcomes.all().order_by("outcome_code", "pk"))
-                _fill_row(
-                    t_sum.add_row(),
-                    [
-                        idx,
-                        br.university_name or br.program_accrediting_body,
-                        br.program_accrediting_body or br.faculty or "—",
-                        br.country or "دولي",
-                        len(los_list),
-                        f"{br.program_takeaways or ''}\n{br.url or ''}".strip() or "—",
-                    ],
-                    center_cols=(0, 3, 4),
-                    ltr_cols=(1,),
-                    bold_cols=(0, 1),
-                    shaded_cols=(0,),
-                )
-
-            for br in bodies_refs:
-                title_str = br.university_name or br.program_accrediting_body or "International Standard"
-                add_sub_heading(doc, f"• التفاصيل والمعايير المرجعية المعتمدة لدى: {title_str}")
-                ros = list(br.reference_objective.all().order_by("objective_order", "pk"))
-                if ros:
-                    t_ro = _create_table(doc, ["#", "نص الهدف / المحور المرجعي الدولي (Reference Objective)"], font_size=8.5)
-                    for ro in ros:
-                        _fill_row(
-                            t_ro.add_row(),
-                            [ro.objective_order, ro.objective_text],
-                            center_cols=(0,),
-                            ltr_cols=(1,),
-                            bold_cols=(0,),
-                            shaded_cols=(0,),
-                        )
-                los = list(br.learning_outcomes.all().order_by("outcome_code", "pk"))
-                if los:
-                    t_lo = _create_table(
-                        doc,
-                        ["رمز المعيار (Code)", "المجال الأكاديمي (Domain)", "نص المعيار / المخرج الدولي (Standard Statement)"],
-                        font_size=8.5,
-                    )
-                    for lo in los:
-                        _fill_row(
-                            t_lo.add_row(),
-                            [lo.outcome_code or "—", lo.get_pilos_type_display(), lo.outcome_text or "—"],
-                            center_cols=(0,),
-                            ltr_cols=(2,),
-                            bold_cols=(0,),
-                            shaded_cols=(0,),
-                        )
-        else:
-            _add_note_paragraph(doc, "لا توجد هيئات أو معايير دولية مسجلة في قاعدة البيانات حالياً.")
+        rich_html = (spec.annex1_rich_content or "").strip() if spec else ""
+        if not rich_html:
+            rich_html = build_default_annex1_html(program, bodies_refs)
+        render_rich_html_to_docx(doc, rich_html)
 
     # =========================================================================
-    # ملحق (2): مسح أسماء البرامج المرجعية المماثلة (9 أعمدة مطابقة لملف ملحق 2)
+    # ملحق (2): مسح أسماء البرامج المرجعية المماثلة
+    # (بدون الساعات والمدة والنظام والملاحظات — مع اسم البرنامج وجهة الاعتماد والرابط فقط)
     # =========================================================================
     elif key == "2":
         headers = [
-            "#\nالبرنامج المرجعي",
+            "م.",
             "اسم البرنامج المماثل\nThe Academic Program",
-            "الجامعة\nThe University",
-            "الكلية\nThe Faculty",
-            "القسم\nThe Department",
-            "الدولة\nThe Country",
+            "الجامعة المرجعية\nThe University",
+            "الكلية والقسم\nFaculty & Department",
+            "الدولة\nCountry",
             "جهة الاعتماد\nAccrediting Body",
-            "الدرجة الممنوحة\nDegree Award",
-            "الموقع الإلكتروني\nUniv. Website",
+            "الرابط الإلكتروني\nWebsite / URL",
         ]
         t = _create_table(doc, headers, font_size=8.5)
-        for idx, u in enumerate(uni_refs):
-            ord_label = _prog_ordinal_label(idx)
+        for idx, u in enumerate(uni_refs, start=1):
+            prog_title = u.program_name or u.department or (program.program_name if program else "—")
+            fac_dept = " / ".join(filter(None, [u.faculty, u.department])) or "—"
+            r = t.add_row()
             _fill_row(
-                t.add_row(),
+                r,
                 [
-                    ord_label,
-                    u.department or (program.program_name if program else "—"),
+                    idx,
+                    prog_title,
                     u.university_name or "—",
-                    u.faculty or "—",
-                    u.department or "—",
+                    fac_dept,
                     u.country or "—",
                     u.program_accrediting_body or "—",
-                    u.get_degree_type_display() if u.degree_type else "—",
-                    u.url or "—",
+                    "" if u.url else "—",
                 ],
-                center_cols=(0, 5, 6, 7),
-                ltr_cols=(1, 2, 3, 4, 8),
-                bold_cols=(0, 2),
+                center_cols=(0, 4, 5),
+                ltr_cols=(1, 2, 3, 6),
+                bold_cols=(0, 1, 2),
                 shaded_cols=(0,),
-                font_size=8,
+                font_size=8.5,
             )
+            if u.url:
+                url_cell = r.cells[6]
+                url_cell.paragraphs[0].text = ""
+                set_ltr(url_cell.paragraphs[0])
+                _add_docx_hyperlink(url_cell.paragraphs[0], u.url, u.url, font_size=8.0)
 
     # =========================================================================
     # ملحق (3): مواءمة مخرجات التعلم للبرنامج الحالي مع مخرجات البرامج المماثلة
+    # (وضع نصوص المخرجات المرجعية داخل المربع بدلاً من علامة صح — وقد تتعدد النصوص)
     # =========================================================================
     elif key == "3":
         headers = [
@@ -500,42 +734,32 @@ def _render_annex_section(doc, key: str, spec, ctx):
                 linked = list(m.course_id.all()) if m else []
                 vals = [p.plo_code, p.pilos_text]
                 for u in uni_refs:
-                    matched = [
-                        (lo.outcome_code or "✓")
+                    matched_items = [
+                        (
+                            f"({lo.outcome_code}) {lo.outcome_text}"
+                            if (lo.outcome_code and lo.outcome_text)
+                            else (lo.outcome_text or lo.outcome_code or "")
+                        ).strip()
                         for lo in linked
                         if lo.reference_program_id_id == u.pk
                     ]
-                    vals.append(", ".join(matched) if matched else "—")
+                    matched_items = [txt for txt in matched_items if txt]
+                    if len(matched_items) > 1:
+                        vals.append("\n".join(f"• {txt}" for txt in matched_items))
+                    elif len(matched_items) == 1:
+                        vals.append(matched_items[0])
+                    else:
+                        vals.append("—")
+
                 _fill_row(
                     t.add_row(),
                     vals,
-                    center_cols=tuple([0] + list(range(2, len(headers)))),
-                    ltr_cols=(1,),
+                    center_cols=(0,),
+                    ltr_cols=tuple(range(1, len(headers))),
                     bold_cols=(0,),
                     shaded_cols=(0,),
-                    check_cols=tuple(range(2, len(headers))),
-                    font_size=8,
+                    font_size=7.5,
                 )
-
-        # الجزء الثاني (مطابق لملف ملحق 3): دليل نصوص مخرجات البرامج المماثلة المعتمدة
-        if any(u.learning_outcomes.exists() for u in uni_refs):
-            add_sub_heading(doc, "ثانياً: البيان المرجعي لنصوص مخرجات التعلم في البرامج الجامعية المماثلة (Intended Outcomes for Similar Programs):")
-            for idx, u in enumerate(uni_refs):
-                u_los = list(u.learning_outcomes.all().order_by("outcome_code", "pk"))
-                if not u_los:
-                    continue
-                add_sub_heading(doc, f"{idx + 1}. {u.university_name} ({u.country or '—'})")
-                t_u = _create_table(doc, ["الرمز (Code)", "المجال", "نص مخرج التعلم المرجعي (Reference Outcome Statement)"], font_size=8)
-                for lo in u_los:
-                    _fill_row(
-                        t_u.add_row(),
-                        [lo.outcome_code or "—", lo.get_pilos_type_display(), lo.outcome_text or "—"],
-                        center_cols=(0,),
-                        ltr_cols=(2,),
-                        bold_cols=(0,),
-                        shaded_cols=(0,),
-                        font_size=8,
-                    )
 
     # =========================================================================
     # ملحق (4): مسح الساعات المعتمدة للبرامج المماثلة للبرنامج الحالي
@@ -572,14 +796,18 @@ def _render_annex_section(doc, key: str, spec, ctx):
                 bold_cols=(0, 1, 6),
                 shaded_cols=(0,),
             )
-        prog_ch = _fmt_num(ctx.get("total_prog_credits") or (program.total_credit_hours if program else 0))
+        prog_ch = _fmt_num(
+            ctx.get("total_prog_credits")
+            or (spec.compute_total_credit_hours() if spec else 0)
+        )
+        ssot_country_ar = get_ssot_context().get("ssot_country_ar") or "الجمهورية اليمنية"
         _fill_row(
             t.add_row(),
             [
                 "★",
                 f"البرنامج الحالي: {program.program_name if program else '—'}",
                 f"{faculty.arabic_name if faculty else '—'} / {dept.arabic_name if dept else '—'}",
-                "اليمن",
+                ssot_country_ar,
                 spec.get_study_system_display() if (spec and spec.study_system) else "فصلي",
                 (spec.study_duration or f"{program.duration_years} سنوات") if (spec and program) else "4 سنوات",
                 f"{prog_ch} ساعة معتمدة",
@@ -589,7 +817,6 @@ def _render_annex_section(doc, key: str, spec, ctx):
             row_fill="EFF6FF",
         )
 
-        # ثانياً: مسح المقررات والساعات المسجلة لكل برنامج مرجعي في قاعدة البيانات
         refs_with_courses = [u for u in uni_refs if u.course_reference_program.exists()]
         if refs_with_courses:
             add_sub_heading(doc, "ثانياً: المسح التفصيلي لمقررات وساعات البرامج المرجعية المقارنة:")
@@ -634,16 +861,15 @@ def _render_annex_section(doc, key: str, spec, ctx):
 
         for idx, cl in enumerate(course_alignments, start=1):
             rcs = list(cl.course_id.all())
-            pc = cl.program_course
             title_cell = (
-                f"{pc.english_name}\n({pc.arabic_name})"
-                if (pc and pc.english_name and pc.arabic_name)
-                else cl.final_course_name
+                f"{cl.english_name}\n({cl.final_course_name})"
+                if (cl.english_name and cl.final_course_name)
+                else (cl.final_course_name or cl.english_name or cl.course_code or "—")
             )
             our_cell = (
-                f"{pc.course_code} ({_fmt_num(pc.credit_hours)} س.م)"
-                if pc
-                else (cl.course_code or "✓")
+                f"{cl.course_code} ({_fmt_num(cl.credit_hours)} س.م)"
+                if cl.course_code
+                else f"{_fmt_num(cl.credit_hours)} س.م"
             )
             vals = [idx, title_cell]
             for u_idx, u in enumerate(uni_refs):
@@ -677,6 +903,7 @@ def _render_annex_section(doc, key: str, spec, ctx):
 
     # =========================================================================
     # ملحق (6): مواءمة أهداف البرنامج الحالي مع أهداف البرامج المماثلة
+    # (وضع نص الهدف المرجعي داخل المربع بدلاً من علامة صح — وقد تتعدد النصوص)
     # =========================================================================
     elif key == "6":
         headers = [
@@ -684,7 +911,7 @@ def _render_annex_section(doc, key: str, spec, ctx):
             "أهداف البرنامج الحالي\nCurrent Program Objectives",
         ] + [_prog_ordinal_label(idx, u.university_name) for idx, u in enumerate(uni_refs)]
         t = _create_table(doc, headers, font_size=8)
-        obj_map_id = {m.program_objective_id: m for m in ctx.get("obj_alignments", []) if m.program_objective_id}
+        obj_map_id = {m.pk: m for m in ctx.get("obj_alignments", [])}
         obj_map_code = {m.objective_code: m for m in ctx.get("obj_alignments", []) if m.objective_code}
 
         for po in prog_objs:
@@ -693,11 +920,16 @@ def _render_annex_section(doc, key: str, spec, ctx):
             vals = [po.objective_id, po.objective_text]
             for u in uni_refs:
                 matched_texts = [
-                    f"({ro.objective_order}) {ro.objective_text}"
+                    (ro.objective_text or "").strip()
                     for ro in ros
-                    if ro.reference_program_id_id == u.pk
+                    if ro.reference_program_id_id == u.pk and (ro.objective_text or "").strip()
                 ]
-                vals.append("\n".join(matched_texts) if matched_texts else "—")
+                if len(matched_texts) > 1:
+                    vals.append("\n".join(f"• {txt}" for txt in matched_texts))
+                elif len(matched_texts) == 1:
+                    vals.append(matched_texts[0])
+                else:
+                    vals.append("—")
             _fill_row(
                 t.add_row(),
                 vals,
@@ -709,14 +941,15 @@ def _render_annex_section(doc, key: str, spec, ctx):
             )
 
     # =========================================================================
-    # ملحق (7): مواءمة أهداف البرنامج مع مخرجات التعلم المقصودة للبرنامج (POs × PILOs)
+    # ملحق (7): مصفوفة مواءمة مخرجات التعلم (PILOs) مع أهداف البرنامج (POs) بالأعلى
+    # متبوعةً بجدول نصوص أهداف البرنامج (POs) بالأسفل لتسهيل فهم الرموز
     # =========================================================================
     elif key == "7":
-        add_sub_heading(doc, "أولاً: مصفوفة مواءمة أهداف البرنامج (Program Objectives) مع مخرجات التعلم المقصودة (PILOs):")
-        headers = ["#", "رقم ونص هدف البرنامج\nProgram Objective"] + [p.plo_code for p in pilos]
+        add_sub_heading(doc, "أولاً: مصفوفة مواءمة مخرجات التعلم المقصودة (PILOs) مع أهداف البرنامج (POs):")
+        po_codes = [po.objective_id or f"PO{idx}" for idx, po in enumerate(prog_objs, start=1)]
+        headers = ["رمز PILO", "المجال (Domain)", "نص مخرج تعلم البرنامج (PILO Description)"] + po_codes
         t = _create_table(doc, headers, font_size=8.5)
 
-        # بناء خريطة التطابق (PO × PILO) من pilo_po_matrix
         po_pilo_set = set()
         for row in ctx.get("pilo_po_matrix", []):
             p_obj = row["pilo"]
@@ -724,36 +957,37 @@ def _render_annex_section(doc, key: str, spec, ctx):
                 if cell["mapped"]:
                     po_pilo_set.add((cell["po"].pk, p_obj.pk))
 
-        for po in prog_objs:
-            vals = [po.objective_id, po.objective_text] + [
-                ("*" if (po.pk, p.pk) in po_pilo_set else "—") for p in pilos
+        for p in pilos:
+            vals = [p.plo_code, p.get_pilos_type_display(), p.pilos_text] + [
+                ("✔" if (po.pk, p.pk) in po_pilo_set else "—") for po in prog_objs
             ]
             _fill_row(
                 t.add_row(),
                 vals,
-                center_cols=tuple([0] + list(range(2, len(headers)))),
-                ltr_cols=(1,),
-                bold_cols=(0,),
+                center_cols=tuple([0] + list(range(3, len(headers)))),
+                ltr_cols=(2,),
+                bold_cols=(0, 1),
                 shaded_cols=(0,),
-                check_cols=tuple(range(2, len(headers))),
-                font_size=8.5,
+                check_cols=tuple(range(3, len(headers))),
+                font_size=8,
             )
 
-        add_sub_heading(doc, "ثانياً: البيان التفصيلي لمخرجات التعلم المقصودة للبرنامج (Program Intended Learning Outcomes - PILOs):")
-        for dom_code, dom_title, intro_en in DOMAIN_META:
-            dom_pilos = [p for p in pilos if p.domain_code == dom_code]
-            if not dom_pilos:
-                continue
-            add_sub_heading(doc, dom_title)
-            td = _create_table(doc, ["الرمز (Code)", intro_en], font_size=8.5)
-            for p in dom_pilos:
+        if prog_objs:
+            add_sub_heading(doc, "ثانياً: بيان نصوص أهداف البرنامج الأكاديمي المعتمدة (Program Objectives — POs):")
+            t_po = _create_table(
+                doc,
+                ["رمز الهدف (Code)", "نص هدف البرنامج الأكاديمي (Program Objective Statement)"],
+                font_size=8.5,
+            )
+            for idx, po in enumerate(prog_objs, start=1):
                 _fill_row(
-                    td.add_row(),
-                    [p.plo_code, p.pilos_text],
+                    t_po.add_row(),
+                    [po.objective_id or f"PO{idx}", po.objective_text or "—"],
                     center_cols=(0,),
                     ltr_cols=(1,),
                     bold_cols=(0,),
                     shaded_cols=(0,),
+                    font_size=8.5,
                 )
 
     # =========================================================================
@@ -762,10 +996,10 @@ def _render_annex_section(doc, key: str, spec, ctx):
     elif key == "-":
         strat_by_pilo = {}
         if spec:
-            for sa in PILOStrategyAlignment.objects.filter(program_specification=spec).prefetch_related(
-                "teaching_strategies", "assessment_strategies"
-            ):
-                strat_by_pilo[sa.pilo_id] = sa
+            for sa in PILOStrategyAlignment.objects.filter(
+                program_specification=spec, pilo_linking__isnull=False
+            ).prefetch_related("spec_teaching_strategies", "spec_assessment_strategies"):
+                strat_by_pilo[sa.pilo_linking_id] = sa
 
         for dom_code, dom_title, _intro_en in DOMAIN_META:
             dom_pilos = [p for p in pilos if p.domain_code == dom_code]
@@ -785,12 +1019,12 @@ def _render_annex_section(doc, key: str, spec, ctx):
             for p in dom_pilos:
                 sa = strat_by_pilo.get(p.pk)
                 t_strats = (
-                    "\n".join(f"• {s.teaching_strategy_name}" for s in sa.teaching_strategies.all())
+                    "\n".join(f"• {s.strategy_name}" for s in sa.spec_teaching_strategies.all())
                     if sa
                     else ""
                 )
                 a_strats = (
-                    "\n".join(f"• {s.assessment_strategy_name}" for s in sa.assessment_strategies.all())
+                    "\n".join(f"• {s.strategy_name}" for s in sa.spec_assessment_strategies.all())
                     if sa
                     else ""
                 )
@@ -889,7 +1123,6 @@ def _render_annex_section(doc, key: str, spec, ctx):
                         font_size=7.5,
                     )
 
-            # جدول مواصفات المتخرج مع معايير NARS (عبر المخرجات المشتركة أو أهداف NARS)
             ga_matrix = ctx.get("ga_pilo_matrix", [])
             if ga_matrix:
                 add_sub_heading(doc, "ثانياً: مواءمة مواصفات المتخرج من البرنامج (Graduate Attributes) مع المعايير الوطنية (NARS):")
@@ -899,11 +1132,9 @@ def _render_annex_section(doc, key: str, spec, ctx):
                     ]
                     t_ga = _create_table(doc, ga_headers, font_size=8)
                     obj_map_id = {
-                        m.program_objective_id: m
+                        m.pk: m
                         for m in ctx.get("obj_alignments", [])
-                        if m.program_objective_id
                     }
-                    # استنتاج ارتباط السمة بهدف NARS عبر سلسلة المواءمة (GA -> PILO -> PO -> NARS Objective)
                     pilo_to_pos = defaultdict(set)
                     for r_po in ctx.get("pilo_po_matrix", []):
                         for c_po in r_po["cells"]:
@@ -976,265 +1207,277 @@ def _render_annex_section(doc, key: str, spec, ctx):
             _add_note_paragraph(doc, "لا توجد معايير وطنية (NARS) مسجلة لوثيقة التوصيف الحالية في قاعدة البيانات.")
 
     # =========================================================================
-    # ملحق (11): مواءمة مخرجات التعلم المقصودة للبرنامج مع المعايير المرجعية الدولية للمحتوى
+    # ملحق (11): مطابق تماماً للملف المرجعي (11. ملحق (11) ... .docx) ومثل ملحق 1 سابقاً:
+    # 1) سرد نصوص المعايير/المخرجات الدولية المرجعية (Student Outcomes a..n)
+    # 2) جدول المواءمة ذو الـ 4 أعمدة المدمجة بالألوان ورموز المعايير المقابلة (مثل i, j)
     # =========================================================================
     elif key == "11":
         intl_los = []
+        intl_id_set = set()
         for br in bodies_refs:
-            intl_los.extend(list(br.learning_outcomes.all().order_by("outcome_code", "pk")))
+            b_title = br.university_name or br.program_accrediting_body or "International Accreditation Body"
+            add_sub_heading(doc, f"• {b_title}")
+            if br.program_takeaways:
+                _add_note_paragraph(doc, br.program_takeaways)
+            _add_note_paragraph(
+                doc,
+                "Student Outcomes — The program must enable students to attain, by the time of graduation:",
+                ltr=True,
+                bold=True,
+            )
+            b_los = list(br.learning_outcomes.all().order_by("outcome_code", "pk"))
+            for lo in b_los:
+                intl_los.append(lo)
+                intl_id_set.add(lo.pk)
+                code_lbl = f"({lo.outcome_code}) " if lo.outcome_code else "• "
+                _add_note_paragraph(doc, f"{code_lbl}{lo.outcome_text or ''}", ltr=True)
+
         by_id, by_code = _pilo_mapping_lookup(ctx)
+        body_col_label = (
+            bodies_refs[0].program_accrediting_body or bodies_refs[0].university_name
+            if bodies_refs
+            else "International Standards"
+        )
 
-        if intl_los:
-            add_sub_heading(doc, "أولاً: مصفوفة مواءمة مخرجات تعلم البرنامج (PILOs) مع معايير الاعتماد الدولي (ABET / ACM-IEEE):")
-            headers = [
-                "الرمز",
-                "مخرجات البرنامج الحالي (Current Program PILOs)",
-            ] + [(ilo.outcome_code or f"S{i+1}") for i, ilo in enumerate(intl_los)]
-            t = _create_table(doc, headers, font_size=7.5)
+        # جدول المواءمة الرباعي الأعمدة المطابق لـ 11. ملحق (11).docx
+        tbl = doc.add_table(rows=1, cols=4)
+        set_table_rtl(tbl)
+        tbl.columns[0].width = Inches(1.55)
+        tbl.columns[1].width = Inches(0.65)
+        tbl.columns[2].width = Inches(3.85)
+        tbl.columns[3].width = Inches(1.10)
 
-            for dom_code, dom_title, _intro in DOMAIN_META:
-                dom_pilos = [p for p in pilos if p.domain_code == dom_code]
-                if not dom_pilos:
-                    continue
-                _add_domain_banner_row(t, len(headers), dom_title, font_size=8)
-                for p in dom_pilos:
-                    m = by_id.get(p.pk) or by_code.get(p.plo_code)
-                    linked_ids = {lo.pk for lo in m.course_id.all()} if m else set()
-                    vals = [p.plo_code, p.pilos_text] + [
-                        ("*" if ilo.pk in linked_ids else "") for ilo in intl_los
-                    ]
-                    _fill_row(
-                        t.add_row(),
-                        vals,
-                        center_cols=tuple([0] + list(range(2, len(headers)))),
-                        ltr_cols=(1,),
-                        bold_cols=(0,),
-                        shaded_cols=(0,),
-                        check_cols=tuple(range(2, len(headers))),
-                        font_size=7.5,
-                    )
+        hr = tbl.rows[0]
+        hr.cells[0].paragraphs[0].text = "Program Intended Outcomes\nمخرجات تعلم البرنامج"
+        merged_curr = hr.cells[1].merge(hr.cells[2])
+        merged_curr.paragraphs[0].text = "Current Program\nالبرنامج الحالي"
+        hr.cells[3].paragraphs[0].text = f"{body_col_label}\nالمعايير الدولية"
+        repeat_header_row(hr)
+        for c_i in (0, 1, 3):
+            style_table_cell(
+                hr.cells[c_i],
+                fill_hex="FDE9D9",
+                text_color=DARK_TEXT,
+                bold=True,
+                font_size=9.0,
+                align=WD_ALIGN_PARAGRAPH.CENTER,
+                ltr=True,
+            )
 
-            add_sub_heading(doc, "ثانياً: نصوص معايير ومخرجات هيئات الاعتماد الدولية المرجعية (Documented International Student Outcomes):")
-            t_ref = _create_table(doc, ["الجهة / المعيار", "الرمز", "نص المعيار الدولي (International Outcome Statement)"], font_size=8)
-            for ilo in intl_los:
-                body_label = (
-                    ilo.reference_program_id.program_accrediting_body
-                    or ilo.reference_program_id.university_name
-                    or "—"
+        for dom_code, _dom_title_ar, intro_en in DOMAIN_META:
+            dom_pilos = [p for p in pilos if p.domain_code == dom_code]
+            if not dom_pilos:
+                continue
+            dom_en_label, dom_bg = DOMAIN_EN_SHORT.get(dom_code, (dom_code, "F8FAFC"))
+
+            # صف المقدمة للمجال
+            r_intro = tbl.add_row()
+            r_intro.cells[0].paragraphs[0].text = dom_en_label
+            style_table_cell(
+                r_intro.cells[0],
+                fill_hex="FDE9D9",
+                text_color=DARK_TEXT,
+                bold=True,
+                font_size=8.5,
+                align=WD_ALIGN_PARAGRAPH.CENTER,
+                ltr=True,
+            )
+            _set_cell_vmerge(r_intro.cells[0], restart=True)
+
+            intro_merged = r_intro.cells[1].merge(r_intro.cells[2])
+            intro_merged.paragraphs[0].text = intro_en
+            style_table_cell(
+                intro_merged,
+                fill_hex=dom_bg,
+                text_color=DARK_TEXT,
+                bold=True,
+                font_size=8.5,
+                align=WD_ALIGN_PARAGRAPH.LEFT,
+                ltr=True,
+            )
+            r_intro.cells[3].paragraphs[0].text = ""
+            style_table_cell(r_intro.cells[3], fill_hex=dom_bg, font_size=8.5, align=WD_ALIGN_PARAGRAPH.CENTER, ltr=True)
+
+            # صفوف مخرجات المجال
+            for p in dom_pilos:
+                m = by_id.get(p.pk) or by_code.get(p.plo_code)
+                linked_codes = []
+                if m:
+                    for lo in m.course_id.all():
+                        if lo.pk in intl_id_set or (
+                            lo.reference_program_id and lo.reference_program_id.reference_type == "bodies"
+                        ):
+                            cd = (lo.outcome_code or "").strip()
+                            if cd and cd not in linked_codes:
+                                linked_codes.append(cd)
+
+                rp = tbl.add_row()
+                rp.cells[0].paragraphs[0].text = ""
+                style_table_cell(rp.cells[0], fill_hex="FDE9D9", font_size=8.5, align=WD_ALIGN_PARAGRAPH.CENTER, ltr=True)
+                _set_cell_vmerge(rp.cells[0], restart=False)
+
+                rp.cells[1].paragraphs[0].text = f"{p.plo_code}."
+                style_table_cell(
+                    rp.cells[1],
+                    fill_hex="DBE5F1",
+                    text_color=DARK_TEXT,
+                    bold=True,
+                    font_size=8.5,
+                    align=WD_ALIGN_PARAGRAPH.CENTER,
+                    ltr=True,
                 )
-                _fill_row(
-                    t_ref.add_row(),
-                    [body_label, ilo.outcome_code or "—", ilo.outcome_text or "—"],
-                    center_cols=(0, 1),
-                    ltr_cols=(2,),
-                    bold_cols=(1,),
-                    shaded_cols=(0, 1),
-                    font_size=8,
+
+                rp.cells[2].paragraphs[0].text = p.pilos_text or "—"
+                style_table_cell(
+                    rp.cells[2],
+                    fill_hex=dom_bg,
+                    text_color=DARK_TEXT,
+                    font_size=8.5,
+                    align=WD_ALIGN_PARAGRAPH.LEFT,
+                    ltr=True,
                 )
-        else:
-            _add_note_paragraph(doc, "لا توجد مخرجات هيئات اعتماد دولية مسجلة حالياً.")
+
+                rp.cells[3].paragraphs[0].text = ", ".join(linked_codes) if linked_codes else "—"
+                style_table_cell(
+                    rp.cells[3],
+                    text_color=DARK_TEXT,
+                    bold=True,
+                    font_size=8.5,
+                    align=WD_ALIGN_PARAGRAPH.CENTER,
+                    ltr=True,
+                )
 
     # =========================================================================
-    # ملحق (12): المجالات الرئيسة للمحتوى العلمي للبرنامج وأوزانها النسبية
+    # ملحق (12): المجالات الرئيسة للمحتوى العلمي وأوزانها النسبية
+    # (عرض المقررات تحت بعضها كل مقرر في سطر + عرض المقررات الاختيارية تحت المجالات بنفس الجدول)
     # =========================================================================
     elif key == "12":
+        annex12_data = build_annex12_rows_and_totals(
+            spec,
+            offerings,
+            elective_groups=ctx.get("elective_groups", []),
+            domains=ctx.get("spec_domains"),
+        )
         t = _create_table(
             doc,
             [
+                "م.",
                 "رمز المجال\nTheme Code",
                 "المجال الرئيس للمحتوى العلمي\nKnowledge Domain / Theme",
-                "عدد المقررات المعتمدة\nNo. of Courses",
+                "الوصف والمقررات المرتبطة\nLinked Courses (One per line)",
+                "عدد المقررات\nNo. of Courses",
                 "الساعات المعتمدة\nCr. Hrs.",
-                "الوزن النسبي (%)\nPercentage of Cr. Hrs.",
+                "الوزن النسبي (%)\nWeight %",
             ],
-            font_size=9,
+            font_size=8.5,
         )
-        domains = list(Domain.objects.filter(academic_program_id=program).order_by("order", "pk"))
-
-        # احتساب الساعات لكل مجال مع عدم تكرار ساعات المجموعة الاختيارية الواحدة أكثر من مرة
-        seen_elec_groups_per_dom = set()
-        dom_stats = []
-        for d in domains:
-            dom_offs = [off for off in offerings if off.domain_id == d.pk]
-            cnt = 0
-            ch_sum = 0.0
-            for off in dom_offs:
-                c = off.course
-                if is_course_elective(c):
-                    grp = getattr(c, "parent_elective_course_id", None) or getattr(c, "elective_group", None) or c.pk
-                    if grp in seen_elec_groups_per_dom:
-                        continue
-                    seen_elec_groups_per_dom.add(grp)
-                cnt += 1
-                ch_sum += float(c.credit_hours or 0)
-            dom_stats.append((d, cnt, _fmt_num(ch_sum)))
-
-        # في حال وجود مجموعات اختيارية لم تُربط بمجال محدد أو سُجلت مستقلة
-        unassigned_elec = {}
-        for off in offerings:
-            c = off.course
-            if is_course_elective(c):
-                grp = getattr(c, "parent_elective_course_id", None) or getattr(c, "elective_group", None) or c.pk
-                if grp not in seen_elec_groups_per_dom and grp not in unassigned_elec:
-                    unassigned_elec[grp] = float(c.credit_hours or 0)
-
-        grand_courses = sum(x[1] for x in dom_stats) + len(unassigned_elec)
-        grand_ch_float = sum(float(x[2]) for x in dom_stats) + sum(unassigned_elec.values())
-        grand_ch = _fmt_num(grand_ch_float)
-        denom = grand_ch_float if grand_ch_float > 0 else 1.0
-
-        for d, cnt, ch in dom_stats:
-            pct = f"{(float(ch) / denom * 100):.2f}%" if grand_ch_float > 0 else "0.00%"
+        for r in annex12_data["rows"]:
+            courses_lines = [
+                f"{idx_c}. [{c.course_code}] {c.arabic_name or c.course_name} ({_fmt_num(c.credit_hours)} س.م)"
+                for idx_c, c in enumerate(r["courses"], start=1)
+            ]
+            courses_txt = "\n".join(courses_lines) if courses_lines else "—"
             _fill_row(
                 t.add_row(),
-                [d.theme_code or "—", d.domain_name, cnt, ch, pct],
-                center_cols=(0, 2, 3, 4),
-                bold_cols=(0, 1),
-                shaded_cols=(0,),
-            )
-
-        if unassigned_elec:
-            elec_ch = _fmt_num(sum(unassigned_elec.values()))
-            pct = f"{(float(elec_ch) / denom * 100):.2f}%"
-            _fill_row(
-                t.add_row(),
-                ["E", "المقررات الاختيارية التخصصية (Elective Courses)", len(unassigned_elec), elec_ch, pct],
-                center_cols=(0, 2, 3, 4),
-                bold_cols=(0, 1),
-                shaded_cols=(0,),
+                [
+                    r["no"],
+                    r["code"],
+                    r["title"],
+                    courses_txt,
+                    r["courses_count"],
+                    r["credit_hours"],
+                    r["weight_pct"],
+                ],
+                center_cols=(0, 1, 4, 5, 6),
+                bold_cols=(0, 1, 2, 5),
+                shaded_cols=(0, 1),
+                row_fill="FEFCE8" if r["is_elective_row"] else None,
+                font_size=8,
             )
 
         _fill_row(
             t.add_row(),
-            ["Σ", "الإجمالي الكلي للبرنامج (Total)", grand_courses, grand_ch, "100%"],
-            center_cols=(0, 2, 3, 4),
+            [
+                "Σ",
+                "—",
+                "الإجمالي الكلي للبرنامج (Program Total)",
+                "—",
+                annex12_data["grand_courses"],
+                annex12_data["grand_ch"],
+                "100.00%",
+            ],
+            center_cols=(0, 1, 3, 4, 5, 6),
             row_fill="EFF6FF",
-            font_size=9,
+            font_size=8.5,
         )
 
     # =========================================================================
-    # ملحق (13): ترميز المقررات الدراسية للبرنامج (مطابق لهيكل ملحق 13 في AQMAS/docs)
+    # ملحق (13): ترميز المقررات الدراسية للبرنامج
+    # الجدول بالأرقام مرتب بحسب المجال: م. | المستوى/الفصل | المجال | الترتيب داخل المجال | الكود
     # =========================================================================
     elif key == "13":
         add_sub_heading(doc, "أولاً: آلية ودلالة ترميز المقررات الدراسية في البرنامج:")
         _add_note_paragraph(
             doc,
-            "يتكوّن رمز المقرر الدراسي من قسمين رئيسيين: القسم الأول عبارة عن حرفين لاتينيين كبيرين يرمزان لحقل المعرفة أو القسم العلمي، والقسم الثاني مكوّن من أربعة أرقام متسلسلة تحدد المستوى الدراسي، والفصل الدراسي، ورقم المجال المعرفي، وترتيب المقرر داخل المجال.",
+            "يتكوّن رمز المقرر الدراسي من قسمين: القسم الأول حرفان أو ثلاثة أحرف لاتينية ترمز للقسم أو الحقل العلمي، والقسم الثاني أربعة أرقام تمثل على التوالي: المستوى الدراسي، والفصل الدراسي، ورقم المجال المعرفي (0–9)، وترتيب المقرر داخل المجال (1–9).",
         )
 
-        # جدول تفكيك الكود ذو الخمسة أعمدة كما في 13 - ملحق (13).docx
-        sample_course = offerings[0].course if offerings else None
-        sample_code = (sample_course.course_code if sample_course else "IT1101") or "IT1101"
-        m_code = re.match(r"^([A-Za-z]+)(\d)(\d)([0-9A-Za-z])(\d+)$", sample_code.strip())
-        if m_code:
-            c_pref, c_lvl, c_sem, c_dom, c_ord = m_code.groups()
-        else:
-            c_pref = (program.program_code[:2].upper() if program and program.program_code else "IT")
-            c_lvl, c_sem, c_dom, c_ord = "1", "1", "1", "1"
-
-        t_mech = _create_table(
-            doc,
-            [
-                "القسم الأول:\nرمز التخصص / الحقل",
-                "الخانة (1):\nالمستوى الدراسي",
-                "الخانة (2):\nالفصل الدراسي",
-                "الخانة (3):\nرقم المجال المعرفي",
-                "الخانة (4):\nترتيب المقرر بالمجال",
-            ],
-            font_size=8.5,
-        )
-        _fill_row(
-            t_mech.add_row(),
-            [c_pref, c_lvl, c_sem, c_dom, c_ord],
-            center_cols=(0, 1, 2, 3, 4),
-            bold_cols=(0, 1, 2, 3, 4),
-            row_fill="EFF6FF",
-            font_size=10,
-        )
-
-        # جدول أرقام المجالات المعرفية
         domains = list(ctx.get("program_domains", []))
         if domains:
-            add_sub_heading(doc, "جدول دلالات أرقام المجالات المعرفية المعتمدة في الترميز:")
-            t_dom = _create_table(doc, ["رقم المجال في الرمز", "اسم المجال المعرفي (Knowledge Domain)"], font_size=8.5)
+            add_sub_heading(doc, "جدول دلالات أرقام المجالات المعرفية المعتمدة:")
+            t_dom = _create_table(doc, ["رقم المجال", "اسم المجال المعرفي (Knowledge Domain)"], font_size=8.5)
             for d in domains:
                 _fill_row(
                     t_dom.add_row(),
-                    [d.theme_code or "—", d.domain_name],
+                    [d.theme_code if d.theme_code is not None else "—", d.domain_name],
                     center_cols=(0,),
                     bold_cols=(0,),
                     shaded_cols=(0,),
                 )
 
-        # ثانياً: جداول ترميز المقررات لكل مستوى وفصل دراسي (Level X / Semester Y)
-        add_sub_heading(doc, "ثانياً: جداول ترميز مقررات المستويات والفصول الدراسية:")
-        for lvl in ctx.get("structured_levels", []):
-            for sem in lvl.get("semesters", []):
-                lvl_no = lvl["level_number"]
-                sem_no = sem["semester_number"]
-                add_sub_heading(doc, f"• المستوى {lvl_no} / الفصل الدراسي {sem_no} (Level {lvl_no} / Semester {sem_no}):")
-                ts = _create_table(
-                    doc,
-                    ["#", "رمز المقرر (Course Code)", "اسم المقرر بالإنجليزية (Course Name)", "اسم المقرر بالعربية"],
-                    font_size=8.5,
-                )
-                for idx, item in enumerate(sem.get("items", []), start=1):
-                    c = getattr(item, "course", None)
-                    if not c:
-                        continue
-                    _fill_row(
-                        ts.add_row(),
-                        [
-                            idx,
-                            c.course_code or "—",
-                            c.english_name or c.course_name,
-                            c.arabic_name or c.course_name,
-                        ],
-                        center_cols=(0, 1),
-                        ltr_cols=(2,),
-                        bold_cols=(1,),
-                        shaded_cols=(0,),
-                        font_size=8.5,
-                    )
-
-        electives = ctx.get("elective_groups", [])
-        if electives:
-            add_sub_heading(doc, "• ترميز قوائم المقررات الاختيارية التخصصية (Elective Groups):")
-            te = _create_table(
-                doc,
-                ["المجموعة", "رمز المقرر (Course Code)", "اسم المقرر بالإنجليزية (Course Name)", "اسم المقرر بالعربية"],
+        add_sub_heading(doc, "ثانياً: جدول التحقق الرقمي من ترميز المقررات الدراسية (مرتب بحسب المجال):")
+        coding_rows = build_annex13_coding_rows(expanded_offerings)
+        ts = _create_table(
+            doc,
+            [
+                "م.",
+                "المستوى / الفصل",
+                "المجال",
+                "الترتيب داخل المجال",
+                "الكود",
+            ],
+            font_size=9,
+        )
+        for cr in coding_rows:
+            _fill_row(
+                ts.add_row(),
+                [
+                    cr["no"],
+                    cr["level_sem"],
+                    cr["domain_num"],
+                    cr["order_in_domain"],
+                    cr["code"],
+                ],
+                center_cols=(0, 1, 2, 3, 4),
+                ltr_cols=(4,),
+                bold_cols=(0, 2, 3, 4),
+                shaded_cols=(0,),
                 font_size=8.5,
             )
-            for grp in electives:
-                for c in grp.get("courses", []):
-                    _fill_row(
-                        te.add_row(),
-                        [
-                            grp.get("slot_name_ar") or f"اختياري ({grp.get('group_number')})",
-                            c.get("code"),
-                            c.get("name_en"),
-                            c.get("name_ar"),
-                        ],
-                        center_cols=(0, 1),
-                        ltr_cols=(2,),
-                        bold_cols=(1,),
-                        shaded_cols=(0,),
-                        font_size=8.5,
-                    )
 
     # =========================================================================
     # ملحق (14): مصفوفة مواءمة المقررات الدراسية مع مخرجات البرنامج (خارطة المنهاج)
+    # الدرجات: I = مبتدئ ، P = وظيفي ، M/A = متقدم
     # =========================================================================
     elif key == "14":
         _add_note_paragraph(
             doc,
-            "مستويات التغطية المعتمدة في خارطة المنهاج: (I = Introduced تمهيدي / تقديم) ، (M = Mastered / Reinforced ممارسة وتعزيز) ، (A = Assessed إتقان وتقييم متقدم).",
+            "مستويات التغطية المعتمدة في خارطة المنهاج: (I = مبتدئ Introductory) ، (P = وظيفي Practiced / Functional) ، (M/A = متقدم Mastered / Advanced).",
         )
         ncols = 3 + len(pilos)
         table = doc.add_table(rows=2, cols=ncols)
         set_table_rtl(table)
 
-        # الصف الترويسي الأول المدمج حسب المجالات الأربعة (مطابق لـ 14 - ملحق 14.docx)
         r0 = table.rows[0]
         r1 = table.rows[1]
         r0.cells[0].paragraphs[0].text = "#"
@@ -1265,7 +1508,6 @@ def _render_annex_section(doc, key: str, spec, ctx):
                 head_cell = head_cell.merge(r0.cells[m_idx])
             head_cell.paragraphs[0].text = dom_short.get(dom_code, dom_code)
 
-        # في حال بقيت مخرجات بترميز غير قياسي
         while col_cursor < ncols:
             p = pilos[col_cursor - 3]
             r0.cells[col_cursor].paragraphs[0].text = p.domain_code
@@ -1275,15 +1517,23 @@ def _render_annex_section(doc, key: str, spec, ctx):
         apply_header_row_style(r0, fill_hex="1E3A8A", font_size=8)
         apply_header_row_style(r1, fill_hex="1B3B6F", font_size=8)
 
-        coverage_totals = [{"I": 0, "M": 0, "A": 0} for _ in pilos]
+        coverage_totals = [{"I": 0, "P": 0, "M/A": 0} for _ in pilos]
         for idx, row in enumerate(ctx.get("curriculum_matrix_rows", []), start=1):
             c = row["course"]
-            name_txt = f"{c.english_name} — {c.arabic_name}" if (c.english_name and c.arabic_name) else (c.arabic_name or c.english_name)
+            name_txt = (
+                f"{c.english_name} — {c.arabic_name}"
+                if (c.english_name and c.arabic_name)
+                else (c.arabic_name or c.english_name)
+            )
             codes = []
             for p_idx, cell in enumerate(row["cells"]):
                 cd = (cell["code"] or "").strip()
+                if cd == "M":
+                    cd = "P"
+                elif cd == "A":
+                    cd = "M/A"
                 codes.append(cd or "—")
-                if cd in ("I", "M", "A"):
+                if cd in coverage_totals[p_idx]:
                     coverage_totals[p_idx][cd] += 1
 
             vals = [idx, c.course_code, name_txt] + codes
@@ -1299,8 +1549,8 @@ def _render_annex_section(doc, key: str, spec, ctx):
             )
 
         if pilos:
-            summary_vals = ["Σ", "ملخص التغطية", "إجمالي (I / M / A) لكل مخرج"] + [
-                f"I:{d['I']} M:{d['M']} A:{d['A']}" for d in coverage_totals
+            summary_vals = ["Σ", "ملخص التغطية", "إجمالي (I / P / M/A) لكل مخرج"] + [
+                f"I:{d['I']} P:{d['P']} M/A:{d['M/A']}" for d in coverage_totals
             ]
             _fill_row(
                 table.add_row(),
@@ -1311,105 +1561,131 @@ def _render_annex_section(doc, key: str, spec, ctx):
             )
 
     # =========================================================================
-    # ملحق (15): الخطة الدراسية للبرنامج (فصلان متقابلان لكل مستوى كما في ملحق 15)
+    # ملحق (15): الخطة الدراسية للبرنامج
+    # مطابق تماماً لملف (15 - ملحق (15) الخطة الدراسية للبرنامج.docx):
+    # جدول موحد متقابل للفصلين الأول والثاني لكل مستوى مع دمج عمودي لعمود المستوى/الفصل (#DEEAF6)
+    # وترويسة رمادية (#BFBFBF): [المستوى/الفصل | م + المقررات التي تدرس في القسم | C.H. | Subjects]
     # =========================================================================
     elif key == "15":
-        for lvl in ctx.get("structured_levels", []):
-            lvl_no = lvl["level_number"]
-            lvl_name = lvl["level_name"]
-            sem1 = next((s for s in lvl["semesters"] if str(s["semester_number"]) == "1"), None)
-            sem2 = next((s for s in lvl["semesters"] if str(s["semester_number"]) == "2"), None)
-            s1_items = sem1["items"] if sem1 else []
-            s2_items = sem2["items"] if sem2 else []
-            max_len = max(len(s1_items), len(s2_items), 1)
+        structured_levels = list(ctx.get("structured_levels", []))
+        if structured_levels:
+            tbl = doc.add_table(rows=0, cols=10)
+            set_table_rtl(tbl)
 
-            add_sub_heading(doc, f"• {lvl_name}:")
-            headers = [
-                "#",
-                "رمز المقرر",
-                f"المستوى {lvl_no} / الفصل الأول (عربي)",
-                "س.م\nC.H.",
-                "First Semester Subjects",
-                "#",
-                "رمز المقرر",
-                f"المستوى {lvl_no} / الفصل الثاني (عربي)",
-                "س.م\nC.H.",
-                "Second Semester Subjects",
-            ]
-            t = _create_table(doc, headers, font_size=7.5)
+            for lvl_idx, lvl in enumerate(structured_levels):
+                lvl_no = int(lvl.get("level_number") or (lvl_idx + 1))
+                lvl_ar = LEVEL_AR_LABELS.get(lvl_no, f"المستوى {lvl_no}")
+                s1_label = f"{lvl_ar}/ الفصل الأول"
+                s2_label = f"{lvl_ar}/ الفصل الثاني"
 
-            for i in range(max_len):
-                vals = []
-                for side_items in (s1_items, s2_items):
-                    if i < len(side_items):
-                        c = side_items[i].course
-                        vals.extend(
-                            [
-                                i + 1,
-                                c.course_code,
-                                c.arabic_name or c.course_name,
-                                _fmt_num(c.credit_hours),
-                                c.english_name or c.course_name,
-                            ]
-                        )
+                sem1 = next((s for s in lvl.get("semesters", []) if str(s["semester_number"]) == "1"), None)
+                sem2 = next((s for s in lvl.get("semesters", []) if str(s["semester_number"]) == "2"), None)
+                s1_items = sem1["items"] if sem1 else []
+                s2_items = sem2["items"] if sem2 else []
+                max_len = max(len(s1_items), len(s2_items), 1)
+                s1_total = _fmt_num(sem1["total_credits"]) if sem1 else 0
+                s2_total = _fmt_num(sem2["total_credits"]) if sem2 else 0
+
+                # صف ترويسة المستوى والفصلين
+                rh = tbl.add_row()
+                rh.cells[0].paragraphs[0].text = s1_label
+                style_table_cell(rh.cells[0], fill_hex="DEEAF6", bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER)
+                _set_cell_vmerge(rh.cells[0], restart=True)
+
+                m_s1 = rh.cells[1].merge(rh.cells[2])
+                m_s1.paragraphs[0].text = "المقررات التي تدرس\nفي القسم"
+                style_table_cell(m_s1, fill_hex="BFBFBF", bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER)
+
+                rh.cells[3].paragraphs[0].text = "C.H."
+                style_table_cell(rh.cells[3], fill_hex="BFBFBF", bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER, ltr=True)
+
+                rh.cells[4].paragraphs[0].text = "Subjects"
+                style_table_cell(rh.cells[4], fill_hex="BFBFBF", bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER, ltr=True)
+
+                rh.cells[5].paragraphs[0].text = s2_label
+                style_table_cell(rh.cells[5], fill_hex="DEEAF6", bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER)
+                _set_cell_vmerge(rh.cells[5], restart=True)
+
+                m_s2 = rh.cells[6].merge(rh.cells[7])
+                m_s2.paragraphs[0].text = "المقررات التي تدرس\nفي القسم"
+                style_table_cell(m_s2, fill_hex="BFBFBF", bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER)
+
+                rh.cells[8].paragraphs[0].text = "C.H."
+                style_table_cell(rh.cells[8], fill_hex="BFBFBF", bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER, ltr=True)
+
+                rh.cells[9].paragraphs[0].text = "Subjects"
+                style_table_cell(rh.cells[9], fill_hex="BFBFBF", bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER, ltr=True)
+
+                # صفوف المقررات المتقابلة للفصلين
+                for i in range(max_len):
+                    rc = tbl.add_row()
+                    rc.cells[0].paragraphs[0].text = ""
+                    style_table_cell(rc.cells[0], fill_hex="DEEAF6", font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER)
+                    _set_cell_vmerge(rc.cells[0], restart=False)
+
+                    if i < len(s1_items):
+                        c1 = s1_items[i].course
+                        rc.cells[1].paragraphs[0].text = str(i + 1)
+                        rc.cells[2].paragraphs[0].text = c1.arabic_name or c1.course_name
+                        rc.cells[3].paragraphs[0].text = str(_fmt_num(c1.credit_hours))
+                        rc.cells[4].paragraphs[0].text = c1.english_name or c1.course_name
                     else:
-                        vals.extend(["—", "—", "—", "—", "—"])
-                _fill_row(
-                    t.add_row(),
-                    vals,
-                    center_cols=(0, 1, 3, 5, 6, 8),
-                    ltr_cols=(4, 9),
-                    bold_cols=(1, 3, 6, 8),
-                    shaded_cols=(0, 5),
-                    font_size=7.5,
-                )
+                        rc.cells[1].paragraphs[0].text = ""
+                        rc.cells[2].paragraphs[0].text = ""
+                        rc.cells[3].paragraphs[0].text = ""
+                        rc.cells[4].paragraphs[0].text = ""
 
-            _fill_row(
-                t.add_row(),
-                [
-                    "Σ",
-                    "—",
-                    "مجموع ساعات الفصل الأول",
-                    sem1["total_credits"] if sem1 else 0,
-                    "Total Semester 1 Credits",
-                    "Σ",
-                    "—",
-                    "مجموع ساعات الفصل الثاني",
-                    sem2["total_credits"] if sem2 else 0,
-                    "Total Semester 2 Credits",
-                ],
-                center_cols=(0, 1, 3, 5, 6, 8),
-                ltr_cols=(4, 9),
-                row_fill="EFF6FF",
-                font_size=8,
-            )
+                    style_table_cell(rc.cells[1], fill_hex="BFBFBF", bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER)
+                    style_table_cell(rc.cells[2], font_size=8.0, align=WD_ALIGN_PARAGRAPH.RIGHT)
+                    style_table_cell(rc.cells[3], bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER)
+                    style_table_cell(rc.cells[4], font_size=8.0, align=WD_ALIGN_PARAGRAPH.LEFT, ltr=True)
 
-        electives = ctx.get("elective_groups", [])
-        if electives:
-            add_sub_heading(doc, "• قوائم المقررات الاختيارية المعتمدة في الخطة الدراسية (Elective Courses):")
-            te = _create_table(
-                doc,
-                ["المجموعة الاختيارية", "الفصل", "رمز المقرر", "اسم المقرر بالعربية", "Course Title", "س.م (C.H.)"],
-                font_size=8,
-            )
-            for grp in electives:
-                for c in grp.get("courses", []):
-                    _fill_row(
-                        te.add_row(),
-                        [
-                            grp.get("slot_name_ar") or grp.get("title_ar"),
-                            c.get("term", "—"),
-                            c.get("code"),
-                            c.get("name_ar"),
-                            c.get("name_en"),
-                            c.get("ch"),
-                        ],
-                        center_cols=(0, 1, 2, 5),
-                        ltr_cols=(4,),
-                        bold_cols=(2, 5),
-                        shaded_cols=(0,),
-                        font_size=8,
-                    )
+                    rc.cells[5].paragraphs[0].text = ""
+                    style_table_cell(rc.cells[5], fill_hex="DEEAF6", font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER)
+                    _set_cell_vmerge(rc.cells[5], restart=False)
+
+                    if i < len(s2_items):
+                        c2 = s2_items[i].course
+                        rc.cells[6].paragraphs[0].text = str(i + 1)
+                        rc.cells[7].paragraphs[0].text = c2.arabic_name or c2.course_name
+                        rc.cells[8].paragraphs[0].text = str(_fmt_num(c2.credit_hours))
+                        rc.cells[9].paragraphs[0].text = c2.english_name or c2.course_name
+                    else:
+                        rc.cells[6].paragraphs[0].text = ""
+                        rc.cells[7].paragraphs[0].text = ""
+                        rc.cells[8].paragraphs[0].text = ""
+                        rc.cells[9].paragraphs[0].text = ""
+
+                    style_table_cell(rc.cells[6], fill_hex="BFBFBF", bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER)
+                    style_table_cell(rc.cells[7], font_size=8.0, align=WD_ALIGN_PARAGRAPH.RIGHT)
+                    style_table_cell(rc.cells[8], bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER)
+                    style_table_cell(rc.cells[9], font_size=8.0, align=WD_ALIGN_PARAGRAPH.LEFT, ltr=True)
+
+                # صف مجموع الساعات المعتمدة لكل فصل في نهاية المستوى
+                rt = tbl.add_row()
+                rt.cells[0].paragraphs[0].text = ""
+                style_table_cell(rt.cells[0], fill_hex="DEEAF6", font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER)
+                _set_cell_vmerge(rt.cells[0], restart=False)
+
+                m_t1 = rt.cells[1].merge(rt.cells[2])
+                m_t1.paragraphs[0].text = "مجموع الساعات المعتمدة"
+                style_table_cell(m_t1, fill_hex="BFBFBF", bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER)
+                rt.cells[3].paragraphs[0].text = str(s1_total)
+                style_table_cell(rt.cells[3], fill_hex="BFBFBF", bold=True, font_size=8.5, align=WD_ALIGN_PARAGRAPH.CENTER)
+                rt.cells[4].paragraphs[0].text = "Total C.H."
+                style_table_cell(rt.cells[4], fill_hex="BFBFBF", bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER, ltr=True)
+
+                rt.cells[5].paragraphs[0].text = ""
+                style_table_cell(rt.cells[5], fill_hex="DEEAF6", font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER)
+                _set_cell_vmerge(rt.cells[5], restart=False)
+
+                m_t2 = rt.cells[6].merge(rt.cells[7])
+                m_t2.paragraphs[0].text = "مجموع الساعات المعتمدة"
+                style_table_cell(m_t2, fill_hex="BFBFBF", bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER)
+                rt.cells[8].paragraphs[0].text = str(s2_total)
+                style_table_cell(rt.cells[8], fill_hex="BFBFBF", bold=True, font_size=8.5, align=WD_ALIGN_PARAGRAPH.CENTER)
+                rt.cells[9].paragraphs[0].text = "Total C.H."
+                style_table_cell(rt.cells[9], fill_hex="BFBFBF", bold=True, font_size=8.0, align=WD_ALIGN_PARAGRAPH.CENTER, ltr=True)
 
     # =========================================================================
     # ملحق (16): هيكل متطلبات البرنامج وتوزيع الساعات المعتمدة على الفصول الدراسية
@@ -1438,17 +1714,31 @@ def _render_annex_section(doc, key: str, spec, ctx):
 
         dist = ctx.get("credit_distribution", {})
         if dist.get("rows"):
-            add_sub_heading(doc, "ثانياً: مصفوفة توزيع الساعات المعتمدة للمتطلبات على الفصول الثمانية:")
-            headers = ["فئة المتطلب الأكاديمي", "ف1", "ف2", "ف3", "ف4", "ف5", "ف6", "ف7", "ف8", "المجموع", "النسبة %"]
+            num_slots = int(dist.get("num_slots") or len(dist.get("sem_totals", [])) or 8)
+            sem_headers = [f"ف{i}" for i in range(1, num_slots + 1)]
+            total_col_idx = num_slots + 1
+            pct_col_idx = num_slots + 2
+            add_sub_heading(
+                doc,
+                f"ثانياً: مصفوفة توزيع الساعات المعتمدة للمتطلبات على الفصول الدراسية ({num_slots} فصول):",
+            )
+            headers = ["فئة المتطلب الأكاديمي"] + sem_headers + ["المجموع", "النسبة %"]
             td = _create_table(doc, headers, font_size=8)
             for row in dist["rows"]:
                 vals = [row["category"]] + [h or "—" for h in row["sem_hours"]] + [row["total"], f"{row['percentage']}%"]
-                _fill_row(td.add_row(), vals, center_cols=tuple(range(1, 11)), bold_cols=(0, 9), shaded_cols=(0,), font_size=8)
+                _fill_row(
+                    td.add_row(),
+                    vals,
+                    center_cols=tuple(range(1, pct_col_idx + 1)),
+                    bold_cols=(0, total_col_idx),
+                    shaded_cols=(0,),
+                    font_size=8,
+                )
             vals = ["المجموع الكلي للساعات"] + dist.get("sem_totals", []) + [dist.get("grand_total", 0), "100%"]
-            _fill_row(td.add_row(), vals, center_cols=tuple(range(1, 11)), row_fill="EFF6FF", font_size=8)
+            _fill_row(td.add_row(), vals, center_cols=tuple(range(1, pct_col_idx + 1)), row_fill="EFF6FF", font_size=8)
 
     # =========================================================================
-    # ملحق (17): وصف مقررات الخطة الدراسية للبرنامج (مطابق لـ 17 - ملحق 17.docx)
+    # ملحق (17): وصف مقررات الخطة الدراسية للبرنامج
     # =========================================================================
     elif key == "17":
         t = _create_table(
@@ -1462,7 +1752,11 @@ def _render_annex_section(doc, key: str, spec, ctx):
             ],
             font_size=8.5,
         )
-        courses_ordered = [off.course for off in offerings] if offerings else list(ctx.get("program_courses", []))
+        courses_ordered = (
+            [off.course for off in expanded_offerings]
+            if expanded_offerings
+            else list(ctx.get("program_courses", []))
+        )
         seen_ids = set()
         idx = 0
         for c in courses_ordered:
@@ -1475,8 +1769,14 @@ def _render_annex_section(doc, key: str, spec, ctx):
                 if (c.english_name and c.arabic_name)
                 else (c.english_name or c.arabic_name or c.course_code)
             )
+            l_hrs = c.lecture_hours or 0
+            t_hrs = c.tutorial_hours or 0
             p_hrs = c.practical_hours or 0
-            hrs_txt = f"{_fmt_num(c.credit_hours)} س.م\n({c.lecture_hours or 0}L+{c.tutorial_hours or 0}T+{p_hrs}P)"
+            tr_hrs = c.training_hours or 0
+            hrs_parts = [f"{l_hrs}L", f"{t_hrs}T", f"{p_hrs}P"]
+            if tr_hrs:
+                hrs_parts.append(f"{tr_hrs}Tr")
+            hrs_txt = f"{_fmt_num(c.credit_hours)} س.م\n({'+'.join(hrs_parts)})"
             _fill_row(
                 t.add_row(),
                 [idx, c.course_code, c_title, hrs_txt, c.description or "—"],
@@ -1488,42 +1788,102 @@ def _render_annex_section(doc, key: str, spec, ctx):
             )
 
     # =========================================================================
-    # ملحق (18): سجل وثائق توصيف وخطط المقررات الدراسية المعتمدة
+    # ملحق (18): سجل وثائق توصيف المقررات الدراسية المعتمدة
+    # (الرمز والاسم ورابط تحميل التوصيف فقط — بدون الأستاذ والإصدار والحالة)
     # =========================================================================
     elif key == "18":
         t = _create_table(
             doc,
-            ["#", "رمز المقرر", "اسم المقرر الدراسي", "الإصدار والعام الجامعي", "أستاذ المقرر / المُعِدّ", "حالة الوثيقة"],
+            ["م.", "رمز المقرر", "اسم المقرر الدراسي", "رابط تحميل توصيف المقرر"],
             font_size=8.5,
         )
-        course_ids = [c.pk for c in ctx.get("program_courses", [])]
-        cs_list = (
-            list(
-                CourseSpecification.objects.filter(course_id__in=course_ids)
-                .select_related("course_id", "instructor")
-                .order_by("course_id__course_code")
-            )
-            if CourseSpecification
-            else []
-        )
-        if cs_list:
-            for idx, cs in enumerate(cs_list, start=1):
+        clean_base = (base_url or "http://127.0.0.1:8000").rstrip("/")
+        spec_courses = list(ctx.get("program_courses", []))
+        codes_needed = [c.course_code for c in spec_courses if c.course_code]
+        linked_course_ids = [
+            c.program_course_id for c in spec_courses if getattr(c, "program_course_id", None)
+        ]
+        cs_by_code = {}
+        cs_by_course_id = {}
+        if CourseSpecification and (codes_needed or linked_course_ids):
+            prog_scope_q = models.Q()
+            if spec is not None:
+                prog_scope_q |= models.Q(course_id__app2_linkings__program_specification_id=spec)
+            if program is not None:
+                prog_scope_q |= (
+                    models.Q(course_id__course_offering__study_plan__academic_program_id=program)
+                    | models.Q(course_id__domain__academic_program_id=program)
+                    | models.Q(
+                        course_id__parent_elective_course__course_offering__study_plan__academic_program_id=program
+                    )
+                )
+            if linked_course_ids:
+                prog_scope_q |= models.Q(course_id_id__in=linked_course_ids)
+
+            cs_qs = CourseSpecification.objects.filter(prog_scope_q) if prog_scope_q else CourseSpecification.objects.none()
+            if codes_needed and linked_course_ids:
+                cs_qs = cs_qs.filter(
+                    models.Q(course_id__course_code__in=codes_needed)
+                    | models.Q(course_id_id__in=linked_course_ids)
+                )
+            elif codes_needed:
+                cs_qs = cs_qs.filter(course_id__course_code__in=codes_needed)
+
+            for cs in (
+                cs_qs.select_related("course_id")
+                .distinct()
+                .order_by("-is_active", "-version_number", "-pk")
+            ):
+                cs_by_course_id.setdefault(cs.course_id_id, cs)
+                if cs.course_id and cs.course_id.course_code:
+                    cs_by_code.setdefault(cs.course_id.course_code, cs)
+
+        annex18_items = []
+        for cl in spec_courses:
+            dl_url = ""
+            dl_label = f"تحميل توصيف ({cl.course_code})"
+            matched_cs = (
+                cs_by_course_id.get(cl.program_course_id)
+                if getattr(cl, "program_course_id", None)
+                else None
+            ) or (cs_by_code.get(cl.course_code) if cl.course_code else None)
+            if getattr(cl, "course_spec_file", None):
+                dl_url = f"{clean_base}{cl.course_spec_file.url}"
+            elif (getattr(cl, "course_spec_url", None) or "").strip():
+                raw_u = cl.course_spec_url.strip()
+                dl_url = raw_u if raw_u.startswith(("http://", "https://")) else f"{clean_base}/{raw_u.lstrip('/')}"
+            elif matched_cs is not None:
+                dl_url = f"{clean_base}/export-course-specification/{matched_cs.pk}/"
+                dl_label = f"تحميل توصيف ({cl.course_code}) Word"
+            if dl_url:
+                annex18_items.append((cl, dl_url, dl_label))
+
+        if annex18_items:
+            for idx, (cl, dl_url, dl_label) in enumerate(annex18_items, start=1):
+                title_str = (
+                    f"{cl.final_course_name} ({cl.english_name})"
+                    if cl.english_name
+                    else cl.final_course_name
+                )
+                r = t.add_row()
                 _fill_row(
-                    t.add_row(),
-                    [
-                        idx,
-                        cs.course_id.course_code,
-                        f"{cs.course_id.arabic_name} ({cs.course_id.english_name})",
-                        f"v{cs.version_number} — {cs.academic_year or '—'}",
-                        cs.instructor.full_name if cs.instructor else "—",
-                        cs.get_status_display() if hasattr(cs, "get_status_display") else cs.status,
-                    ],
-                    center_cols=(0, 1, 3, 5),
+                    r,
+                    [idx, cl.course_code or "—", title_str, ""],
+                    center_cols=(0, 1, 3),
                     bold_cols=(0, 1),
                     shaded_cols=(0,),
+                    font_size=8.5,
                 )
+                link_cell = r.cells[3]
+                link_cell.paragraphs[0].text = ""
+                link_cell.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+                _add_docx_hyperlink(link_cell.paragraphs[0], dl_url, dl_label, font_size=8.5)
         else:
-            _fill_row(t.add_row(), ["—", "—", "لم تُسجل وثائق توصيف مقررات بعد في قسم توصيف المقررات", "—", "—", "—"], center_cols=(0, 1, 3, 5))
+            _fill_row(
+                t.add_row(),
+                ["—", "—", "لم تُضف روابط أو ملفات توصيف مقررات بعد لهذا الإصدار", "—"],
+                center_cols=(0, 1, 3),
+            )
 
     # =========================================================================
     # ملحق (19): السير الذاتية وبيانات فريق إعداد ومراجعة وثيقة توصيف البرنامج
@@ -1585,15 +1945,21 @@ def _resolve_spec_and_context(spec_id=None):
         .order_by("-is_active", "-pk")
         .first()
     )
-    program = spec.academic_program_id if spec else AcademicProgram.objects.first()
+    program = spec.academic_program_id if spec else None
     ctx = enrich_program_spec_context({}, spec) if spec else {}
     return spec, program, ctx
 
 
-def _build_single_or_combined_docx(spec, program, ctx, annex_key: str | None = None) -> io.BytesIO:
+def _build_single_or_combined_docx(
+    spec,
+    program,
+    ctx,
+    annex_key: str | None = None,
+    base_url: str = "http://127.0.0.1:8000",
+) -> io.BytesIO:
     dept = program.academic_unit_id if program else None
     faculty = dept.parent_unit_id if dept else None
-    univ = faculty.parent_unit_id if faculty else None
+    univ = (faculty.parent_unit_id if faculty else None) or resolve_active_university()
     univ_name = univ.arabic_name if univ else None
     issue_label = getattr(spec, "academic_year", None) if spec else None
     prog_label = program.program_name if program else "البرنامج الأكاديمي"
@@ -1614,6 +1980,8 @@ def _build_single_or_combined_docx(spec, program, ctx, annex_key: str | None = N
 
     if annex_key is not None:
         norm_key = _normalize_annex_key(annex_key)
+        if norm_key is None or norm_key not in ANNEX_META_BY_KEY:
+            raise ValueError(f"Unknown annex key: {annex_key}")
         _k, title_ar, title_en, _fname, is_land = ANNEX_META_BY_KEY[norm_key]
         add_document_header(
             doc,
@@ -1625,15 +1993,23 @@ def _build_single_or_combined_docx(spec, program, ctx, annex_key: str | None = N
             dept_name=dept_ar,
             faculty_name_en=fac_en,
             dept_name_en=dept_en,
-            badge_text="CAQA - Yemen Accredited Program Annex",
+            badge_text=None,
         )
         _apply_section_orientation(doc.sections[0], is_land)
-        _render_annex_section(doc, norm_key, spec, ctx)
+        _render_annex_section(doc, norm_key, spec, ctx, base_url=base_url)
+        from core.services import resolve_spec_signatories
+
+        sigs = resolve_spec_signatories(spec)
         add_signatures_footer(
             doc,
-            prepared_by=prepared_str,
+            prepared_by=sigs["signature_prepared_by"],
             dept_name=dept_ar,
             faculty_name=fac_ar,
+            reviewer_name=sigs["reviewer_name"],
+            faculty_dean_name=sigs["faculty_dean_name"],
+            approver_name=sigs["approver_name"],
+            review_date=sigs["review_date"],
+            approval_date=sigs["approval_date"],
         )
     else:
         add_document_header(
@@ -1646,7 +2022,7 @@ def _build_single_or_combined_docx(spec, program, ctx, annex_key: str | None = N
             dept_name=dept_ar,
             faculty_name_en=fac_en,
             dept_name_en=dept_en,
-            badge_text="CAQA - Yemen Accredited Program Annexes Book",
+            badge_text=None,
         )
         current_land = False
         _apply_section_orientation(doc.sections[0], current_land)
@@ -1660,13 +2036,21 @@ def _build_single_or_combined_docx(spec, program, ctx, annex_key: str | None = N
             current_land = is_land
 
             add_section_heading(doc, f"{title_ar}\n{title_en}")
-            _render_annex_section(doc, key_str, spec, ctx)
+            _render_annex_section(doc, key_str, spec, ctx, base_url=base_url)
 
+        from core.services import resolve_spec_signatories
+
+        sigs = resolve_spec_signatories(spec)
         add_signatures_footer(
             doc,
-            prepared_by=prepared_str,
+            prepared_by=sigs["signature_prepared_by"],
             dept_name=dept_ar,
             faculty_name=fac_ar,
+            reviewer_name=sigs["reviewer_name"],
+            faculty_dean_name=sigs["faculty_dean_name"],
+            approver_name=sigs["approver_name"],
+            review_date=sigs["review_date"],
+            approval_date=sigs["approval_date"],
         )
 
     finalize_docx_table_runs(doc)
@@ -1676,23 +2060,29 @@ def _build_single_or_combined_docx(spec, program, ctx, annex_key: str | None = N
     return out
 
 
-def generate_program_annexes_docx(spec_id=None, annex_num=None):
+def generate_program_annexes_docx(spec_id=None, annex_num=None, base_url: str = "http://127.0.0.1:8000"):
     """توليد ملف Word (.docx) للملحق المحدد (1..19 أو '-') أو لكافة الملاحق مجتمعة."""
     spec, program, ctx = _resolve_spec_and_context(spec_id=spec_id)
-    annex_key = _normalize_annex_key(annex_num) if annex_num is not None else None
-    return _build_single_or_combined_docx(spec, program, ctx, annex_key=annex_key)
+    annex_key = None
+    if annex_num is not None:
+        annex_key = _normalize_annex_key(annex_num)
+        if annex_key is None:
+            raise ValueError(f"Invalid annex_num: {annex_num}")
+    return _build_single_or_combined_docx(spec, program, ctx, annex_key=annex_key, base_url=base_url)
 
 
-def generate_program_annexes_zip(spec_id=None) -> io.BytesIO:
+def generate_program_annexes_zip(spec_id=None, base_url: str = "http://127.0.0.1:8000") -> io.BytesIO:
     """
     توليد حزمة مضغوطة (.zip) تحتوي جميع الملاحق كملفات Word (.docx) منفصلة ومرتبة
-    بنفس هيكل وتسميات مجلد (AQMAS/docs) ومبنية 100% من مدخلات النظام.
+    ومبنية 100% من مدخلات النظام.
     """
     spec, program, ctx = _resolve_spec_and_context(spec_id=spec_id)
     zip_buffer = io.BytesIO()
     with zipfile.ZipFile(zip_buffer, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for key_str, _title_ar, _title_en, filename, _is_land in ANNEX_CATALOG_META:
-            docx_buf = _build_single_or_combined_docx(spec, program, ctx, annex_key=key_str)
+            docx_buf = _build_single_or_combined_docx(
+                spec, program, ctx, annex_key=key_str, base_url=base_url
+            )
             zf.writestr(filename, docx_buf.getvalue())
     zip_buffer.seek(0)
     return zip_buffer

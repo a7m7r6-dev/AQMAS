@@ -1,0 +1,236 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}مراجعة توصيف {{ program.program_name }} — بوابة المراجع{% endblock %}
+
+{% block content %}
+<!-- 1. رأس الوثيقة وملخص المراجعة (للقراءة فقط) -->
+<section class="aq-ws-shell" id="aq-reviewer-workbench" data-can-review="{% if can_review_now %}1{% else %}0{% endif %}">
+    <div class="aq-ws-head">
+        <div>
+            <div class="aq-ws-identity">
+                <h1>{{ program.program_name }}</h1>
+                <span class="aq-code-tag">{{ program.program_code }}</span>
+                <span class="aq-badge {% if spec.status == 'approved' %}aq-badge-success{% elif spec.status == 'returned_hod' or spec.status == 'returned_qa' or spec.status == 'returned_dean' or spec.status == 'returned' %}aq-badge-danger{% elif spec.status == 'archived' %}aq-badge-navy{% else %}aq-badge-warning{% endif %}">
+                    الإصدار {{ spec.version_number }} — {{ spec.get_status_display }}
+                </span>
+                <span class="aq-badge aq-badge-navy">للقراءة والتقييم فقط</span>
+            </div>
+            <div class="aq-ws-meta">
+                {% if faculty %}<span>{{ faculty.arabic_name }}</span><span class="aq-ws-meta-sep">·</span>{% endif %}
+                {% if dept %}<span>{{ dept.arabic_name }}</span><span class="aq-ws-meta-sep">·</span>{% endif %}
+                <span>العام الجامعي: <strong>{{ spec.academic_year|default:"—" }}</strong></span>
+                <span class="aq-ws-meta-sep">·</span>
+                <span>الساعات المعتمدة: <strong>{{ spec_total_credits|default:0|floatformat:"-2" }}</strong></span>
+                <span class="aq-ws-meta-sep">·</span>
+                <span>معايير الجودة: <strong dir="ltr">{{ audit.summary.passed_count }}/5</strong></span>
+            </div>
+        </div>
+
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <a href="{% url 'program_specs:spec_caqa_ar' spec.pk %}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">معاينة الوثيقة (عربي)</a>
+            <a href="{% url 'program_specs:spec_caqa_en' spec.pk %}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">English</a>
+            <a href="{% url 'print_program_specification' spec.pk %}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">تقرير المواءمات</a>
+            {% if spec.status == 'approved' %}
+            <a href="{% url 'academic_structure:program_setup' program.pk %}" class="aq-btn aq-btn-success aq-btn-sm">السجل الرسمي المعتمد</a>
+            {% endif %}
+            <a href="{% url 'program_specs:reviewer_dashboard' %}" class="aq-btn aq-btn-outline aq-btn-sm">&rarr; اللوحة</a>
+        </div>
+    </div>
+
+    <!-- شريط عدادات التقييم الحية -->
+    <div class="aq-gov-kpi-row">
+        <div class="aq-stat-chip">
+            السجلات المقيّمة: <strong id="aq-rev-total-eval">{{ review_summary.total_evaluated }}</strong>
+        </div>
+        <div class="aq-stat-chip {% if review_summary.open_negative_count > 0 %}is-rose{% else %}is-emerald{% endif %}" id="aq-rev-neg-chip">
+            بنود سلبية مفتوحة: <strong id="aq-rev-open-neg">{{ review_summary.open_negative_count }}</strong>
+        </div>
+        <div class="aq-stat-chip">
+            ملاحظات معالَجة: <strong id="aq-rev-resolved">{{ review_summary.resolved_count }}</strong>
+        </div>
+        <div class="aq-stat-chip">
+            بوابات الجودة: <strong dir="ltr">{{ audit.summary.passed_count }}/{{ audit.summary.total_gates }}</strong>
+        </div>
+    </div>
+
+    <!-- تبويبات الأقسام -->
+    <nav class="aq-subtabs" style="margin-top:12px;" aria-label="أقسام التوصيف">
+        <button type="button" class="aq-subtab js-rev-sec-tab {% if active_sec == 'all' %}is-active{% endif %}" data-rev-sec="all">
+            الكل
+        </button>
+        {% for sec in sections %}
+        <button type="button" class="aq-subtab js-rev-sec-tab {% if active_sec == sec.key %}is-active{% endif %}" data-rev-sec="{{ sec.key }}">
+            {{ sec.title }}
+            <span class="aq-subtab-count">{{ sec.count }}</span>
+        </button>
+        {% endfor %}
+    </nav>
+
+    <!-- شريط التصفية الأكاديمية بمعايير التقييم الثلاثة والملاحظات -->
+    <div class="aq-tag-filter-bar" id="aq-criteria-filter-bar">
+        <span style="font-size:12.5px; font-weight:700; color:var(--aq-muted);">تصفية حسب التقييم:</span>
+        <button type="button" class="aq-tag-filter-btn is-active js-criteria-filter" data-criteria-filter="all">الكل</button>
+        <button type="button" class="aq-tag-filter-btn is-neg-btn js-criteria-filter" data-criteria-filter="negative">
+            البنود السلبية (<span id="aq-flt-neg-cnt">{{ review_summary.open_negative_count }}</span>)
+        </button>
+        <button type="button" class="aq-tag-filter-btn js-criteria-filter" data-criteria-filter="unclear">
+            غير واضح (<span id="aq-flt-unclear-cnt">{{ review_summary.unclear_count }}</span>)
+        </button>
+        <button type="button" class="aq-tag-filter-btn js-criteria-filter" data-criteria-filter="inappropriate">
+            غير مناسب (<span id="aq-flt-inapprop-cnt">{{ review_summary.inappropriate_count }}</span>)
+        </button>
+        <button type="button" class="aq-tag-filter-btn js-criteria-filter" data-criteria-filter="unrealistic">
+            غير واقعي (<span id="aq-flt-unreal-cnt">{{ review_summary.unrealistic_count }}</span>)
+        </button>
+        <button type="button" class="aq-tag-filter-btn js-criteria-filter" data-criteria-filter="has_note">
+            عليه ملاحظة (<span id="aq-flt-note-cnt">{{ review_summary.with_note_count }}</span>)
+        </button>
+    </div>
+</section>
+
+<!-- 2. جداول المراجعة والتقييم على صف أفقي واحد لكل سجل -->
+{% for sec in sections %}
+<section class="aq-card js-rev-section" data-sec-key="{{ sec.key }}" {% if active_sec != 'all' and active_sec != sec.key %}style="display:none;"{% endif %}>
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>{{ sec.title }}</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="عرض للقراءة فقط؛ يظهر كل بند مع معايير الوضوح والمناسبة وقابلية القياس والملاحظة في صف واحد مع حفظ تلقائي عند التغيير.">i</span>
+        </div>
+        <span class="aq-badge aq-badge-navy">{{ sec.count }} بند</span>
+    </div>
+
+    {% if sec.items %}
+    <div class="aq-rev-table-wrap">
+        <table class="aq-rev-table">
+            <thead>
+                <tr>
+                    <th class="aq-rev-col-item">البند ومواءمته (للقراءة فقط)</th>
+                    <th class="aq-rev-col-sel">الوضوح</th>
+                    <th class="aq-rev-col-sel">المناسبة</th>
+                    <th class="aq-rev-col-sel">قابلية القياس</th>
+                    <th class="aq-rev-col-note">ملاحظة المراجع</th>
+                    <th class="aq-rev-col-act">{% if can_review_now %}حفظ{% else %}الحالة{% endif %}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in sec.items %}
+                <tr
+                    class="aq-rev-row {% if item.has_negative %}is-flagged{% elif item.is_evaluated %}is-evaluated{% endif %}"
+                    data-rev-item
+                    data-eval-bar
+                    data-ct-id="{{ item.ct_id }}"
+                    data-obj-id="{{ item.obj_id }}"
+                    data-api-url="{% url 'program_specs:api_save_reviewer_note' spec.pk %}"
+                    data-has-negative="{% if item.has_negative %}1{% else %}0{% endif %}"
+                    data-clarity="{{ item.clarity|default:'' }}"
+                    data-appropriateness="{{ item.appropriateness|default:'' }}"
+                    data-measurability="{{ item.measurability|default:'' }}"
+                    data-has-note="{% if item.has_note_text %}1{% else %}0{% endif %}"
+                >
+                    <td class="aq-rev-item-cell">
+                        <div class="aq-rev-item-head">
+                            {% if item.code %}<span class="aq-code-tag">{{ item.code }}</span>{% endif %}
+                            <span class="aq-rev-item-title">{{ item.title }}</span>
+                            {% if item.is_resolved %}
+                            <span class="aq-badge aq-badge-success js-rev-resolved-pill">تمت معالجتها من الموصّف ✓</span>
+                            {% endif %}
+                        </div>
+                        {% if item.body %}
+                        <div class="aq-rev-item-text">{{ item.body }}</div>
+                        {% endif %}
+                        {% if item.meta %}
+                        <div class="aq-rev-item-meta">
+                            {% for m in item.meta %}<span>{{ m }}</span>{% endfor %}
+                        </div>
+                        {% endif %}
+                        {% if item.chips %}
+                        <div class="aq-rev-item-chips">
+                            {% for ch in item.chips %}
+                            <span class="aq-synth-chip">{{ ch }}</span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </td>
+
+                    {% include "program_specs/portal/_reviewer_eval_bar.html" with show_action_col=True %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="aq-empty-state">لا توجد بنود مسجلة في هذا القسم.</div>
+    {% endif %}
+</section>
+{% endfor %}
+
+<!-- 3. قرار المراجع الأكاديمي -->
+{% if can_review_now %}
+<section class="aq-card aq-decision-card" id="aq-reviewer-decision-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>قرار المراجع الأكاديمي</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="عند وجود أي بند مقيّم بـ (غير واضح / غير مناسب / غير واقعي) يُلزم النظام بإرجاع التوصيف للموصّف للتعديل قبل الإحالة لضابط الجودة.">i</span>
+        </div>
+        <span id="aq-rev-gate-badge" class="aq-badge {% if review_summary.can_approve_review_to_qa %}aq-badge-success{% else %}aq-badge-danger{% endif %}">
+            {% if review_summary.can_approve_review_to_qa %}
+            جاهز للإحالة لضابط الجودة ✓
+            {% else %}
+            توجد {{ review_summary.open_negative_count }} ملاحظات سلبية تمنع الإحالة
+            {% endif %}
+        </span>
+    </div>
+
+    <form method="post" action="{% url 'program_specs:reviewer_submit_decision' spec.pk %}">
+        {% csrf_token %}
+        <div class="aq-field">
+            <label class="aq-label">ملخص قرار المراجعة</label>
+            <textarea name="decision_notes" class="aq-textarea" rows="3" placeholder="ملخص المراجعة...">{{ spec.review_notes|default:'' }}</textarea>
+        </div>
+
+        <div class="aq-decision-actions">
+            <button type="submit" name="decision" value="return_to_specifier" class="aq-btn aq-btn-gold">
+                إرجاع للموصّف للتعديل
+            </button>
+
+            <button
+                type="submit"
+                name="decision"
+                value="approve_review_to_qa"
+                id="aq-btn-approve-to-qa"
+                class="aq-btn aq-btn-success"
+                {% if not review_summary.can_approve_review_to_qa %}disabled{% endif %}
+            >
+                تمت المراجعة — إحالة لضابط الجودة ✓
+            </button>
+        </div>
+        <div id="aq-rev-gate-hint" style="margin-top:8px; font-size:12.5px; color:var(--aq-rose-700); {% if review_summary.can_approve_review_to_qa %}display:none;{% endif %}">
+            لا يمكن إحالة التوصيف لضابط الجودة ما دامت هناك بنود مقيّمة بـ (غير واضح / غير مناسب / غير واقعي)؛ أرجِع الوثيقة للموصّف للتعديل أو حدّث التقييم.
+        </div>
+    </form>
+</section>
+{% else %}
+<div class="aq-alert aq-alert-info">
+    الحالة الحالية للوثيقة: <strong>{{ spec.get_status_display }}</strong> — لا يمكن تعديل قرار المراجعة حالياً.
+</div>
+{% endif %}
+
+{% if audit_logs %}
+<section class="aq-card">
+    <div class="aq-card-head">
+        <h2>سجل المراجعة والحوكمة</h2>
+    </div>
+    <div class="aq-list-stack">
+        {% for log in audit_logs %}
+        <div class="aq-list-row" style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:13px;">
+            <div>
+                <strong>{{ log.action_label }}</strong>
+                {% if log.notes %}<span style="color:var(--aq-muted);"> — {{ log.notes }}</span>{% endif %}
+            </div>
+            <span style="color:var(--aq-muted);">{{ log.created|date:"Y-m-d H:i" }}</span>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+{% endblock %}

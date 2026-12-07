@@ -1,191 +1,400 @@
-<!-- التبويب 1: عرض تسلسل الجامعة/الكلية/القسم (للقراءة) + بيانات البرنامج + سلم التقديرات -->
+<!-- التبويب 1: الهوية واللوائح والتجهيزات والتقييم والوظائف والتوقيعات (Read-Only) -->
 
-<!-- أ) التسلسل التنظيمي للوحدات الأكاديمية (للقراءة فقط) -->
+<!-- 1. بطاقة الهوية الرسمية للبرنامج -->
 <section class="aq-card">
     <div class="aq-card-head">
         <div>
-            <h2>1. المرجعية المؤسسية للبرنامج (الجامعة &larr; الكلية &larr; القسم)</h2>
-            <p>تُعرض هذه البيانات للقراءة فقط من الهيكل التنظيمي المعتمد وتظهر تلقائياً في مستهل وثيقة توصيف البرنامج</p>
+            <h2>1. هوية البرنامج ورسالته وشروط القبول والتخرج</h2>
+            <p>البيانات الرسمية المعتمدة للبرنامج الأكاديمي كما رُحّلت من وثيقة التوصيف المعتمدة</p>
         </div>
-        <span class="aq-badge aq-badge-navy">للقراءة فقط</span>
+        <span class="aq-badge aq-badge-navy">معتمد للقراءة</span>
     </div>
 
-    <div class="aq-grid-3">
-        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:12px; padding:16px;">
-            <div style="font-size:12.5px; color:var(--aq-muted); font-weight:700;">الجامعة</div>
-            <h3 style="margin:4px 0 8px; font-size:16.5px;">{{ univ.arabic_name|default:ssot_university_ar }}</h3>
-            {% if univ and univ.mission %}<p style="font-size:13.5px; color:var(--aq-ink-soft); margin:0 0 8px;"><strong>الرسالة:</strong> {{ univ.mission }}</p>{% endif %}
-            {% if univ_objectives %}
-            <div style="font-size:12.5px; color:var(--aq-muted);">عدد الأهداف المسجلة: <strong>{{ univ_objectives|length }}</strong></div>
-            {% endif %}
-        </div>
-
-        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:12px; padding:16px;">
-            <div style="font-size:12.5px; color:var(--aq-muted); font-weight:700;">الكلية</div>
-            <h3 style="margin:4px 0 8px; font-size:16.5px;">{{ faculty.arabic_name|default:"—" }}</h3>
-            {% if faculty and faculty.mission %}<p style="font-size:13.5px; color:var(--aq-ink-soft); margin:0 0 8px;"><strong>الرسالة:</strong> {{ faculty.mission }}</p>{% endif %}
-            {% if faculty_objectives %}
-            <div style="font-size:12.5px; color:var(--aq-muted);">عدد الأهداف المسجلة: <strong>{{ faculty_objectives|length }}</strong></div>
-            {% endif %}
-        </div>
-
-        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:12px; padding:16px;">
-            <div style="font-size:12.5px; color:var(--aq-muted); font-weight:700;">القسم العلمي المسؤول</div>
-            <h3 style="margin:4px 0 8px; font-size:16.5px;">{{ dept.arabic_name|default:"—" }}</h3>
-            {% if dept and dept.mission %}<p style="font-size:13.5px; color:var(--aq-ink-soft); margin:0 0 8px;"><strong>الرسالة:</strong> {{ dept.mission }}</p>{% endif %}
-            {% if dept_objectives %}
-            <div style="font-size:12.5px; color:var(--aq-muted);">عدد الأهداف المسجلة: <strong>{{ dept_objectives|length }}</strong></div>
-            {% endif %}
-        </div>
-    </div>
-</section>
-
-<!-- ب) البيانات الأساسية للبرنامج الأكاديمي -->
-<section class="aq-card">
-    <div class="aq-card-head">
-        <div>
-            <h2>2. البطاقة التأسيسية للبرنامج الأكاديمي</h2>
-            <p>ملاحظة: إجمالي الساعات المعتمدة للتخرج يُحسب تلقائياً من مجموع مقررات الخطة الفعالة دون إدخال يدوي</p>
-        </div>
-    </div>
-
-    <form method="post" action="?tab=overview">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="save_program_info">
-        <div class="aq-grid-3">
-            <div class="aq-field">
-                <label class="aq-label">القسم الأكاديمي</label>
-                <select name="academic_unit_id" class="aq-select">
-                    {% for u in selectable_units %}
-                    <option value="{{ u.pk }}" {% if program.academic_unit_id_id == u.pk %}selected{% endif %}>{{ u.arabic_name }} ({{ u.code }})</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="aq-field">
-                <label class="aq-label">رمز البرنامج الأكاديمي</label>
-                <input type="text" name="program_code" value="{{ program.program_code }}" dir="ltr" class="aq-input" required>
-            </div>
-            <div class="aq-field">
-                <label class="aq-label">اسم البرنامج الأكاديمي</label>
-                <input type="text" name="program_name" value="{{ program.program_name }}" class="aq-input" required>
-            </div>
-            <div class="aq-field">
-                <label class="aq-label">الدرجة العلمية الممنوحة</label>
-                <input type="text" name="degree_awarded" value="{{ program.degree_awarded }}" class="aq-input" required>
-            </div>
-            <div class="aq-field">
-                <label class="aq-label">مدة الدراسة (بالسنوات)</label>
-                <input type="number" name="duration_years" value="{{ program.duration_years }}" min="1" max="8" class="aq-input">
-            </div>
-            <div class="aq-field">
-                <label class="aq-label">درجة النجاح الصغرى للمقررات (%)</label>
-                <input type="number" step="0.01" name="passing_grade" value="{{ program.passing_grade|default:50 }}" min="0" max="100" class="aq-input">
-            </div>
-        </div>
-
-        <div class="aq-field">
-            <label class="aq-label">الرسالة المعتمدة في سجل البرنامج (تُحدّث تلقائياً أيضاً عند اعتماد وترحيل توصيف البرنامج)</label>
-            <textarea name="mission" class="aq-textarea" rows="3">{{ program.mission|default:"" }}</textarea>
-        </div>
-
-        <button type="submit" class="aq-btn aq-btn-primary">حفظ بيانات البرنامج الأساسية</button>
-    </form>
-</section>
-
-<!-- ج) سلم التقديرات ودرجات النجاح للبرنامج -->
-<section class="aq-card" id="grading-section">
-    <div class="aq-card-head">
-        <div>
-            <h2>3. سلم التقديرات ودرجات النجاح المعتمد للبرنامج</h2>
-            <p>يُستخدم في وثيقة التوصيف وفي احتساب نتائج الطلبة وتقارير التقويم وقياس المخرجات</p>
-        </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <form method="post" action="?tab=overview" style="margin:0;">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="seed_standard_grading_scale">
-                <button type="submit" class="aq-btn aq-btn-gold aq-btn-sm">
-                    ⚡ إدراج سلم التقديرات الجامعي القياسي بضغطة واحدة
-                </button>
-            </form>
-            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="aq-add-scale-box">
-                + إضافة شريحة تقدير مخصصة
-            </button>
-        </div>
-    </div>
-
-    <div id="aq-add-scale-box" style="display:none; background:var(--aq-surface-alt); padding:16px; border-radius:10px; border:1px solid var(--aq-border); margin-bottom:16px;">
-        <form method="post" action="?tab=overview">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="add_grading_scale">
-            <div class="aq-grid-4">
-                <div class="aq-field">
-                    <label class="aq-label">التقدير بالعربية *</label>
-                    <input type="text" name="grade_ar" class="aq-input" placeholder="مثال: ممتاز" required>
-                </div>
-                <div class="aq-field">
-                    <label class="aq-label">التقدير بالإنجليزية</label>
-                    <input type="text" name="grade_en" class="aq-input" dir="ltr" placeholder="Excellent">
-                </div>
-                <div class="aq-field">
-                    <label class="aq-label">من درجة (%)</label>
-                    <input type="number" step="0.01" name="min_score" value="90" min="0" max="100" class="aq-input">
-                </div>
-                <div class="aq-field">
-                    <label class="aq-label">إلى درجة (%)</label>
-                    <input type="number" step="0.01" name="max_score" value="100" min="0" max="100" class="aq-input">
-                </div>
-            </div>
-            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-                <label style="display:inline-flex; align-items:center; gap:8px; font-weight:700; cursor:pointer;">
-                    <input type="checkbox" name="is_passing" value="1" checked style="width:18px; height:18px;">
-                    <span>يُعدّ هذا التقدير نجاحاً في المقرر (Passing)</span>
-                </label>
-                <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">حفظ شريحة التقدير</button>
-            </div>
-        </form>
-    </div>
-
-    {% if grading_scales %}
     <div class="aq-matrix-wrap">
         <table class="aq-matrix-table">
-            <thead>
-                <tr>
-                    <th>التقدير بالعربية</th>
-                    <th>التقدير بالإنجليزية</th>
-                    <th>نطاق الدرجات (%)</th>
-                    <th>حالة الاجتياز</th>
-                    <th style="width:90px;">حذف</th>
-                </tr>
-            </thead>
             <tbody>
-                {% for gs in grading_scales %}
                 <tr>
-                    <td style="text-align:center; font-weight:800;">{{ gs.grade_ar }}</td>
-                    <td style="text-align:center;" dir="ltr">{{ gs.grade_en|default:"—" }}</td>
-                    <td style="text-align:center;"><span class="aq-code-tag">{{ gs.range_display }}%</span></td>
-                    <td style="text-align:center;">
-                        {% if gs.is_passing %}
-                        <span class="aq-badge aq-badge-success">ناجح (Pass)</span>
-                        {% else %}
-                        <span class="aq-badge aq-badge-danger">راسب (Fail)</span>
-                        {% endif %}
+                    <th style="width:24%; text-align:right;">اسم البرنامج ورمزه</th>
+                    <td style="width:26%;"><strong>{{ program.program_name }}</strong> <span class="aq-code-tag">{{ program.program_code }}</span></td>
+                    <th style="width:24%; text-align:right;">الدرجة العلمية الممنوحة</th>
+                    <td style="width:26%;"><strong>{{ program.degree_awarded|default:"—" }}</strong></td>
+                </tr>
+                <tr>
+                    <th style="text-align:right;">الكلية المسؤولة عن المنح</th>
+                    <td>{{ faculty.arabic_name|default:"—" }}</td>
+                    <th style="text-align:right;">القسم المنفّذ للبرنامج</th>
+                    <td>{{ dept.arabic_name|default:"—" }}</td>
+                </tr>
+                <tr>
+                    <th style="text-align:right;">مدة الدراسة النظامية</th>
+                    <td>
+                        {{ program.duration_years|default:4 }} سنوات
+                        {% if approved_spec and approved_spec.duration_semesters %}({{ approved_spec.duration_semesters }} فصول دراسية){% endif %}
                     </td>
-                    <td style="text-align:center;">
-                        <form method="post" action="?tab=overview" style="margin:0;">
-                            {% csrf_token %}
-                            <input type="hidden" name="action" value="delete_grading_scale">
-                            <input type="hidden" name="scale_id" value="{{ gs.pk }}">
-                            <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
-                        </form>
+                    <th style="text-align:right;">إجمالي الساعات المعتمدة</th>
+                    <td><strong>{{ program.total_credit_hours|default:0|floatformat:"-2" }} ساعة معتمدة</strong></td>
+                </tr>
+                <tr>
+                    <th style="text-align:right;">لغة التدريس</th>
+                    <td>{% if approved_spec and approved_spec.language_of_instruction %}{{ approved_spec.language_of_instruction }}{% else %}—{% endif %}</td>
+                    <th style="text-align:right;">نظام الدراسة والحضور</th>
+                    <td>
+                        {% if approved_spec %}
+                            {{ approved_spec.get_study_system_display|default:"—" }} / {{ approved_spec.get_attendance_system_display|default:"—" }}
+                        {% else %}—{% endif %}
                     </td>
                 </tr>
-                {% endfor %}
+                <tr>
+                    <th style="text-align:right;">العام الجامعي للإصدار المعتمد</th>
+                    <td>{% if approved_spec and approved_spec.academic_year %}{{ approved_spec.academic_year }}{% else %}—{% endif %}</td>
+                    <th style="text-align:right;">تاريخ الاعتماد الرسمي</th>
+                    <td>
+                        {% if approved_spec and approved_spec.last_approval_date %}
+                            {{ approved_spec.last_approval_date|date:"Y-m-d" }}
+                        {% elif program.approval_date %}
+                            {{ program.approval_date|date:"Y-m-d" }}
+                        {% else %}—{% endif %}
+                    </td>
+                </tr>
+                <tr>
+                    <th style="text-align:right;">درجة النجاح الصغرى المعتمدة</th>
+                    <td>{% if effective_passing_grade is not None %}<strong>{{ effective_passing_grade|floatformat:"-2" }}%</strong>{% else %}—{% endif %}</td>
+                    <th style="text-align:right;">مكان تنفيذ البرنامج</th>
+                    <td>{% if approved_spec and approved_spec.place_implementation %}{{ approved_spec.place_implementation }}{% else %}—{% endif %}</td>
+                </tr>
+                <tr>
+                    <th style="text-align:right;">رسالة البرنامج (Mission)</th>
+                    <td colspan="3" style="line-height:1.75;" dir="auto">{{ program.mission|default:"—" }}</td>
+                </tr>
+                {% if approved_spec and approved_spec.admission_qualifications %}
+                <tr>
+                    <th style="text-align:right;">شروط ومؤهلات القبول</th>
+                    <td colspan="3" style="line-height:1.7;" dir="auto">{{ approved_spec.admission_qualifications|linebreaksbr }}</td>
+                </tr>
+                {% endif %}
+                {% if approved_spec and approved_spec.graduation_requirements %}
+                <tr>
+                    <th style="text-align:right;">متطلبات التخرج</th>
+                    <td colspan="3" style="line-height:1.7;" dir="auto">{{ approved_spec.graduation_requirements|linebreaksbr }}</td>
+                </tr>
+                {% endif %}
             </tbody>
         </table>
     </div>
-    {% else %}
-    <div class="aq-alert aq-alert-warning">
-        لم يُحدد سلم التقديرات بعد؛ اضغط زر <strong>(إدراج سلم التقديرات الجامعي القياسي)</strong> أعلاه لتعبئته في ثانية واحدة!
+</section>
+
+<!-- 2. المرجعية المؤسسية: الجامعة والكلية والقسم -->
+<div class="aq-grid-3">
+    <section class="aq-card">
+        <div class="aq-card-head">
+            <h3>الجامعة ({{ univ.arabic_name|default:"—" }})</h3>
+        </div>
+        {% if univ %}
+        <div style="font-size:13.5px; line-height:1.7;">
+            <p style="margin:0 0 6px;"><strong>الرؤية:</strong> {{ univ.vision|default:"—" }}</p>
+            <p style="margin:0 0 8px;"><strong>الرسالة:</strong> {{ univ.mission|default:"—" }}</p>
+            {% if univ_objectives %}
+            <div style="font-size:12.5px; color:var(--aq-muted); margin-top:6px;">
+                <strong>الأهداف الاستراتيجية ({{ univ_objectives|length }}):</strong>
+                <ul style="margin:4px 0 0; padding-right:18px;">
+                    {% for o in univ_objectives %}<li><strong>{{ o.objective_code }}:</strong> {{ o.objective_text }}</li>{% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+        </div>
+        {% else %}
+        <p style="color:var(--aq-muted); font-size:13px;">لم تُربط وحدة جامعة بعد.</p>
+        {% endif %}
+    </section>
+
+    <section class="aq-card">
+        <div class="aq-card-head">
+            <h3>الكلية ({{ faculty.arabic_name|default:"—" }})</h3>
+        </div>
+        {% if faculty %}
+        <div style="font-size:13.5px; line-height:1.7;">
+            <p style="margin:0 0 6px;"><strong>الرؤية:</strong> {{ faculty.vision|default:"—" }}</p>
+            <p style="margin:0 0 8px;"><strong>الرسالة:</strong> {{ faculty.mission|default:"—" }}</p>
+            {% if faculty_objectives %}
+            <div style="font-size:12.5px; color:var(--aq-muted); margin-top:6px;">
+                <strong>أهداف الكلية ({{ faculty_objectives|length }}):</strong>
+                <ul style="margin:4px 0 0; padding-right:18px;">
+                    {% for o in faculty_objectives %}<li><strong>{{ o.objective_code }}:</strong> {{ o.objective_text }}</li>{% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+        </div>
+        {% else %}
+        <p style="color:var(--aq-muted); font-size:13px;">لم تُربط كلية بعد.</p>
+        {% endif %}
+    </section>
+
+    <section class="aq-card">
+        <div class="aq-card-head">
+            <h3>القسم ({{ dept.arabic_name|default:"—" }})</h3>
+        </div>
+        {% if dept %}
+        <div style="font-size:13.5px; line-height:1.7;">
+            <p style="margin:0 0 6px;"><strong>الرؤية:</strong> {{ dept.vision|default:"—" }}</p>
+            <p style="margin:0 0 8px;"><strong>الرسالة:</strong> {{ dept.mission|default:"—" }}</p>
+            {% if dept_objectives %}
+            <div style="font-size:12.5px; color:var(--aq-muted); margin-top:6px;">
+                <strong>أهداف القسم ({{ dept_objectives|length }}):</strong>
+                <ul style="margin:4px 0 0; padding-right:18px;">
+                    {% for o in dept_objectives %}<li><strong>{{ o.objective_code }}:</strong> {{ o.objective_text }}</li>{% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+        </div>
+        {% else %}
+        <p style="color:var(--aq-muted); font-size:13px;">لم يُربط قسم بعد.</p>
+        {% endif %}
+    </section>
+</div>
+
+<!-- 3. السياسات الأكاديمية + سلم التقديرات -->
+<div class="aq-grid-2">
+    <section class="aq-card">
+        <div class="aq-card-head">
+            <div>
+                <h2>2. السياسات واللوائح الأكاديمية ({{ policies|length }})</h2>
+            </div>
+            <span class="aq-badge aq-badge-navy">معتمد للقراءة</span>
+        </div>
+        {% if policies %}
+        <div class="aq-list-stack">
+            {% for pol in policies %}
+            <div class="aq-list-row">
+                <div style="font-weight:800; color:var(--aq-navy-900); margin-bottom:4px;">{{ forloop.counter }}. {{ pol.policy_title }}</div>
+                <div style="font-size:13.5px; color:var(--aq-ink-soft); line-height:1.65;" dir="auto">{{ pol.policy_text }}</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p style="color:var(--aq-muted); font-size:13.5px;">لا توجد سياسات مُرحّلة لهذا البرنامج بعد.</p>
+        {% endif %}
+    </section>
+
+    <section class="aq-card">
+        <div class="aq-card-head">
+            <div>
+                <h2>3. سلم التقديرات والنجاح ({{ grading_scales|length }})</h2>
+                {% if effective_passing_grade is not None %}
+                <p>الحد الأدنى المعتمد للنجاح: <strong>{{ effective_passing_grade|floatformat:"-2" }}%</strong></p>
+                {% endif %}
+            </div>
+            <span class="aq-badge aq-badge-navy">معتمد للقراءة</span>
+        </div>
+        {% if grading_scales %}
+        <div class="aq-matrix-wrap">
+            <table class="aq-matrix-table">
+                <thead>
+                    <tr>
+                        <th>التقدير بالعربية</th>
+                        <th>Grade (EN)</th>
+                        <th>المدى (%)</th>
+                        <th>الحالة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for gs in grading_scales %}
+                    <tr>
+                        <td style="font-weight:700;">{{ gs.grade_ar }}</td>
+                        <td dir="ltr">{{ gs.grade_en|default:"—" }}</td>
+                        <td style="text-align:center; font-weight:700;" dir="ltr">{{ gs.range_display }}%</td>
+                        <td style="text-align:center;">
+                            {% if gs.is_passing %}
+                            <span class="aq-badge aq-badge-success">ناجح</span>
+                            {% else %}
+                            <span class="aq-badge aq-badge-danger">راسب</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p style="color:var(--aq-muted); font-size:13.5px;">لا توجد شرائح تقدير مُرحّلة بعد.</p>
+        {% endif %}
+    </section>
+</div>
+
+<!-- 4. التجهيزات والمرافق + خطة تقييم البرنامج -->
+<div class="aq-grid-2">
+    <section class="aq-card">
+        <div class="aq-card-head">
+            <div>
+                <h2>4. المرافق والتجهيزات المطلوبة ({{ facilities|length }})</h2>
+            </div>
+            <span class="aq-badge aq-badge-navy">معتمد للقراءة</span>
+        </div>
+        {% if facilities %}
+        <div class="aq-matrix-wrap">
+            <table class="aq-matrix-table">
+                <thead>
+                    <tr>
+                        <th style="width:48px;">م</th>
+                        <th style="width:34%;">نوع المرفق</th>
+                        <th style="text-align:right;">اسم ومواصفات المرفق</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for f in facilities %}
+                    <tr>
+                        <td style="text-align:center;">{{ forloop.counter }}</td>
+                        <td><span class="aq-badge aq-badge-navy">{{ f.facility_type|default:"أخرى" }}</span></td>
+                        <td dir="auto">{{ f.facility_name }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p style="color:var(--aq-muted); font-size:13.5px;">لا توجد مرافق وتجهيزات مُرحّلة بعد.</p>
+        {% endif %}
+    </section>
+
+    <section class="aq-card">
+        <div class="aq-card-head">
+            <div>
+                <h2>5. خطة تقييم البرنامج ({{ program_assessments|length }})</h2>
+            </div>
+            <span class="aq-badge aq-badge-navy">معتمد للقراءة</span>
+        </div>
+        {% if program_assessments %}
+        <div class="aq-matrix-wrap">
+            <table class="aq-matrix-table">
+                <thead>
+                    <tr>
+                        <th style="text-align:right;">الجهة المقيمة</th>
+                        <th style="text-align:right;">الأدوات المستخدمة</th>
+                        <th style="width:22%;">العينة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for pa in program_assessments %}
+                    <tr>
+                        <td style="font-weight:700;">{{ pa.assessment_type_ar }}</td>
+                        <td dir="auto">{{ pa.instruments_display }}</td>
+                        <td style="text-align:center;"><span class="aq-badge aq-badge-navy">{{ pa.sample_ar }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p style="color:var(--aq-muted); font-size:13.5px;">لا توجد بنود خطة تقييم مُرحّلة بعد.</p>
+        {% endif %}
+    </section>
+</div>
+
+<!-- 5. تقييم مشروع التخرج والتدريب الميداني + الوظائف الواعدة -->
+<div class="aq-grid-2">
+    <section class="aq-card">
+        <div class="aq-card-head">
+            <div>
+                <h2>6. تقييم مشروع التخرج والتدريب الميداني</h2>
+            </div>
+            <span class="aq-badge aq-badge-navy">من الإصدار المعتمد</span>
+        </div>
+
+        <h3 style="font-size:14.5px; margin:0 0 8px; color:var(--aq-navy-900);">توزيع درجات مشروع التخرج</h3>
+        {% if project_items %}
+        <div class="aq-matrix-wrap" style="margin-bottom:14px;">
+            <table class="aq-matrix-table">
+                <thead>
+                    <tr>
+                        <th style="text-align:right;">بند التقييم</th>
+                        <th style="width:110px;">الدرجة (%)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for pi in project_items %}
+                    <tr>
+                        <td dir="auto">{{ pi.item_title }}</td>
+                        <td style="text-align:center; font-weight:800;">{{ pi.marks_distribution }}%</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td style="font-weight:800;">الإجمالي</td>
+                        <td style="text-align:center; font-weight:800;">{{ total_project_marks }}%</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+        {% else %}
+        <p style="color:var(--aq-muted); font-size:13px; margin-bottom:14px;">لا توجد بنود تقييم لمشروع التخرج في الإصدار المعتمد.</p>
+        {% endif %}
+
+        <h3 style="font-size:14.5px; margin:0 0 8px; color:var(--aq-navy-900);">تقييم التدريب الميداني</h3>
+        {% if training_rows %}
+        <div class="aq-list-stack">
+            {% for tr in training_rows %}
+            <div class="aq-list-row">
+                <div style="font-weight:700; color:var(--aq-navy-900); margin-bottom:3px;" dir="auto">{{ tr.training_course_assessment_title }}</div>
+                <div style="font-size:13px; color:var(--aq-ink-soft);" dir="auto">{{ tr.training_course_assessment_text|linebreaksbr }}</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p style="color:var(--aq-muted); font-size:13px;">لا توجد آلية تقييم تدريب ميداني مسجلة في الإصدار المعتمد.</p>
+        {% endif %}
+    </section>
+
+    <section class="aq-card">
+        <div class="aq-card-head">
+            <div>
+                <h2>7. الوظائف الواعدة للخريجين ({{ promising_jobs|length }})</h2>
+            </div>
+            <span class="aq-badge aq-badge-navy">معتمد للقراءة</span>
+        </div>
+        {% if promising_jobs %}
+        <div class="aq-list-stack">
+            {% for job in promising_jobs %}
+            <div class="aq-list-row">
+                <div style="font-weight:800; color:var(--aq-navy-900);" dir="auto">{{ forloop.counter }}. {{ job.job_title }}</div>
+                {% if job.job_description %}
+                <div style="font-size:13px; color:var(--aq-ink-soft); margin-top:3px;" dir="auto">{{ job.job_description }}</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p style="color:var(--aq-muted); font-size:13.5px;">لا توجد وظائف واعدة مُرحّلة بعد.</p>
+        {% endif %}
+    </section>
+</div>
+
+<!-- 6. فريق الإعداد وسجل الاعتمادات الرسمية -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div>
+            <h2>8. فريق الإعداد والتوقيعات الرسمية المعتمدة</h2>
+        </div>
+        {% if approved_spec %}<span class="aq-badge aq-badge-success">الإصدار المعتمد v{{ approved_spec.version_number }}</span>{% endif %}
     </div>
-    {% endif %}
+    <div class="aq-grid-4">
+        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:10px; padding:12px 14px;">
+            <div style="font-size:12px; color:var(--aq-muted); margin-bottom:4px;">الموصّف / فريق الإعداد</div>
+            <div style="font-weight:800; color:var(--aq-navy-900); line-height:1.6;">{{ signatories.signature_prepared_by|linebreaksbr }}</div>
+            {% if signatories.submitted_date %}<div style="font-size:12px; color:var(--aq-muted); margin-top:4px;">{{ signatories.submitted_date }}</div>{% endif %}
+        </div>
+        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:10px; padding:12px 14px;">
+            <div style="font-size:12px; color:var(--aq-muted); margin-bottom:4px;">المراجع الأكاديمي / رئيس القسم</div>
+            <div style="font-weight:800; color:var(--aq-navy-900);">{{ signatories.reviewer_name }}</div>
+            {% if signatories.review_date %}<div style="font-size:12px; color:var(--aq-muted); margin-top:4px;">{{ signatories.review_date }}</div>{% endif %}
+        </div>
+        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:10px; padding:12px 14px;">
+            <div style="font-size:12px; color:var(--aq-muted); margin-bottom:4px;">عميد الكلية</div>
+            <div style="font-weight:800; color:var(--aq-navy-900);">{{ signatories.faculty_dean_name }}</div>
+        </div>
+        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:10px; padding:12px 14px;">
+            <div style="font-size:12px; color:var(--aq-muted); margin-bottom:4px;">الاعتماد النهائي ({{ ssot_qa_center_ar|default:"مركز ضمان الجودة" }})</div>
+            <div style="font-weight:800; color:var(--aq-emerald-700);">{{ signatories.approver_name }}</div>
+            {% if signatories.approval_date %}<div style="font-size:12px; color:var(--aq-muted); margin-top:4px;">{{ signatories.approval_date }}</div>{% endif %}
+        </div>
+    </div>
 </section>

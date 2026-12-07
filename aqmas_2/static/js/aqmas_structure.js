@@ -22,8 +22,9 @@
         var ar = arName || "";
         if (ar.indexOf("إنجليز") !== -1 || ar.indexOf("انجليز") !== -1) return "EN";
         if (ar.indexOf("عرب") !== -1) return "AR";
-        if (ar.indexOf("رياض") !== -1) return "MA";
+        if (ar.indexOf("رياض") !== -1) return "MAT";
         if (ar.indexOf("إسلام") !== -1 || ar.indexOf("اسلام") !== -1) return "IS";
+        if (ar.indexOf("إدار") !== -1 || ar.indexOf("ادار") !== -1) return "MAN";
         if (ar.indexOf("حاسوب") !== -1) return "CS";
         return "IT";
     }

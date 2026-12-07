@@ -1,31 +1,19 @@
-import json
+"""
+خدمات ومساعدات المواءمة وبناء السياق لوثيقة توصيف البرنامج داخل تطبيق program_specs فقط.
+معزولة بنسبة 100% عن academic_structure — لا تقرأ ولا تسحب ولا ترحّل أي بيانات منها.
+"""
+
+from __future__ import annotations
+
 from collections import defaultdict
 from decimal import Decimal
+import json
 from types import SimpleNamespace
 
-from django.db import models, transaction
-
-from academic_structure.models import (
-    AcademicLevel,
-    AssessmentStrategy,
-    Course,
-    CourseOffering,
-    Domain,
-    FacilityRequired,
-    GraduateAttribute,
-    ProgramAssessment,
-    ProgramGradingScale,
-    ProgramObjective,
-    ProgramPILOs,
-    ProgramPolicy,
-    PromisingJob,
-    StudyPlan,
-    TeachingStrategy,
-)
-from academic_structure.services.study_plan_helpers import build_study_plan_context
+from core.models import AcademicStaff
 from program_specs.models import (
     CoursesLinking,
-    Domain as RefDomain,
+    Domain as SpecDomain,
     GraduateSpecification,
     LearningOutcomesLinkingMapping,
     MappingPILOsWithCourse,
@@ -34,122 +22,446 @@ from program_specs.models import (
     ProgramSpecification,
     ProjectAssessmentItem,
     ReferenceProgram,
+    SpecAssessmentStrategy,
+    SpecFacilityRequired,
+    SpecGradingScale,
+    SpecPILOsType,
+    SpecProgramAssessment,
+    SpecProgramPolicy,
+    SpecTeachingStrategy,
 )
-from core.models import AcademicStaff
 
 
 COVERAGE_DISPLAY_MAP = {
     MappingPILOsWithCourse.Level.INTRODUCTORY: "I",
-    MappingPILOsWithCourse.Level.INTERMEDIATE: "M",
-    MappingPILOsWithCourse.Level.ADVANCED: "A",
+    MappingPILOsWithCourse.Level.INTERMEDIATE: "P",
+    MappingPILOsWithCourse.Level.ADVANCED: "M/A",
 }
 
 COVERAGE_INPUT_MAP = {
     "I": MappingPILOsWithCourse.Level.INTRODUCTORY,
     "INTRODUCTORY": MappingPILOsWithCourse.Level.INTRODUCTORY,
+    "P": MappingPILOsWithCourse.Level.INTERMEDIATE,
     "M": MappingPILOsWithCourse.Level.INTERMEDIATE,
     "INTERMEDIATE": MappingPILOsWithCourse.Level.INTERMEDIATE,
-    "P": MappingPILOsWithCourse.Level.INTERMEDIATE,
+    "M/A": MappingPILOsWithCourse.Level.ADVANCED,
+    "MA": MappingPILOsWithCourse.Level.ADVANCED,
     "A": MappingPILOsWithCourse.Level.ADVANCED,
     "ADVANCED": MappingPILOsWithCourse.Level.ADVANCED,
 }
 
-PILO_DOMAIN_LABELS = dict(ProgramPILOs.PILOsType.choices)
+PILO_DOMAIN_LABELS = dict(SpecPILOsType.choices)
 
 
 def normalize_coverage_code(raw_level):
-    """Map stored or submitted level values strictly to 'I', 'M', 'A', or ''."""
+    """Map stored or submitted level values strictly to 'I', 'P', 'M/A', or ''."""
     if not raw_level:
         return ""
     key = str(raw_level).strip()
     if key in COVERAGE_DISPLAY_MAP:
         return COVERAGE_DISPLAY_MAP[key]
     upper = key.upper()
-    if upper in ("I", "M", "A"):
+    if upper in ("I", "P", "M/A"):
         return upper
-    if upper == "P":
-        return "M"
+    if upper == "M":
+        return "P"
+    if upper in ("A", "MA"):
+        return "M/A"
     mapped = COVERAGE_INPUT_MAP.get(upper)
     return COVERAGE_DISPLAY_MAP.get(mapped, "")
 
 
-def _expand_plan_and_option_offerings(active_plan, raw_offerings):
-    """
-    يفصل عروض الخطة الفعلية (شاملة plan_slot بدون تكرار الساعات) عن القائمة الموسعة
-    الشاملة للخيارات الفرعية التابعة للمقررات الاختيارية (elective_option) لأغراض خريطة المنهج ووصف المقررات.
-    """
-    plan_offerings = [
-        off for off in raw_offerings if getattr(off.course, "elective_mode", "") != "elective_option"
-    ]
-    expanded_offerings = []
-    program_courses = []
-    seen = set()
+def is_spec_course_elective(cl) -> bool:
+    if not cl:
+        return False
+    return bool(
+        getattr(cl, "course_type", "") == CoursesLinking.CourseType.ELECTIVE
+        or getattr(cl, "elective_mode", "")
+        in (CoursesLinking.ElectiveMode.PLAN_SLOT, CoursesLinking.ElectiveMode.ELECTIVE_OPTION)
+    )
 
-    for off in plan_offerings:
+
+def _format_num(val):
+    f_val = float(val or 0)
+    return int(f_val) if f_val.is_integer() else round(f_val, 2)
+
+
+def _calc_totals(items):
+    total_ch = sum(float(i["ch"]) for i in items)
+    return {
+        "ch": int(total_ch) if total_ch.is_integer() else round(total_ch, 2),
+        "l": sum(i["l"] for i in items),
+        "t": sum(i["t"] for i in items),
+        "p": sum(i["p"] for i in items),
+        "tr": sum(i.get("tr", 0) for i in items),
+    }
+
+
+def _format_prereq(cl) -> str:
+    prereqs = []
+    if getattr(cl, "pre_request_id", None) and cl.pre_request:
+        prereqs.append(
+            f"{cl.pre_request.course_code} - "
+            f"{cl.pre_request.english_name or cl.pre_request.final_course_name}"
+        )
+    if getattr(cl, "course_request_id", None) and cl.course_request:
+        prereqs.append(f"مصاحب: {cl.course_request.course_code}")
+    return " | ".join(prereqs) if prereqs else "—"
+
+
+def _format_course_dict(cl, counter: int, term_label: str | None = None, group_num: int | None = None):
+    if not term_label:
+        term_label = f"{cl.level_number or 1}-{cl.semester_number or 1}"
+    prac_or_train = (cl.practical_hours or 0) + (cl.training_hours or 0)
+    return {
+        "no": counter,
+        "course": cl,
+        "term": term_label,
+        "code": cl.course_code or "",
+        "name_en": cl.english_name or cl.final_course_name or cl.course_code or "",
+        "name_ar": cl.final_course_name or cl.english_name or cl.course_code or "",
+        "ch": _format_num(cl.credit_hours),
+        "l": cl.lecture_hours or 0,
+        "t": cl.tutorial_hours or 0,
+        "p": prac_or_train,
+        "practical_hours": cl.practical_hours or 0,
+        "tr": cl.training_hours or 0,
+        "training_hours": cl.training_hours or 0,
+        "prereq": _format_prereq(cl),
+        "elective_group": group_num,
+        "is_elective": is_spec_course_elective(cl),
+    }
+
+
+def _make_offering_proxy(cl, *, is_elective_option=False, parent_slot=None):
+    lvl_num = str(cl.level_number or 1)
+    sem_num = str(cl.semester_number or 1)
+    return SimpleNamespace(
+        pk=cl.pk,
+        id=cl.pk,
+        course=cl,
+        course_id=cl.pk,
+        academic_level=SimpleNamespace(
+            level_number=lvl_num,
+            semester_number=sem_num,
+            level_code=f"L{lvl_num}-S{sem_num}",
+        ),
+        semester_number=cl.semester_number or 1,
+        domain=cl.domain_id,
+        is_elective=is_spec_course_elective(cl),
+        is_elective_option=is_elective_option,
+        parent_slot=parent_slot,
+        p_hours=(cl.practical_hours or 0) + (cl.training_hours or 0),
+        prerequisite=_format_prereq(cl),
+        is_elective_slot=(cl.elective_mode == CoursesLinking.ElectiveMode.PLAN_SLOT),
+        elective_group=None,
+    )
+
+
+def build_spec_study_plan_context(spec: ProgramSpecification, include_empty_req_rows: bool = False) -> dict:
+    """
+    بناء السياق الكامل للخطة الدراسية وهيكل البرنامج والمقررات الاختيارية
+    اعتماداً كلياً 100% على CoursesLinking داخل program_specs فقط.
+    """
+    all_cls = list(
+        CoursesLinking.objects.filter(program_specification_id=spec)
+        .select_related("domain_id", "pre_request", "course_request", "parent_elective_course")
+        .prefetch_related("course_id__reference_program_id")
+        .order_by("level_number", "semester_number", "order", "course_code", "pk")
+    )
+
+    plan_cls = [c for c in all_cls if c.elective_mode != CoursesLinking.ElectiveMode.ELECTIVE_OPTION]
+    options_by_parent_id: dict[int, list[CoursesLinking]] = defaultdict(list)
+    orphan_options: list[CoursesLinking] = []
+    for c in all_cls:
+        if c.elective_mode == CoursesLinking.ElectiveMode.ELECTIVE_OPTION:
+            if c.parent_elective_course_id:
+                options_by_parent_id[c.parent_elective_course_id].append(c)
+            else:
+                orphan_options.append(c)
+
+    offerings = [_make_offering_proxy(c) for c in plan_cls]
+
+    univ_req_list = []
+    univ_elec_list = []
+    fac_req_list = []
+    fac_elec_list = []
+    dept_req_list = []
+    dept_elec_list = []
+    prog_comp_list = []
+    prog_elec_slots_list = []
+    field_training_list = []
+    project_courses_list = []
+
+    elective_groups = []
+    elective_option_courses = []
+    prog_elec_list = []
+    slot_group_map: dict[int, int] = {}
+
+    for off in offerings:
         c = off.course
-        if c.pk not in seen:
-            seen.add(c.pk)
-            program_courses.append(c)
+        term_label = f"{c.level_number or 1}-{c.semester_number or 1}"
+        elec = is_spec_course_elective(c)
+
+        if c.course_nature == CoursesLinking.CourseNature.TRAINING:
+            field_training_list.append(_format_course_dict(c, len(field_training_list) + 1, term_label))
+            continue
+
+        if c.course_nature == CoursesLinking.CourseNature.PROJECT:
+            project_courses_list.append(_format_course_dict(c, len(project_courses_list) + 1, term_label))
+            continue
+
+        if c.elective_mode == CoursesLinking.ElectiveMode.PLAN_SLOT:
+            grp_num = len(elective_groups) + 1
+            slot_group_map[c.pk] = grp_num
+            opts = sorted(
+                options_by_parent_id.get(c.pk, []),
+                key=lambda x: (x.order_in_domain or 1, x.course_code or "", x.pk),
+            )
+            opt_dicts = []
+            for idx_opt, opt in enumerate(opts, start=1):
+                opt_term = f"{opt.level_number or c.level_number}-{opt.semester_number or c.semester_number}"
+                d_opt = _format_course_dict(opt, idx_opt, opt_term, group_num=grp_num)
+                opt_dicts.append(d_opt)
+                prog_elec_list.append({**d_opt, "no": len(prog_elec_list) + 1})
+                if opt not in elective_option_courses:
+                    elective_option_courses.append(opt)
+
+            slot_ch = _format_num(c.credit_hours)
+            slot_ar = c.final_course_name or f"مقرر اختياري ({grp_num})"
+            slot_en = c.english_name or f"Elective Course ({grp_num})"
+            slot_p = (c.practical_hours or 0) + (c.training_hours or 0)
+            elective_groups.append(
+                {
+                    "group_number": grp_num,
+                    "slot_course": c,
+                    "slot_code": c.course_code,
+                    "slot_name_ar": slot_ar,
+                    "slot_name_en": slot_en,
+                    "level_semester": term_label,
+                    "title_ar": f"المجموعة الاختيارية ({grp_num}) - {slot_ar}",
+                    "title_en": f"Elective Group ({grp_num}) - {slot_en}",
+                    "instruction_ar": f"يختار الطالب مقرراً واحداً فقط من هذه المجموعة ({slot_ch} ساعات معتمدة)",
+                    "instruction_en": f"Student selects one course from this group ({slot_ch} Credit Hours)",
+                    "courses": opt_dicts,
+                    "option_courses": opts,
+                    "count": len(opt_dicts),
+                    "required_credits": slot_ch,
+                    "required_l": c.lecture_hours or 0,
+                    "required_t": c.tutorial_hours or 0,
+                    "required_p": slot_p,
+                    "required_tr": c.training_hours or 0,
+                }
+            )
+
+        if c.course_source == CoursesLinking.CourseSource.UNIVERSITY:
+            target = univ_elec_list if elec else univ_req_list
+            target.append(_format_course_dict(c, len(target) + 1, term_label))
+        elif c.course_source == CoursesLinking.CourseSource.FACULTY:
+            target = fac_elec_list if elec else fac_req_list
+            target.append(_format_course_dict(c, len(target) + 1, term_label))
+        elif c.course_source == CoursesLinking.CourseSource.DEPARTMENT:
+            target = dept_elec_list if elec else dept_req_list
+            target.append(_format_course_dict(c, len(target) + 1, term_label))
+        else:
+            if elec:
+                slot_dict = _format_course_dict(
+                    c,
+                    len(prog_elec_slots_list) + 1,
+                    term_label,
+                    group_num=slot_group_map.get(c.pk),
+                )
+                prog_elec_slots_list.append(slot_dict)
+                if c.elective_mode != CoursesLinking.ElectiveMode.PLAN_SLOT:
+                    prog_elec_list.append({**slot_dict, "no": len(prog_elec_list) + 1})
+            else:
+                prog_comp_list.append(_format_course_dict(c, len(prog_comp_list) + 1, term_label))
+
+    univ_req_total = _calc_totals(univ_req_list)
+    univ_elec_total = _calc_totals(univ_elec_list)
+    fac_req_total = _calc_totals(fac_req_list)
+    fac_elec_total = _calc_totals(fac_elec_list)
+    dept_req_total = _calc_totals(dept_req_list)
+    dept_elec_total = _calc_totals(dept_elec_list)
+    prog_comp_total = _calc_totals(prog_comp_list)
+    prog_elec_total = _calc_totals(prog_elec_slots_list)
+    field_training_total = _calc_totals(field_training_list)
+    project_courses_total = _calc_totals(project_courses_list)
+
+    training_and_projects_total = {
+        "ch": _format_num(float(field_training_total["ch"]) + float(project_courses_total["ch"])),
+        "l": field_training_total["l"] + project_courses_total["l"],
+        "t": field_training_total["t"] + project_courses_total["t"],
+        "p": field_training_total["p"] + project_courses_total["p"],
+        "tr": field_training_total["tr"] + project_courses_total["tr"],
+    }
+
+    raw_structure = [
+        ("متطلبات الجامعة", "University Requirements", "إجباري", "Compulsory", len(univ_req_list), univ_req_total["ch"], True),
+        ("متطلبات الجامعة", "University Requirements", "اختياري", "Elective", len(univ_elec_list), univ_elec_total["ch"], len(univ_elec_list) > 0),
+        ("متطلبات الكلية", "Faculty Requirements", "إجباري", "Compulsory", len(fac_req_list), fac_req_total["ch"], True),
+        ("متطلبات الكلية", "Faculty Requirements", "اختياري", "Elective", len(fac_elec_list), fac_elec_total["ch"], len(fac_elec_list) > 0),
+        ("متطلبات القسم", "Department Requirements", "إجباري", "Compulsory", len(dept_req_list), dept_req_total["ch"], len(dept_req_list) > 0),
+        ("متطلبات القسم", "Department Requirements", "اختياري", "Elective", len(dept_elec_list), dept_elec_total["ch"], len(dept_elec_list) > 0),
+        ("متطلبات التخصص الإجبارية", "Program Compulsory Requirements", "إجباري", "Compulsory", len(prog_comp_list), prog_comp_total["ch"], True),
+        ("متطلبات التخصص الاختيارية", "Program Elective Requirements", "اختياري", "Elective", len(prog_elec_slots_list), prog_elec_total["ch"], True),
+        ("التدريب الميداني", "Field Training", "إجباري", "Compulsory", len(field_training_list), field_training_total["ch"], True),
+        ("مشاريع التخرج والبحث", "Graduation Research Projects", "إجباري", "Compulsory", len(project_courses_list), project_courses_total["ch"], True),
+    ]
+
+    program_structure_rows = []
+    for req_ar, req_en, type_ar, type_en, count, credits, has_default in raw_structure:
+        if not include_empty_req_rows and (not has_default or count == 0):
+            continue
+        program_structure_rows.append(
+            {
+                "no": len(program_structure_rows) + 1,
+                "req_name": req_ar,
+                "req_type": type_ar,
+                "req_ar": req_ar,
+                "req_en": req_en,
+                "type_ar": type_ar,
+                "type_en": type_en,
+                "count": count,
+                "credits": credits,
+            }
+        )
+
+    all_totals_courses = sum(r["count"] for r in program_structure_rows)
+    all_totals_ch_val = sum(float(r["credits"]) for r in program_structure_rows)
+    all_totals_ch = int(all_totals_ch_val) if all_totals_ch_val.is_integer() else round(all_totals_ch_val, 2)
+    total_prog_credits = float(all_totals_ch or spec.target_credit_hours or 0)
+
+    for r in program_structure_rows:
+        credits_val = float(r["credits"] or 0)
+        if total_prog_credits > 0 and credits_val > 0:
+            r["weight"] = f"{(credits_val / total_prog_credits * 100):.2f} %"
+        else:
+            r["weight"] = "0.00 %"
+
+    # توزيع المقررات على المستويات والفصول وبناء القائمة الموسّعة لخريطة المنهج وملحق 13 و 17
+    levels_data = defaultdict(lambda: defaultdict(list))
+    expanded_offerings = []
+    all_plan_and_option_courses = []
+    seen_all_ids: set[int] = set()
+    options_by_slot_id = {grp["slot_course"].pk: grp["option_courses"] for grp in elective_groups}
+
+    for off in offerings:
+        c = off.course
+        if c.pk not in seen_all_ids:
+            seen_all_ids.add(c.pk)
+            all_plan_and_option_courses.append(c)
         expanded_offerings.append(off)
 
-        if getattr(c, "elective_mode", "") == "plan_slot":
-            opts = list(
-                Course.objects.filter(
-                    elective_mode="elective_option",
-                    parent_elective_course=c,
-                )
-                .select_related("domain", "pre_request", "course_request", "parent_elective_course")
-                .order_by("order_in_domain", "course_code", "pk")
-            )
-            for opt in opts:
-                if opt.pk in seen:
-                    continue
-                seen.add(opt.pk)
-                program_courses.append(opt)
+        for opt_c in options_by_slot_id.get(c.pk, []):
+            if opt_c.pk not in seen_all_ids:
+                seen_all_ids.add(opt_c.pk)
+                all_plan_and_option_courses.append(opt_c)
                 expanded_offerings.append(
-                    SimpleNamespace(
-                        pk=None,
-                        id=None,
-                        study_plan=active_plan,
-                        course=opt,
-                        course_id=opt.pk,
-                        academic_level=off.academic_level,
-                        semester_number=off.semester_number,
-                        domain=opt.domain or off.domain,
-                        is_elective_option=True,
-                        parent_slot=c,
-                    )
+                    _make_offering_proxy(opt_c, is_elective_option=True, parent_slot=c)
                 )
 
-    return plan_offerings, expanded_offerings, program_courses
+        if c.elective_mode == CoursesLinking.ElectiveMode.PLAN_SLOT:
+            grp_num = slot_group_map.get(c.pk, 1)
+            off.prerequisite = (
+                _format_prereq(c)
+                if (c.pre_request_id or c.course_request_id)
+                else f"يختار الطالب مقرراً واحداً من ({c.final_course_name or f'اختياري {grp_num}'})"
+            )
+            off.is_elective_slot = True
+            off.elective_group = grp_num
 
+        levels_data[str(c.level_number or 1)][str(c.semester_number or 1)].append(off)
 
-def get_program_study_plan_data(program, spec=None):
-    """Return active StudyPlan context, offerings, and Course objects strictly for one program."""
-    active_plan = (
-        StudyPlan.objects.filter(academic_program_id=program)
-        .order_by("-is_active", "-pk")
-        .first()
-    )
-    if not active_plan:
-        return None, None, [], []
+    for orph in orphan_options:
+        if orph.pk not in seen_all_ids:
+            seen_all_ids.add(orph.pk)
+            all_plan_and_option_courses.append(orph)
+            expanded_offerings.append(_make_offering_proxy(orph, is_elective_option=True))
 
-    study_plan_ctx = build_study_plan_context(program)
-    raw_offerings = list(study_plan_ctx.get("offerings") or [])
-    if not raw_offerings:
-        raw_offerings = list(
-            CourseOffering.objects.filter(study_plan=active_plan)
-            .select_related("course", "academic_level", "domain")
-            .order_by("academic_level__level_number", "semester_number", "course__course_code")
+    level_names_ar = {
+        "1": "المستوى الأول (First Year)",
+        "2": "المستوى الثاني (Second Year)",
+        "3": "المستوى الثالث (Third Year)",
+        "4": "المستوى الرابع (Fourth Year)",
+        "5": "المستوى الخامس (Fifth Year)",
+        "6": "المستوى السادس (Sixth Year)",
+    }
+    sem_names_ar = {
+        "1": "الفصل الدراسي الأول (First Semester)",
+        "2": "الفصل الدراسي الثاني (Second Semester)",
+    }
+
+    structured_levels = []
+    for lvl_idx in sorted(levels_data.keys()):
+        semesters = []
+        for sem_idx in sorted(levels_data[lvl_idx].keys()):
+            items = levels_data[lvl_idx][sem_idx]
+            total_credits_val = sum(float(item.course.credit_hours or 0) for item in items)
+            total_credits = (
+                int(total_credits_val) if total_credits_val.is_integer() else round(total_credits_val, 2)
+            )
+            semesters.append(
+                {
+                    "semester_number": sem_idx,
+                    "semester_name": sem_names_ar.get(str(sem_idx), f"الفصل {sem_idx}"),
+                    "items": items,
+                    "total_credits": total_credits,
+                    "total_lectures": sum(item.course.lecture_hours or 0 for item in items),
+                    "total_tutorials": sum(item.course.tutorial_hours or 0 for item in items),
+                    "total_practicals": sum(item.p_hours for item in items),
+                    "total_trainings": sum(item.course.training_hours or 0 for item in items),
+                }
+            )
+        structured_levels.append(
+            {
+                "level_number": lvl_idx,
+                "level_name": level_names_ar.get(str(lvl_idx), f"المستوى {lvl_idx}"),
+                "semesters": semesters,
+            }
         )
-    plan_offerings, expanded_offerings, program_courses = _expand_plan_and_option_offerings(
-        active_plan, raw_offerings
-    )
-    if isinstance(study_plan_ctx, dict):
-        study_plan_ctx["offerings"] = plan_offerings
-        study_plan_ctx["all_plan_and_option_offerings"] = expanded_offerings
-        study_plan_ctx["all_plan_and_option_courses"] = program_courses
-    return active_plan, study_plan_ctx, plan_offerings, program_courses
+
+    return {
+        "study_plan": SimpleNamespace(
+            study_name=f"الخطة الدراسية — الإصدار v{spec.version_number}",
+            start_year=spec.academic_year or "",
+            total_credit_hours=spec.compute_total_credit_hours(),
+            is_active=spec.is_active,
+        ),
+        "offerings": offerings,
+        "all_plan_and_option_offerings": expanded_offerings,
+        "plan_courses": plan_cls,
+        "elective_option_courses": elective_option_courses,
+        "all_plan_and_option_courses": all_plan_and_option_courses,
+        "structured_levels": structured_levels,
+        "program_structure_rows": program_structure_rows,
+        "all_totals_courses": all_totals_courses,
+        "all_totals_ch": all_totals_ch,
+        "total_prog_credits": total_prog_credits,
+        "training_and_projects_total": training_and_projects_total,
+        "univ_req_list": univ_req_list,
+        "univ_req_total": univ_req_total,
+        "univ_elec_list": univ_elec_list,
+        "univ_elec_total": univ_elec_total,
+        "fac_req_list": fac_req_list,
+        "fac_req_total": fac_req_total,
+        "fac_elec_list": fac_elec_list,
+        "fac_elec_total": fac_elec_total,
+        "dept_req_list": dept_req_list,
+        "dept_req_total": dept_req_total,
+        "dept_elec_list": dept_elec_list,
+        "dept_elec_total": dept_elec_total,
+        "prog_comp_list": prog_comp_list,
+        "prog_comp_total": prog_comp_total,
+        "prog_elec_list": prog_elec_list,
+        "prog_elec_slots_list": prog_elec_slots_list,
+        "prog_elec_total": prog_elec_total,
+        "elective_groups": elective_groups,
+        "field_training_list": field_training_list,
+        "field_training_total": field_training_total,
+        "project_courses_list": project_courses_list,
+        "project_courses_total": project_courses_total,
+    }
 
 
 def _format_ref_label(ref):
@@ -162,8 +474,49 @@ def _format_ref_label(ref):
     return f"{title} ({type_label})"
 
 
-def get_grouped_reference_options(spec):
-    """Build single-spec ReferenceProgram groups and cascading JSON for UI dropdowns."""
+def get_consumed_reference_maps(spec: ProgramSpecification) -> dict:
+    """
+    حصر العناصر المرجعية التي سبق استخدامها في صياغة الأهداف أو المخرجات أو المقررات لهذا الإصدار،
+    ليتم إخفاؤها تلقائياً من قائمة الخيارات عند إنشاء العنصر التالي (مع إمكانية إظهارها اختيارياً).
+    """
+    used_obj_map: dict[int, list[str]] = defaultdict(list)
+    for olm in ObjectivesLinkingMapping.objects.filter(
+        program_specification_id=spec
+    ).prefetch_related("reference_Objective_id"):
+        lbl = olm.objective_code or f"PO#{olm.pk}"
+        for ro in olm.reference_Objective_id.all():
+            used_obj_map[ro.pk].append(lbl)
+
+    used_lo_map: dict[int, list[str]] = defaultdict(list)
+    for lol in LearningOutcomesLinkingMapping.objects.filter(
+        program_specification_id=spec
+    ).prefetch_related("course_id"):
+        lbl = lol.plo_code or f"PILO#{lol.pk}"
+        for lo in lol.course_id.all():
+            used_lo_map[lo.pk].append(lbl)
+
+    used_course_map: dict[int, list[str]] = defaultdict(list)
+    for cl in CoursesLinking.objects.filter(
+        program_specification_id=spec
+    ).prefetch_related("course_id"):
+        lbl = cl.course_code or cl.final_course_name or f"C#{cl.pk}"
+        for rc in cl.course_id.all():
+            used_course_map[rc.pk].append(lbl)
+
+    return {
+        "used_ref_obj_map": dict(used_obj_map),
+        "used_ref_lo_map": dict(used_lo_map),
+        "used_ref_course_map": dict(used_course_map),
+    }
+
+
+def get_grouped_reference_options(spec: ProgramSpecification) -> dict:
+    """Build single-spec ReferenceProgram groups with consumed-item annotations."""
+    consumed = get_consumed_reference_maps(spec)
+    used_obj_map = consumed["used_ref_obj_map"]
+    used_lo_map = consumed["used_ref_lo_map"]
+    used_course_map = consumed["used_ref_course_map"]
+
     refs = list(
         ReferenceProgram.objects.filter(program_specification_id=spec)
         .prefetch_related(
@@ -179,6 +532,13 @@ def get_grouped_reference_options(spec):
     ref_courses_grouped = []
     cascade_payload = {}
 
+    total_ref_objs = 0
+    used_ref_objs_count = 0
+    total_ref_los = 0
+    used_ref_los_count = 0
+    total_ref_courses = 0
+    used_ref_courses_count = 0
+
     for ref in refs:
         label = _format_ref_label(ref)
         ref.display_label = label
@@ -187,19 +547,67 @@ def get_grouped_reference_options(spec):
         los = list(ref.learning_outcomes.all().order_by("pilos_type", "outcome_code", "pk"))
         rcourses = list(ref.course_reference_program.all().order_by("course_name", "pk"))
 
+        for o in objs:
+            o.used_in = used_obj_map.get(o.pk, [])
+            o.is_consumed = bool(o.used_in)
+            total_ref_objs += 1
+            if o.is_consumed:
+                used_ref_objs_count += 1
+
+        for lo in los:
+            lo.used_in = used_lo_map.get(lo.pk, [])
+            lo.is_consumed = bool(lo.used_in)
+            total_ref_los += 1
+            if lo.is_consumed:
+                used_ref_los_count += 1
+
+        for rc in rcourses:
+            rc.used_in = used_course_map.get(rc.pk, [])
+            rc.is_consumed = bool(rc.used_in)
+            total_ref_courses += 1
+            if rc.is_consumed:
+                used_ref_courses_count += 1
+
         if objs:
-            ref_objectives_grouped.append({"ref": ref, "label": label, "items": objs})
+            avail_cnt = sum(1 for o in objs if not o.is_consumed)
+            ref_objectives_grouped.append(
+                {
+                    "ref": ref,
+                    "label": label,
+                    "items": objs,
+                    "available_count": avail_cnt,
+                    "used_count": len(objs) - avail_cnt,
+                }
+            )
         if los:
-            ref_outcomes_grouped.append({"ref": ref, "label": label, "items": los})
+            avail_cnt = sum(1 for lo in los if not lo.is_consumed)
+            ref_outcomes_grouped.append(
+                {
+                    "ref": ref,
+                    "label": label,
+                    "items": los,
+                    "available_count": avail_cnt,
+                    "used_count": len(los) - avail_cnt,
+                }
+            )
         if rcourses:
-            ref_courses_grouped.append({"ref": ref, "label": label, "items": rcourses})
+            avail_cnt = sum(1 for rc in rcourses if not rc.is_consumed)
+            ref_courses_grouped.append(
+                {
+                    "ref": ref,
+                    "label": label,
+                    "items": rcourses,
+                    "available_count": avail_cnt,
+                    "used_count": len(rcourses) - avail_cnt,
+                }
+            )
 
         cascade_payload[str(ref.pk)] = {
             "id": ref.pk,
             "label": label,
             "reference_type": ref.reference_type,
             "objectives": [
-                {"id": o.pk, "order": o.objective_order, "text": o.objective_text}
+                {"id": o.pk, "order": o.objective_order, "text": o.objective_text, "consumed": o.is_consumed}
                 for o in objs
             ],
             "outcomes": [
@@ -208,6 +616,7 @@ def get_grouped_reference_options(spec):
                     "code": lo.outcome_code or "",
                     "pilos_type": lo.pilos_type,
                     "text": lo.outcome_text,
+                    "consumed": lo.is_consumed,
                 }
                 for lo in los
             ],
@@ -217,6 +626,7 @@ def get_grouped_reference_options(spec):
                     "name": rc.course_name,
                     "type": rc.courses_types,
                     "hours": rc.theory_hours + rc.practical_hours + rc.training_hours,
+                    "consumed": rc.is_consumed,
                 }
                 for rc in rcourses
             ],
@@ -231,136 +641,151 @@ def get_grouped_reference_options(spec):
         "ref_outcomes_grouped": ref_outcomes_grouped,
         "ref_courses_grouped": ref_courses_grouped,
         "ref_cascade_json": json.dumps(cascade_payload, ensure_ascii=False),
+        "ref_pool_stats": {
+            "obj_total": total_ref_objs,
+            "obj_used": used_ref_objs_count,
+            "obj_available": total_ref_objs - used_ref_objs_count,
+            "lo_total": total_ref_los,
+            "lo_used": used_ref_los_count,
+            "lo_available": total_ref_los - used_ref_los_count,
+            "course_total": total_ref_courses,
+            "course_used": used_ref_courses_count,
+            "course_available": total_ref_courses - used_ref_courses_count,
+        },
+        **consumed,
     }
 
 
-def build_pilo_po_matrix(program, pilos=None, prog_objs=None):
-    """Build PILO x PO matrix rows scoped strictly to one AcademicProgram."""
+def build_pilo_po_matrix(spec: ProgramSpecification, pilos=None, prog_objs=None):
+    """Build PILO x PO matrix strictly from program_specs models."""
     if pilos is None:
         pilos = list(
-            ProgramPILOs.objects.filter(academic_program_id=program)
-            .prefetch_related("objectives")
-            .order_by("pilos_type", "plo_code", "pk")
+            LearningOutcomesLinkingMapping.objects.filter(program_specification_id=spec).order_by(
+                "pilos_type", "plo_code", "pk"
+            )
         )
     if prog_objs is None:
         prog_objs = list(
-            ProgramObjective.objects.filter(academic_program_id=program).order_by(
-                "order", "objective_id", "pk"
-            )
+            ObjectivesLinkingMapping.objects.filter(program_specification_id=spec)
+            .prefetch_related("learning_outcomes_linking_id")
+            .order_by("order", "objective_code", "pk")
         )
+
+    olm_lol_map = {
+        po.pk: {l.pk for l in po.learning_outcomes_linking_id.all()} for po in prog_objs
+    }
 
     rows = []
     for p in pilos:
-        linked_ids = {po.pk for po in p.objectives.all()}
+        linked_po_ids = {po.pk for po in prog_objs if p.pk in olm_lol_map.get(po.pk, set())}
         cells = [
-            {"po": po, "po_id": po.pk, "mapped": po.pk in linked_ids, "checked": po.pk in linked_ids}
+            {
+                "po": po,
+                "po_id": po.pk,
+                "olm": po,
+                "olm_id": po.pk,
+                "mapped": po.pk in linked_po_ids,
+                "checked": po.pk in linked_po_ids,
+            }
             for po in prog_objs
         ]
         rows.append(
             {
                 "pilo": p,
-                "linked_po_ids": linked_ids,
-                "linked_pos": [po for po in prog_objs if po.pk in linked_ids],
+                "lol": p,
+                "linked_po_ids": linked_po_ids,
+                "linked_pos": [po for po in prog_objs if po.pk in linked_po_ids],
                 "cells": cells,
             }
         )
     return rows
 
 
-def build_ga_pilo_matrix(spec, program, grad_attrs=None, pilos=None):
-    """Build GA x PILO matrix using GraduateSpecification.pilos with fallback to derived PILOs."""
-    if grad_attrs is None:
-        grad_attrs = list(
-            GraduateAttribute.objects.filter(academic_program_id=program).order_by(
-                "order", "attribute_code", "pk"
-            )
+def build_ga_pilo_matrix(spec: ProgramSpecification, grad_specs=None, pilos=None):
+    """Build GA x PILO matrix strictly from GraduateSpecification & LearningOutcomesLinkingMapping."""
+    if grad_specs is None:
+        grad_specs = list(
+            GraduateSpecification.objects.filter(program_specification_id=spec)
+            .prefetch_related("learning_outcomes_linking_id")
+            .order_by("order", "attribute_code", "pk")
         )
     if pilos is None:
         pilos = list(
-            ProgramPILOs.objects.filter(academic_program_id=program).order_by(
+            LearningOutcomesLinkingMapping.objects.filter(program_specification_id=spec).order_by(
                 "pilos_type", "plo_code", "pk"
             )
         )
 
-    pilo_by_code = {p.plo_code: p for p in pilos}
-    gs_list = list(
-        GraduateSpecification.objects.filter(program_specification_id=spec)
-        .select_related("graduate_attribute")
-        .prefetch_related("pilos", "learning_outcomes_linking_id__program_pilo")
-        .order_by("order", "pk")
-    )
-    gs_by_ga_id = {gs.graduate_attribute_id: gs for gs in gs_list if gs.graduate_attribute_id}
-    gs_by_title = {gs.title.strip(): gs for gs in gs_list if gs.title}
-
     rows = []
-    for ga in grad_attrs:
-        gs = gs_by_ga_id.get(ga.pk) or gs_by_title.get((ga.attribute_name or "").strip())
-        linked_pilo_ids = set()
-        if gs:
-            linked_pilo_ids.update(
-                p.pk for p in gs.pilos.all() if p.academic_program_id_id == program.pk
-            )
-            if not linked_pilo_ids:
-                for dp in gs.learning_outcomes_linking_id.all():
-                    if dp.program_pilo_id:
-                        linked_pilo_ids.add(dp.program_pilo_id)
-                    elif dp.plo_code and dp.plo_code in pilo_by_code:
-                        linked_pilo_ids.add(pilo_by_code[dp.plo_code].pk)
+    for idx, gs in enumerate(grad_specs, start=1):
+        code_lbl = gs.attribute_code or f"GA{idx}"
+        linked_ids = {l.pk for l in gs.learning_outcomes_linking_id.all()}
+        ga_proxy = SimpleNamespace(
+            pk=gs.pk,
+            id=gs.pk,
+            attribute_code=code_lbl,
+            attribute_name=gs.title,
+            description=gs.description or "",
+        )
         cells = [
             {
                 "pilo": p,
+                "lol": p,
                 "pilo_id": p.pk,
+                "lol_id": p.pk,
                 "pilo_code": p.plo_code,
-                "mapped": p.pk in linked_pilo_ids,
-                "checked": p.pk in linked_pilo_ids,
+                "mapped": p.pk in linked_ids,
+                "checked": p.pk in linked_ids,
             }
             for p in pilos
         ]
         rows.append(
             {
-                "ga": ga,
+                "ga": ga_proxy,
                 "gs": gs,
-                "linked_pilo_ids": linked_pilo_ids,
-                "linked_pilos": [p for p in pilos if p.pk in linked_pilo_ids],
+                "code": code_lbl,
+                "linked_pilo_ids": linked_ids,
+                "linked_pilos": [p for p in pilos if p.pk in linked_ids],
                 "cells": cells,
             }
         )
     return rows
 
 
-def build_pilo_strategy_matrix(spec, program, pilos=None):
-    """Build PILO x (TeachingStrategy, AssessmentStrategy) rows and domain-level summaries."""
+def build_pilo_strategy_matrix(spec: ProgramSpecification, pilos=None):
+    """Build PILO x (SpecTeachingStrategy, SpecAssessmentStrategy) strictly inside program_specs."""
     if pilos is None:
         pilos = list(
-            ProgramPILOs.objects.filter(academic_program_id=program).order_by(
+            LearningOutcomesLinkingMapping.objects.filter(program_specification_id=spec).order_by(
                 "pilos_type", "plo_code", "pk"
             )
         )
     teaching_strategies = list(
-        TeachingStrategy.objects.filter(academic_program_id=program).order_by("order", "pk")
+        SpecTeachingStrategy.objects.filter(program_specification=spec).order_by("order", "pk")
     )
     assessment_strategies = list(
-        AssessmentStrategy.objects.filter(academic_program_id=program).order_by("order", "pk")
+        SpecAssessmentStrategy.objects.filter(program_specification=spec).order_by("order", "pk")
     )
     alignments = {
-        a.pilo_id: a
+        a.pilo_linking_id: a
         for a in PILOStrategyAlignment.objects.filter(
-            program_specification=spec
-        ).prefetch_related("teaching_strategies", "assessment_strategies")
+            program_specification=spec, pilo_linking__isnull=False
+        ).prefetch_related("spec_teaching_strategies", "spec_assessment_strategies")
     }
 
     rows = []
     by_domain = defaultdict(lambda: {"pilos": [], "teaching": {}, "assessment": {}})
     for p in pilos:
         al = alignments.get(p.pk)
-        t_list = list(al.teaching_strategies.all()) if al else []
-        a_list = list(al.assessment_strategies.all()) if al else []
+        t_list = list(al.spec_teaching_strategies.all()) if al else []
+        a_list = list(al.spec_assessment_strategies.all()) if al else []
         t_ids = {t.pk for t in t_list}
         a_ids = {a.pk for a in a_list}
 
         rows.append(
             {
                 "pilo": p,
+                "lol": p,
                 "alignment": al,
                 "teaching_ids": t_ids,
                 "assessment_ids": a_ids,
@@ -376,7 +801,7 @@ def build_pilo_strategy_matrix(spec, program, pilos=None):
             }
         )
 
-        dom_bucket = by_domain[p.pilos_type]
+        dom_bucket = by_domain[p.domain_code]
         dom_bucket["pilos"].append(p)
         for ts in t_list:
             dom_bucket["teaching"][ts.pk] = ts
@@ -384,7 +809,7 @@ def build_pilo_strategy_matrix(spec, program, pilos=None):
             dom_bucket["assessment"][as_.pk] = as_
 
     domain_groups = []
-    for dtype, dlabel in ProgramPILOs.PILOsType.choices:
+    for dtype, dlabel in SpecPILOsType.choices:
         bucket = by_domain.get(dtype)
         if bucket and bucket["pilos"]:
             domain_groups.append(
@@ -405,31 +830,50 @@ def build_pilo_strategy_matrix(spec, program, pilos=None):
     }
 
 
-def build_curriculum_map_matrix(program, offerings, courses, pilos):
-    """Build normalized I/M/A Curriculum Map rows and per-PILO coverage summaries."""
-    course_ids = [c.pk for c in courses]
-    pilo_ids = [p.pk for p in pilos]
+def build_curriculum_map_matrix(spec: ProgramSpecification, offerings, pilos):
+    """Build normalized I / P / M/A Curriculum Map strictly from CoursesLinking & LearningOutcomesLinkingMapping."""
+    cl_ids = [off.course_id for off in offerings if off.course_id]
+    lol_ids = [p.pk for p in pilos]
     mappings = list(
         MappingPILOsWithCourse.objects.filter(
-            course_id__in=course_ids, pilo_id__in=pilo_ids
-        ).select_related("course", "pilo")
+            courses_linking_id_id__in=cl_ids,
+            learning_outcomes_linking_id_id__in=lol_ids,
+        )
     )
 
-    cell_lookup = {}
+    cell_lookup: dict[tuple[int, int], str] = {}
     pilo_counts = {
-        p.pk: {"pilo": p, "I": 0, "M": 0, "A": 0, "total": 0, "has_advanced": False}
+        p.pk: {
+            "pilo": p,
+            "lol": p,
+            "I": 0,
+            "P": 0,
+            "MA": 0,
+            "M/A": 0,
+            "M": 0,
+            "A": 0,
+            "total": 0,
+            "has_advanced": False,
+        }
         for p in pilos
     }
     for mp in mappings:
         code = normalize_coverage_code(mp.level)
         if not code:
             continue
-        cell_lookup[(mp.course_id, mp.pilo_id)] = code
-        bucket = pilo_counts.get(mp.pilo_id)
+        cell_lookup[(mp.courses_linking_id_id, mp.learning_outcomes_linking_id_id)] = code
+        bucket = pilo_counts.get(mp.learning_outcomes_linking_id_id)
         if bucket:
-            bucket[code] += 1
             bucket["total"] += 1
-            if code == "A":
+            if code == "I":
+                bucket["I"] += 1
+            elif code == "P":
+                bucket["P"] += 1
+                bucket["M"] += 1
+            elif code == "M/A":
+                bucket["MA"] += 1
+                bucket["M/A"] += 1
+                bucket["A"] += 1
                 bucket["has_advanced"] = True
 
     rows = []
@@ -439,7 +883,16 @@ def build_curriculum_map_matrix(program, offerings, courses, pilos):
         for p in pilos:
             code = cell_lookup.get((off.course_id, p.pk), "")
             mapping_dict[p.pk] = code
-            cells.append({"pilo": p, "pilo_id": p.pk, "code": code})
+            cells.append(
+                {
+                    "pilo": p,
+                    "lol": p,
+                    "pilo_id": p.pk,
+                    "lol_id": p.pk,
+                    "domain_code": p.domain_code,
+                    "code": code,
+                }
+            )
         rows.append(
             {
                 "offering": off,
@@ -455,14 +908,14 @@ def build_curriculum_map_matrix(program, offerings, courses, pilos):
     }
 
 
-def _classify_course_category_label(course) -> str:
-    nature = (getattr(course, "course_nature", "course") or "course").strip()
+def _classify_course_category_label(cl) -> str:
+    nature = (getattr(cl, "course_nature", "course") or "course").strip()
     if nature == "training":
         return "التدريب الميداني"
     if nature == "project":
         return "مشاريع التخرج والبحث"
 
-    source = (getattr(course, "course_source", "program") or "program").strip()
+    source = (getattr(cl, "course_source", "program") or "program").strip()
     if source == "university":
         return "متطلبات الجامعة"
     if source == "faculty":
@@ -470,26 +923,59 @@ def _classify_course_category_label(course) -> str:
     if source == "department":
         return "متطلبات القسم"
 
-    is_elec = bool(
-        getattr(course, "is_elective_course", False)
-        or getattr(course, "course_type", "") == "elective"
-        or getattr(course, "elective_mode", "") == "plan_slot"
-    )
-    return "متطلبات التخصص (اختياري)" if is_elec else "متطلبات التخصص (إجباري)"
+    return "متطلبات التخصص (اختياري)" if is_spec_course_elective(cl) else "متطلبات التخصص (إجباري)"
 
 
 def build_credit_distribution_matrix(study_plan_ctx):
-    """Build 8-semester Credit Hours distribution by Course category (Section 18)."""
+    """Build dynamic semester Credit Hours distribution by Course category (supports Levels 1..6)."""
+    level_ar_names = {
+        1: "المستوى الأول",
+        2: "المستوى الثاني",
+        3: "المستوى الثالث",
+        4: "المستوى الرابع",
+        5: "المستوى الخامس",
+        6: "المستوى السادس",
+    }
+
     if not study_plan_ctx:
-        return {"rows": [], "sem_totals": [0] * 8, "grand_total": 0}
+        default_levels = [
+            {"level_number": lvl_i, "label": level_ar_names[lvl_i]} for lvl_i in range(1, 5)
+        ]
+        default_sem_headers = [f"م{lvl_i}-ف{sem_i}" for lvl_i in range(1, 5) for sem_i in (1, 2)]
+        return {
+            "rows": [],
+            "sem_totals": [0] * 8,
+            "grand_total": 0,
+            "max_level": 4,
+            "num_slots": 8,
+            "level_headers": default_levels,
+            "semester_headers": default_sem_headers,
+        }
+
+    max_level = 4
+    for lvl in study_plan_ctx.get("structured_levels", []):
+        try:
+            lnum = int(lvl["level_number"])
+            if lnum > max_level:
+                max_level = lnum
+        except (TypeError, ValueError):
+            pass
+    max_level = min(6, max(4, max_level))
+    num_slots = max(8, max_level * 2)
 
     sem_slots = []
     for lvl in study_plan_ctx.get("structured_levels", []):
-        lnum = int(lvl["level_number"])
+        try:
+            lnum = int(lvl["level_number"])
+        except (TypeError, ValueError):
+            continue
         for s in lvl.get("semesters", []):
-            snum = int(s["semester_number"])
+            try:
+                snum = int(s["semester_number"])
+            except (TypeError, ValueError):
+                continue
             slot_idx = (lnum - 1) * 2 + (snum - 1)
-            if 0 <= slot_idx < 8:
+            if 0 <= slot_idx < num_slots:
                 sem_slots.append((slot_idx, s))
 
     categories_order = [
@@ -501,29 +987,29 @@ def build_credit_distribution_matrix(study_plan_ctx):
         "التدريب الميداني",
         "مشاريع التخرج والبحث",
     ]
-    matrix = {cat: [Decimal("0")] * 8 for cat in categories_order}
+    matrix = {cat: [Decimal("0")] * num_slots for cat in categories_order}
 
     for slot_idx, sem_data in sem_slots:
         for item in sem_data.get("items", []):
             c = getattr(item, "course", None)
-            if c is None or getattr(c, "elective_mode", "") == "elective_option":
+            if c is None or getattr(c, "elective_mode", "") == CoursesLinking.ElectiveMode.ELECTIVE_OPTION:
                 continue
             cat = _classify_course_category_label(c)
             if cat not in matrix:
-                matrix[cat] = [Decimal("0")] * 8
+                matrix[cat] = [Decimal("0")] * num_slots
                 categories_order.append(cat)
             ch = Decimal(str(getattr(c, "credit_hours", 0) or 0))
             matrix[cat][slot_idx] += ch
 
     grand_total = sum((sum(vals) for vals in matrix.values()), Decimal("0"))
     rows = []
-    sem_totals = [Decimal("0")] * 8
+    sem_totals = [Decimal("0")] * num_slots
     for cat in categories_order:
         vals = matrix[cat]
         row_total = sum(vals, Decimal("0"))
         if row_total == 0:
             continue
-        for i in range(8):
+        for i in range(num_slots):
             sem_totals[i] += vals[i]
         pct = round(float(row_total / grand_total * Decimal("100")), 1) if grand_total else 0.0
         rows.append(
@@ -535,15 +1021,77 @@ def build_credit_distribution_matrix(study_plan_ctx):
             }
         )
 
+    level_headers = [
+        {"level_number": lvl_i, "label": level_ar_names.get(lvl_i, f"المستوى {lvl_i}")}
+        for lvl_i in range(1, max_level + 1)
+    ]
+    semester_headers = [
+        f"م{lvl_i}-ف{sem_i}"
+        for lvl_i in range(1, max_level + 1)
+        for sem_i in (1, 2)
+    ]
+
     return {
         "rows": rows,
         "sem_totals": [int(v) if v == int(v) else float(v) for v in sem_totals],
         "grand_total": int(grand_total) if grand_total == int(grand_total) else float(grand_total),
+        "max_level": max_level,
+        "num_slots": num_slots,
+        "level_headers": level_headers,
+        "semester_headers": semester_headers,
     }
 
 
-def enrich_program_spec_context(context, spec):
-    """Add single-program scoped alignments, strategies, and Section 13/18 tables to context."""
+def get_scoped_preparation_team_qs(spec: ProgramSpecification):
+    """حصر أعضاء لجنة التوصيف المتاحين ضمن نطاق كلية/قسم البرنامج (+ المختارين مسبقاً)."""
+    from django.db.models import Q
+
+    from academic_structure.models import AcademicUnit
+    from program_specs.services.workflow_permissions import get_unit_subtree_ids
+
+    program = spec.academic_program_id
+    unit = getattr(program, "academic_unit_id", None) if program else None
+    faculty = (
+        unit.parent_unit_id
+        if (
+            unit
+            and unit.parent_unit_id_id
+            and unit.parent_unit_id.unit_type_2 == AcademicUnit.UnitType2.FACULTY
+        )
+        else None
+    )
+    scope_root = faculty or unit
+    selected_ids = list(spec.preparation_team.values_list("pk", flat=True))
+
+    if scope_root is None:
+        if selected_ids:
+            return (
+                AcademicStaff.objects.filter(pk__in=selected_ids)
+                .select_related("academic_unit")
+                .order_by("full_name")
+            )
+        return AcademicStaff.objects.none()
+
+    allowed_unit_ids = get_unit_subtree_ids(scope_root)
+    q = Q(
+        academic_unit_id__in=allowed_unit_ids,
+        registration_status=AcademicStaff.RegistrationStatus.APPROVED,
+    )
+    if selected_ids:
+        q |= Q(pk__in=selected_ids)
+    return (
+        AcademicStaff.objects.filter(q)
+        .select_related("academic_unit")
+        .distinct()
+        .order_by("full_name")
+    )
+
+
+def enrich_program_spec_context(context: dict, spec: ProgramSpecification) -> dict:
+    """
+    بناء السياق الموحّد لإصدار وثيقة التوصيف (100% من جداول program_specs فقط؛
+    لا يستورد أي أهداف أو مخرجات أو مقررات أو مجالات أو استراتيجيات أو سياسات من academic_structure).
+    """
     program = spec.academic_program_id
     unit = getattr(program, "academic_unit_id", None)
     faculty = unit.parent_unit_id if unit else None
@@ -554,88 +1102,100 @@ def enrich_program_spec_context(context, spec):
         context["faculty"] = faculty
     if not context.get("univ"):
         context["univ"] = univ
-    active_plan, study_plan_ctx, offerings, program_courses = get_program_study_plan_data(
-        program, spec
-    )
-    expanded_offerings = (
-        study_plan_ctx.get("all_plan_and_option_offerings", offerings)
-        if isinstance(study_plan_ctx, dict)
-        else offerings
-    )
-    if study_plan_ctx:
-        context["structured_levels"] = study_plan_ctx["structured_levels"]
-        context["elective_groups"] = study_plan_ctx["elective_groups"]
-        context["total_prog_credits"] = study_plan_ctx["total_prog_credits"]
-        context["program_structure_rows"] = study_plan_ctx.get("program_structure_rows", [])
-        context["all_totals_courses"] = study_plan_ctx.get("all_totals_courses", 0)
-        context["all_totals_ch"] = study_plan_ctx.get("all_totals_ch", 0)
-    context["active_plan"] = active_plan
-    context["offerings"] = offerings
-    context["all_plan_and_option_offerings"] = expanded_offerings
+
+    study_plan_ctx = build_spec_study_plan_context(spec)
+    offerings = study_plan_ctx["offerings"]
+    expanded_offerings = study_plan_ctx["all_plan_and_option_offerings"]
+    program_courses = study_plan_ctx["all_plan_and_option_courses"]
+
+    context.update(study_plan_ctx)
+    context["active_plan"] = study_plan_ctx["study_plan"]
     context["program_courses"] = program_courses
     context["annex17_courses"] = program_courses
 
-    prog_objs = list(
-        ProgramObjective.objects.filter(academic_program_id=program).order_by(
-            "order", "objective_id", "pk"
+    obj_alignments = list(
+        ObjectivesLinkingMapping.objects.filter(program_specification_id=spec)
+        .prefetch_related(
+            "reference_Objective_id__reference_program_id",
+            "learning_outcomes_linking_id",
         )
+        .order_by("order", "objective_code", "pk")
     )
-    pilos = list(
-        ProgramPILOs.objects.filter(academic_program_id=program)
-        .prefetch_related("objectives")
+    pilo_alignments = list(
+        LearningOutcomesLinkingMapping.objects.filter(program_specification_id=spec)
+        .prefetch_related("course_id__reference_program_id")
         .order_by("pilos_type", "plo_code", "pk")
     )
-    grad_attrs = list(
-        GraduateAttribute.objects.filter(academic_program_id=program).order_by(
-            "order", "attribute_code", "pk"
-        )
+    course_alignments = list(
+        CoursesLinking.objects.filter(program_specification_id=spec)
+        .select_related("domain_id", "pre_request", "course_request", "parent_elective_course")
+        .prefetch_related("course_id__reference_program_id")
+        .order_by("level_number", "semester_number", "order", "course_code", "pk")
     )
-    domains = list(
-        Domain.objects.filter(academic_program_id=program).order_by("order", "pk")
+    grad_specs = list(
+        GraduateSpecification.objects.filter(program_specification_id=spec)
+        .prefetch_related("learning_outcomes_linking_id")
+        .order_by("order", "attribute_code", "pk")
+    )
+    spec_domains = list(
+        SpecDomain.objects.filter(program_specification=spec).order_by("order", "theme_code", "pk")
     )
 
-    context["prog_objectives"] = prog_objs
-    context["pilos"] = pilos
-    context["grad_attributes"] = grad_attrs
-    context["program_domains"] = domains
+    # حساب عدد المقررات المسكنة في كل مجال علمي (لعرض X/9 في الواجهة)
+    dom_course_counts: dict[int, int] = defaultdict(int)
+    for cl in course_alignments:
+        if cl.domain_id_id and cl.elective_mode != CoursesLinking.ElectiveMode.PLAN_SLOT:
+            dom_course_counts[cl.domain_id_id] += 1
+    for dom in spec_domains:
+        dom.courses_count = dom_course_counts.get(dom.pk, 0)
+        dom.is_full = dom.courses_count >= 9
+
+    context["obj_alignments"] = obj_alignments
+    context["pilo_alignments"] = pilo_alignments
+    context["course_alignments"] = course_alignments
+    context["grad_specifications"] = grad_specs
+
+    # أسماء توافقية للقوالب والوثائق — كلها تقرأ من program_specs فقط!
+    context["prog_objectives"] = obj_alignments
+    context["pilos"] = pilo_alignments
+    context["grad_attributes"] = [
+        SimpleNamespace(
+            pk=gs.pk,
+            id=gs.pk,
+            attribute_code=gs.attribute_code or f"GA{idx}",
+            attribute_name=gs.title,
+            description=gs.description or "",
+        )
+        for idx, gs in enumerate(grad_specs, start=1)
+    ]
+    context["program_domains"] = spec_domains
+    context["spec_domains"] = spec_domains
+    context["ref_domains"] = spec_domains
+
     context["program_grading_scales"] = list(
-        ProgramGradingScale.objects.filter(academic_program_id=program).order_by(
+        SpecGradingScale.objects.filter(program_specification=spec).order_by(
             "-min_score", "order", "pk"
         )
     )
     context["program_policies"] = list(
-        ProgramPolicy.objects.filter(academic_program_id=program).order_by("order", "pk")
+        SpecProgramPolicy.objects.filter(program_specification=spec).order_by("order", "pk")
     )
-    context["effective_passing_grade"] = program.get_effective_passing_grade()
+    context["facilities_required"] = list(
+        SpecFacilityRequired.objects.filter(program_specification=spec).order_by("order", "pk")
+    )
+    context["program_assessments"] = list(
+        SpecProgramAssessment.objects.filter(program_specification=spec).order_by("order", "pk")
+    )
+    context["effective_passing_grade"] = spec.get_effective_passing_grade()
 
     context.update(get_grouped_reference_options(spec))
 
-    context["pilo_po_matrix"] = build_pilo_po_matrix(program, pilos, prog_objs)
-    context["ga_pilo_matrix"] = build_ga_pilo_matrix(spec, program, grad_attrs, pilos)
-    context.update(build_pilo_strategy_matrix(spec, program, pilos))
-    context.update(build_curriculum_map_matrix(program, expanded_offerings, program_courses, pilos))
+    context["pilo_po_matrix"] = build_pilo_po_matrix(spec, pilo_alignments, obj_alignments)
+    context["ga_pilo_matrix"] = build_ga_pilo_matrix(spec, grad_specs, pilo_alignments)
+    context.update(build_pilo_strategy_matrix(spec, pilo_alignments))
+    context.update(build_curriculum_map_matrix(spec, expanded_offerings, pilo_alignments))
     context["credit_distribution"] = build_credit_distribution_matrix(study_plan_ctx)
 
-    context["obj_alignments"] = list(
-        ObjectivesLinkingMapping.objects.filter(program_specification_id=spec)
-        .select_related("program_objective")
-        .prefetch_related(
-            "reference_Objective_id__reference_program_id", "learning_outcomes_linking_id"
-        )
-        .order_by("order", "objective_code", "pk")
-    )
-    context["pilo_alignments"] = list(
-        LearningOutcomesLinkingMapping.objects.filter(program_specification_id=spec)
-        .select_related("program_pilo")
-        .prefetch_related("course_id__reference_program_id")
-        .order_by("pilos_type", "plo_code", "pk")
-    )
-    context["course_alignments"] = list(
-        CoursesLinking.objects.filter(program_specification_id=spec)
-        .select_related("program_course", "program_domain", "domain_id")
-        .prefetch_related("course_id__reference_program_id")
-        .order_by("course_code", "pk")
-    )
     project_items = list(
         ProjectAssessmentItem.objects.filter(program_specification=spec).order_by(
             "display_order", "pk"
@@ -643,51 +1203,23 @@ def enrich_program_spec_context(context, spec):
     )
     context["project_assessment_items"] = project_items
     context["project_total_marks"] = sum(i.marks_distribution for i in project_items)
-    context["ref_domains"] = list(RefDomain.objects.all().order_by("order", "pk"))
 
-    context["facilities_required"] = list(
-        FacilityRequired.objects.filter(academic_program_id=program).order_by("order", "pk")
-    )
-    context["facility_type_choices"] = FacilityRequired.FacilityType.choices
-    context["program_assessments"] = list(
-        ProgramAssessment.objects.filter(academic_program_id=program).order_by("order", "pk")
-    )
-    context["assessment_type_choices"] = ProgramAssessment.AssessmentType.choices
-    context["assessment_sample_choices"] = ProgramAssessment.SampleType.choices
-    context["promising_jobs_list"] = list(
-        PromisingJob.objects.filter(academic_program_id=program).order_by(
-            "job_order", "job_title", "pk"
-        )
-    )
-    context["all_study_plans"] = list(
-        StudyPlan.objects.filter(academic_program_id=program).order_by(
-            "-is_active", "-start_year", "pk"
-        )
-    )
-    context["academic_levels"] = list(
-        AcademicLevel.objects.all().order_by("level_number", "semester_number", "order")
-    )
-    context["course_type_choices"] = Course.CourseType.choices
-    context["course_source_choices"] = Course.CourseSource.choices
-    context["course_nature_choices"] = Course.CourseNature.choices
-    context["elective_mode_choices"] = Course.ElectiveMode.choices
-    prog_course_ids = [c.pk for c in program_courses]
-    context["catalog_courses"] = list(
-        Course.objects.exclude(pk__in=prog_course_ids).order_by("course_code")[:250]
-    )
-    context["all_staff_members"] = list(
-        AcademicStaff.objects.select_related("academic_unit").order_by("full_name")
-    )
+    context["facility_type_choices"] = SpecFacilityRequired.FacilityType.choices
+    context["assessment_type_choices"] = SpecProgramAssessment.AssessmentType.choices
+    context["assessment_sample_choices"] = SpecProgramAssessment.SampleType.choices
+    context["course_type_choices"] = CoursesLinking.CourseType.choices
+    context["course_source_choices"] = CoursesLinking.CourseSource.choices
+    context["course_nature_choices"] = CoursesLinking.CourseNature.choices
+    context["elective_mode_choices"] = CoursesLinking.ElectiveMode.choices
+    context["domain_code_choices"] = SpecDomain.DOMAIN_CODE_CHOICES
+    context["pilo_domain_choices"] = SpecPILOsType.choices
+
+    context["all_staff_members"] = list(get_scoped_preparation_team_qs(spec))
     context["prep_team_ids"] = set(spec.preparation_team.values_list("pk", flat=True))
     context["spec_degree_choices"] = ProgramSpecification.DegreeTypes.choices
     context["spec_study_system_choices"] = ProgramSpecification.StudySystems.choices
     context["spec_attendance_system_choices"] = ProgramSpecification.AttendanceSystems.choices
     return context
-
-
-# ==============================================================================
-# Admin Alignment Auto-Sync & Link Consistency Helpers (app1 <-> app2)
-# ==============================================================================
 
 
 def resolve_spec_for_program(program, preferred_spec=None):
@@ -701,391 +1233,3 @@ def resolve_spec_for_program(program, preferred_spec=None):
         .order_by("-is_active", "-version_number", "-pk")
         .first()
     )
-
-
-def sync_curriculum_cell_links(
-    cell: MappingPILOsWithCourse, spec: ProgramSpecification | None = None
-) -> MappingPILOsWithCourse:
-    """
-    مزامنة وتوحيد الحقول الأربعة في خلية خريطة المنهج:
-    (course <-> courses_linking_id) و (pilo <-> learning_outcomes_linking_id)
-    دون تغيير منطق قاعدة البيانات، لضمان عمل التقارير والملاحق والترقية بسلاسة تامة.
-    """
-    updated_fields = []
-
-    if not cell.course_id and cell.courses_linking_id_id:
-        cl = cell.courses_linking_id
-        if cl and cl.program_course_id:
-            cell.course = cl.program_course
-            updated_fields.append("course")
-        elif cl and cl.course_code:
-            found_c = Course.objects.filter(course_code=cl.course_code).first()
-            if found_c:
-                cell.course = found_c
-                updated_fields.append("course")
-
-    if not cell.pilo_id and cell.learning_outcomes_linking_id_id:
-        lol = cell.learning_outcomes_linking_id
-        if lol and lol.program_pilo_id:
-            cell.pilo = lol.program_pilo
-            updated_fields.append("pilo")
-        elif lol and lol.plo_code and lol.program_specification_id_id:
-            prog_id = lol.program_specification_id.academic_program_id_id
-            found_p = ProgramPILOs.objects.filter(
-                academic_program_id_id=prog_id, plo_code=lol.plo_code
-            ).first()
-            if found_p:
-                cell.pilo = found_p
-                updated_fields.append("pilo")
-
-    target_spec = spec
-    if target_spec is None:
-        if cell.courses_linking_id_id and cell.courses_linking_id.program_specification_id_id:
-            target_spec = cell.courses_linking_id.program_specification_id
-        elif (
-            cell.learning_outcomes_linking_id_id
-            and cell.learning_outcomes_linking_id.program_specification_id_id
-        ):
-            target_spec = cell.learning_outcomes_linking_id.program_specification_id
-        elif cell.pilo_id and cell.pilo.academic_program_id_id:
-            target_spec = resolve_spec_for_program(cell.pilo.academic_program_id)
-
-    if target_spec is not None:
-        if cell.course_id and not cell.courses_linking_id_id:
-            cl = (
-                CoursesLinking.objects.filter(
-                    program_specification_id=target_spec, program_course_id=cell.course_id
-                ).first()
-                or CoursesLinking.objects.filter(
-                    program_specification_id=target_spec, course_code=cell.course.course_code
-                ).first()
-            )
-            if cl:
-                cell.courses_linking_id = cl
-                updated_fields.append("courses_linking_id")
-
-        if cell.pilo_id and not cell.learning_outcomes_linking_id_id:
-            lol = (
-                LearningOutcomesLinkingMapping.objects.filter(
-                    program_specification_id=target_spec, program_pilo_id=cell.pilo_id
-                ).first()
-                or LearningOutcomesLinkingMapping.objects.filter(
-                    program_specification_id=target_spec, plo_code=cell.pilo.plo_code
-                ).first()
-            )
-            if lol:
-                cell.learning_outcomes_linking_id = lol
-                updated_fields.append("learning_outcomes_linking_id")
-
-    if cell.pk and updated_fields:
-        cell.save(update_fields=updated_fields)
-    return cell
-
-
-def sync_graduate_spec_outcome_links(gs: GraduateSpecification) -> None:
-    """
-    مزامنة مخرجات سمة الخريج بين حقل `pilos` (app1.ProgramPILOs)
-    وحقل `learning_outcomes_linking_id` (app2.LearningOutcomesLinkingMapping) تلقائياً.
-    """
-    spec = gs.program_specification_id
-    if not spec:
-        return
-    program = spec.academic_program_id
-    selected_pilos = list(gs.pilos.filter(academic_program_id=program))
-    selected_linkings = list(
-        gs.learning_outcomes_linking_id.filter(program_specification_id=spec).select_related(
-            "program_pilo"
-        )
-    )
-
-    if selected_pilos:
-        pilo_ids = {p.pk for p in selected_pilos}
-        pilo_codes = {p.plo_code for p in selected_pilos if p.plo_code}
-        matching_linkings = list(
-            LearningOutcomesLinkingMapping.objects.filter(program_specification_id=spec).filter(
-                models.Q(program_pilo_id__in=pilo_ids) | models.Q(plo_code__in=pilo_codes)
-            )
-        )
-        if matching_linkings:
-            gs.learning_outcomes_linking_id.set(matching_linkings)
-    elif selected_linkings:
-        derived_pilos = []
-        for lnk in selected_linkings:
-            if lnk.program_pilo_id:
-                derived_pilos.append(lnk.program_pilo)
-            elif lnk.plo_code:
-                found = ProgramPILOs.objects.filter(
-                    academic_program_id=program, plo_code=lnk.plo_code
-                ).first()
-                if found:
-                    derived_pilos.append(found)
-        if derived_pilos:
-            gs.pilos.set(derived_pilos)
-
-
-@transaction.atomic
-def sync_program_spec_alignments(spec: ProgramSpecification, user=None) -> dict[str, int]:
-    """
-    توليد ومزامنة سجلات المواءمة في `app2` تلقائياً انطلاقاً من عناصر البرنامج المسجلة في `app1`
-    مع الحفاظ التام على أي روابط مرجعية أو صياغات مخصصة موجودة مسبقاً:
-    1. مواءمات مخرجات التعلم (LearningOutcomesLinkingMapping)
-    2. مواءمات أهداف البرنامج (ObjectivesLinkingMapping) + ربطها بمواءمات المخرجات المرتبطة
-    3. مواءمات المخرجات مع استراتيجيات التدريس والتقييم (PILOStrategyAlignment)
-    4. مواصفات وسمات الخريج (GraduateSpecification)
-    5. مواءمات المقررات الدراسية من الخطة الفعالة (CoursesLinking)
-    6. توحيد روابط خلايا خريطة المنهج (MappingPILOsWithCourse)
-    """
-    program = spec.academic_program_id
-    stats = {
-        "pilo_linkings": 0,
-        "objective_linkings": 0,
-        "strategy_alignments": 0,
-        "graduate_specs": 0,
-        "course_linkings": 0,
-        "curriculum_cells_synced": 0,
-    }
-
-    pilos = list(
-        ProgramPILOs.objects.filter(academic_program_id=program)
-        .prefetch_related("objectives")
-        .order_by("pilos_type", "order", "plo_code", "pk")
-    )
-    pilo_linking_by_pilo_id = {}
-
-    # 1. LearningOutcomesLinkingMapping & 3. PILOStrategyAlignment
-    for pilo in pilos:
-        lol = (
-            LearningOutcomesLinkingMapping.objects.filter(
-                program_specification_id=spec, program_pilo=pilo
-            ).first()
-            or LearningOutcomesLinkingMapping.objects.filter(
-                program_specification_id=spec, plo_code=pilo.plo_code
-            ).first()
-        )
-        if lol is None:
-            lol = LearningOutcomesLinkingMapping.objects.create(
-                program_specification_id=spec,
-                program_pilo=pilo,
-                plo_code=pilo.plo_code,
-                pilos_type=pilo.pilos_type,
-                final_version=pilo.pilos_text,
-                created_by=user,
-                updated_by=user,
-            )
-            stats["pilo_linkings"] += 1
-        else:
-            changed = False
-            if lol.program_pilo_id != pilo.pk:
-                lol.program_pilo = pilo
-                changed = True
-            if not lol.plo_code and pilo.plo_code:
-                lol.plo_code = pilo.plo_code
-                changed = True
-            if not lol.final_version and pilo.pilos_text:
-                lol.final_version = pilo.pilos_text
-                changed = True
-            if lol.pilos_type != pilo.pilos_type and pilo.pilos_type:
-                lol.pilos_type = pilo.pilos_type
-                changed = True
-            if changed:
-                if user:
-                    lol.updated_by = user
-                lol.save()
-        pilo_linking_by_pilo_id[pilo.pk] = lol
-
-        strat_obj, created_strat = PILOStrategyAlignment.objects.get_or_create(
-            program_specification=spec,
-            pilo=pilo,
-            defaults={
-                "pilo_linking": lol,
-                "created_by": user,
-                "updated_by": user,
-            },
-        )
-        if strat_obj.pilo_linking_id != lol.pk:
-            strat_obj.pilo_linking = lol
-            strat_obj.save(update_fields=["pilo_linking"])
-        if created_strat:
-            stats["strategy_alignments"] += 1
-
-    # 2. ObjectivesLinkingMapping
-    prog_objectives = list(
-        ProgramObjective.objects.filter(academic_program_id=program).order_by(
-            "order", "objective_id", "pk"
-        )
-    )
-    for po in prog_objectives:
-        olm = (
-            ObjectivesLinkingMapping.objects.filter(
-                program_specification_id=spec, program_objective=po
-            ).first()
-            or ObjectivesLinkingMapping.objects.filter(
-                program_specification_id=spec, objective_code=po.objective_id
-            ).first()
-        )
-        if olm is None:
-            olm = ObjectivesLinkingMapping.objects.create(
-                program_specification_id=spec,
-                program_objective=po,
-                objective_code=po.objective_id,
-                final_objective_version=po.objective_text,
-                created_by=user,
-                updated_by=user,
-            )
-            stats["objective_linkings"] += 1
-        else:
-            changed = False
-            if olm.program_objective_id != po.pk:
-                olm.program_objective = po
-                changed = True
-            if not olm.objective_code and po.objective_id:
-                olm.objective_code = po.objective_id
-                changed = True
-            if not olm.final_objective_version and po.objective_text:
-                olm.final_objective_version = po.objective_text
-                changed = True
-            if changed:
-                if user:
-                    olm.updated_by = user
-                olm.save()
-
-        # Sync derived PILO linkings if PO <-> PILO M2M exists in app1 and olm has none yet
-        if not olm.learning_outcomes_linking_id.exists():
-            linked_lols = [
-                pilo_linking_by_pilo_id[p.pk]
-                for p in pilos
-                if po.pk in {o.pk for o in p.objectives.all()} and p.pk in pilo_linking_by_pilo_id
-            ]
-            if linked_lols:
-                olm.learning_outcomes_linking_id.set(linked_lols)
-
-    # 4. GraduateSpecification
-    grad_attrs = list(
-        GraduateAttribute.objects.filter(academic_program_id=program).order_by(
-            "order", "attribute_code", "pk"
-        )
-    )
-    for ga in grad_attrs:
-        gs = (
-            GraduateSpecification.objects.filter(
-                program_specification_id=spec, graduate_attribute=ga
-            ).first()
-            or GraduateSpecification.objects.filter(
-                program_specification_id=spec, title=ga.attribute_name
-            ).first()
-        )
-        if gs is None:
-            gs = GraduateSpecification.objects.create(
-                program_specification_id=spec,
-                graduate_attribute=ga,
-                title=ga.attribute_name,
-                description=ga.description,
-                created_by=user,
-                updated_by=user,
-            )
-            stats["graduate_specs"] += 1
-        else:
-            changed = False
-            if gs.graduate_attribute_id != ga.pk:
-                gs.graduate_attribute = ga
-                changed = True
-            if not gs.title and ga.attribute_name:
-                gs.title = ga.attribute_name
-                changed = True
-            if not gs.description and ga.description:
-                gs.description = ga.description
-                changed = True
-            if changed:
-                if user:
-                    gs.updated_by = user
-                gs.save()
-        sync_graduate_spec_outcome_links(gs)
-
-    # 5. CoursesLinking (from active StudyPlan offerings + elective options)
-    _, study_plan_ctx, offerings, _ = get_program_study_plan_data(program, spec)
-    all_offerings = (
-        study_plan_ctx.get("all_plan_and_option_offerings", offerings)
-        if isinstance(study_plan_ctx, dict)
-        else offerings
-    )
-    seen_course_ids = set()
-    for off in all_offerings:
-        course = off.course
-        if course.pk in seen_course_ids:
-            continue
-        seen_course_ids.add(course.pk)
-        prog_dom = off.domain or course.domain
-        cl = (
-            CoursesLinking.objects.filter(
-                program_specification_id=spec, program_course=course
-            ).first()
-            or CoursesLinking.objects.filter(
-                program_specification_id=spec, course_code=course.course_code
-            ).first()
-        )
-        default_name = course.arabic_name or course.english_name or course.course_code
-        if cl is None:
-            cl = CoursesLinking.objects.create(
-                program_specification_id=spec,
-                program_course=course,
-                program_domain=prog_dom,
-                course_code=course.course_code,
-                final_course_name=default_name,
-                created_by=user,
-                updated_by=user,
-            )
-            stats["course_linkings"] += 1
-        else:
-            changed = False
-            if cl.program_course_id != course.pk:
-                cl.program_course = course
-                changed = True
-            if not cl.program_domain_id and prog_dom:
-                cl.program_domain = prog_dom
-                changed = True
-            if not cl.course_code and course.course_code:
-                cl.course_code = course.course_code
-                changed = True
-            if not cl.final_course_name and default_name:
-                cl.final_course_name = default_name
-                changed = True
-            if changed:
-                if user:
-                    cl.updated_by = user
-                cl.save()
-
-    # 6. Sync Curriculum Map cells (MappingPILOsWithCourse)
-    pilo_ids = [p.pk for p in pilos]
-    cells = list(
-        MappingPILOsWithCourse.objects.filter(
-            models.Q(pilo_id__in=pilo_ids)
-            | models.Q(course_id__in=seen_course_ids)
-            | models.Q(courses_linking_id__program_specification_id=spec)
-            | models.Q(learning_outcomes_linking_id__program_specification_id=spec)
-        )
-        .select_related(
-            "course",
-            "pilo",
-            "courses_linking_id__program_specification_id",
-            "learning_outcomes_linking_id__program_specification_id",
-        )
-        .distinct()
-    )
-    for cell in cells:
-        before = (
-            cell.course_id,
-            cell.pilo_id,
-            cell.courses_linking_id_id,
-            cell.learning_outcomes_linking_id_id,
-        )
-        sync_curriculum_cell_links(cell, spec=spec)
-        after = (
-            cell.course_id,
-            cell.pilo_id,
-            cell.courses_linking_id_id,
-            cell.learning_outcomes_linking_id_id,
-        )
-        if before != after:
-            stats["curriculum_cells_synced"] += 1
-
-    return stats

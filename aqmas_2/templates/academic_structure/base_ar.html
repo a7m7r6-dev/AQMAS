@@ -424,8 +424,8 @@
                 <a href="{% url 'academic_structure:program_specification_detail' program.id %}" class="btn btn-switch">
                     معاينة بالقالب الإنجليزي 🌐
                 </a>
-                <a href="{% url 'admin:index' %}" class="btn btn-back">
-                    لوحة الإدارة ⚙️
+                <a href="{% url 'academic_structure:program_setup' program.id %}?tab=documents" class="btn btn-back">
+                    العودة للسجل المعتمد ↩
                 </a>
             </div>
         </div>
@@ -482,7 +482,7 @@
         <!-- Title Banner -->
         <div class="title-banner">
             <h1>{% block banner_title %}{{ program.program_name }}{% endblock %}</h1>
-            <h2>{% block banner_subtitle %}وثيقة توصيف البرنامج الأكاديمي - درجة البكالوريوس{% endblock %}</h2>
+            <h2>{% block banner_subtitle %}وثيقة توصيف البرنامج الأكاديمي - {{ program.degree_awarded|default:"درجة البكالوريوس" }}{% endblock %}</h2>
             <div>
                 <span class="badge-template">{% block banner_badge %}{% firstof ssot_council_ar institution.accreditation_council_ar %}{% endblock %}</span>
             </div>
@@ -495,26 +495,33 @@
         {% block signatures %}
         <div class="signatures-grid">
             <div class="signature-box">
-                <div class="signature-role">فريق الإعداد والمراجعة</div>
+                <div class="signature-role">الموصّف / فريق الإعداد</div>
                 <div class="signature-line"></div>
                 <div class="signature-name">
-                    {% if signature_prepared_by %}{{ signature_prepared_by|linebreaksbr }}{% else %}لجنة إعداد وتطوير البرنامج{% endif %}
+                    {% if signature_prepared_by %}{{ signature_prepared_by|linebreaksbr }}{% else %}—{% endif %}
+                    {% if submitted_date %}<div style="font-size:10px; color:#64748b; margin-top:2px;">{{ submitted_date }}</div>{% endif %}
                 </div>
             </div>
             <div class="signature-box">
-                <div class="signature-role">رئيس {{ department.arabic_name|default:"القسم الأكاديمي" }}</div>
+                <div class="signature-role">المراجع الأكاديمي — رئيس {{ department.arabic_name|default:"القسم الأكاديمي" }}</div>
                 <div class="signature-line"></div>
-                <div class="signature-name">{{ department_head_name|default:"رئيس القسم المختص" }}</div>
+                <div class="signature-name">
+                    {{ reviewer_name|default:department_head_name|default:"—" }}
+                    {% if review_date %}<div style="font-size:10px; color:#64748b; margin-top:2px;">{{ review_date }}</div>{% endif %}
+                </div>
             </div>
             <div class="signature-box">
                 <div class="signature-role">عميد {{ faculty.arabic_name|default:"الكلية" }}</div>
                 <div class="signature-line"></div>
-                <div class="signature-name">{{ faculty_dean_name|default:"أ.د. عميد الكلية" }}</div>
+                <div class="signature-name">{{ faculty_dean_name|default:"—" }}</div>
             </div>
             <div class="signature-box">
-                <div class="signature-role">عميد {% firstof ssot_qa_center_ar institution.qa_center_name_ar qa_center_name aqmas_qa_center_name %}</div>
+                <div class="signature-role">الاعتماد النهائي — {% firstof ssot_qa_center_ar institution.qa_center_name_ar qa_center_name aqmas_qa_center_name %}</div>
                 <div class="signature-line"></div>
-                <div class="signature-name">{{ qa_dean_name|default:"أ.د. عميد ضمان الجودة" }}</div>
+                <div class="signature-name">
+                    {{ approver_name|default:qa_dean_name|default:"—" }}
+                    {% if approval_date %}<div style="font-size:10px; color:#64748b; margin-top:2px;">{{ approval_date }}</div>{% endif %}
+                </div>
             </div>
         </div>
         {% endblock %}

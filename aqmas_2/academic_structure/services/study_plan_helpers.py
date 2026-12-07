@@ -145,7 +145,7 @@ def build_study_plan_context(program, study_plan=None, include_empty_req_rows=Fa
     if study_plan is None and program is not None:
         study_plan = (
             StudyPlan.objects.filter(academic_program_id=program)
-            .order_by("-is_active", "pk")
+            .order_by("-is_active", "-pk")
             .first()
         )
 
@@ -303,6 +303,15 @@ def build_study_plan_context(program, study_plan=None, include_empty_req_rows=Fa
     prog_elec_total = _calc_totals(prog_elec_slots_list)
     field_training_total = _calc_totals(field_training_list)
     project_courses_total = _calc_totals(project_courses_list)
+
+    elective_groups_ch = sum(float(g["required_credits"] or 0) for g in elective_groups)
+    elective_groups_total = {
+        "ch": int(elective_groups_ch) if elective_groups_ch.is_integer() else round(elective_groups_ch, 2),
+        "l": sum(g["required_l"] for g in elective_groups),
+        "t": sum(g["required_t"] for g in elective_groups),
+        "p": sum(g["required_p"] for g in elective_groups),
+        "tr": sum(g["required_tr"] for g in elective_groups),
+    }
 
     training_and_projects_total = {
         "ch": _format_num(
@@ -501,6 +510,8 @@ def build_study_plan_context(program, study_plan=None, include_empty_req_rows=Fa
         "2": "المستوى الثاني (Second Year)",
         "3": "المستوى الثالث (Third Year)",
         "4": "المستوى الرابع (Fourth Year)",
+        "5": "المستوى الخامس (Fifth Year)",
+        "6": "المستوى السادس (Sixth Year)",
     }
     sem_names_ar = {
         "1": "الفصل الدراسي الأول (First Semester)",
@@ -508,9 +519,14 @@ def build_study_plan_context(program, study_plan=None, include_empty_req_rows=Fa
     }
 
     structured_levels = []
-    for lvl_idx in sorted(levels_data.keys()):
+    for lvl_idx in sorted(
+        levels_data.keys(), key=lambda x: (int(x) if str(x).isdigit() else 99, str(x))
+    ):
         semesters = []
-        for sem_idx in sorted(levels_data[lvl_idx].keys()):
+        for sem_idx in sorted(
+            levels_data[lvl_idx].keys(),
+            key=lambda x: (int(x) if str(x).isdigit() else 99, str(x)),
+        ):
             items = levels_data[lvl_idx][sem_idx]
             total_credits_val = sum(
                 float(item.course.credit_hours or 0) for item in items
@@ -583,6 +599,7 @@ def build_study_plan_context(program, study_plan=None, include_empty_req_rows=Fa
         "prog_elec_slots_list": prog_elec_slots_list,
         "prog_elec_total": prog_elec_total,
         "elective_groups": elective_groups,
+        "elective_groups_total": elective_groups_total,
         "field_training_list": field_training_list,
         "field_training_total": field_training_total,
         "project_courses_list": project_courses_list,

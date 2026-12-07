@@ -1,30 +1,32 @@
 {% extends "core/base_portal.html" %}
+{% load l10n %}
 
-{% block title %}الخطوة 1: بيانات الوثيقة والمتطلبات — {{ program.program_name }}{% endblock %}
+{% block title %}المرحلة 1: الهوية والبيانات — {{ program.program_name }}{% endblock %}
 
 {% block content %}
-<div class="aq-guide-banner">
-    <strong>إرشاد سريع للدكتور الموصّف:</strong>
-    في هذه الخطوة ندخل البيانات التعريفية للوثيقة، رسالة ومقدمة البرنامج، ضوابط القبول والتخرج، وبنود تقييم مشروع التخرج (بمجموع 100 درجة)، بالإضافة إلى أسماء لجنة إعداد التوصيف (ملحق 19). يمكنك الحفظ والعودة في أي وقت.
+{% if current_step_meta.missing %}
+<div class="aq-req-strip" id="aq-step-req-strip">
+    <strong>لاستكمال المرحلة الأولى وفتح التالية:</strong>
+    <span>{{ current_step_meta.missing|join:" · " }}</span>
 </div>
+{% endif %}
 
 <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 1 %}" id="aq-step1-main-form">
     {% csrf_token %}
     <input type="hidden" name="action" value="save_identity">
 
-    <!-- القسم الأول: البيانات الإدارية ونظام الدراسة -->
+    <!-- 1. البيانات التعريفية ونظام الدراسة -->
     <section class="aq-card">
         <div class="aq-card-head">
-            <div>
-                <h2>1. البيانات التعريفية ونظام الدراسة للبرنامج</h2>
-                <p>البيانات الأساسية التي تظهر في جدول الهوية بالصفحة الأولى لوثيقة التوصيف الرسمية (CAQA)</p>
+            <div class="aq-card-title-row">
+                <h2>1. البيانات التعريفية ونظام الدراسة</h2>
+                <span class="aq-info-tip" tabindex="0" data-tip="البيانات الأساسية التي تظهر في الصفحة التعريفية لوثيقة توصيف البرنامج.">i</span>
             </div>
-            <span class="aq-badge aq-badge-navy">القسم التعريفي</span>
         </div>
 
         <div class="aq-grid-3">
             <div class="aq-field">
-                <label class="aq-label">الدرجة العلمية الممنوحة</label>
+                <label class="aq-label">الدرجة العلمية</label>
                 <select name="degree_type" class="aq-select">
                     {% for val, lbl in spec_degree_choices %}
                     <option value="{{ val }}" {% if spec.degree_type == val %}selected{% endif %}>{{ lbl }}</option>
@@ -42,7 +44,7 @@
             </div>
 
             <div class="aq-field">
-                <label class="aq-label">نظام الحضور والدوام</label>
+                <label class="aq-label">نظام الحضور</label>
                 <select name="attendance_system" class="aq-select">
                     {% for val, lbl in spec_attendance_system_choices %}
                     <option value="{{ val }}" {% if spec.attendance_system == val %}selected{% endif %}>{{ lbl }}</option>
@@ -51,115 +53,149 @@
             </div>
 
             <div class="aq-field">
-                <label class="aq-label">العام الجامعي لبدء التطبيق</label>
-                <input type="text" name="academic_year" value="{{ spec.academic_year|default:ssot_active_academic_year }}" class="aq-input" placeholder="مثال: 2025/2026">
+                <label class="aq-label">
+                    <span>العام الجامعي <span class="aq-req">*</span></span>
+                </label>
+                <input type="text" name="academic_year" value="{{ spec.academic_year|default:'' }}" class="aq-input" dir="ltr" placeholder="العام الجامعي..." required>
             </div>
 
             <div class="aq-field">
-                <label class="aq-label">عدد الفصول الدراسية للتخرج</label>
-                <input type="number" name="duration_semesters" value="{{ spec.duration_semesters|default:8 }}" min="1" max="20" class="aq-input">
+                <label class="aq-label">
+                    <span>عدد الفصول الدراسية <span class="aq-req">*</span></span>
+                </label>
+                <input type="number" name="duration_semesters" value="{{ spec.duration_semesters|unlocalize|default:'' }}" min="1" max="20" class="aq-input" placeholder="عدد الفصول..." required>
             </div>
 
             <div class="aq-field">
-                <label class="aq-label">مدة الدراسة النصية</label>
-                <input type="text" name="study_duration" value="{{ spec.study_duration|default:'' }}" class="aq-input" placeholder="مثال: 4 سنوات (8 فصول دراسية)">
+                <label class="aq-label">مدة الدراسة</label>
+                <input type="text" name="study_duration" value="{{ spec.study_duration|default:'' }}" class="aq-input" placeholder="مدة الدراسة...">
             </div>
 
             <div class="aq-field">
-                <label class="aq-label">لغة التدريس المعتمدة</label>
-                <input type="text" name="language_of_instruction" value="{{ spec.language_of_instruction|default:'' }}" class="aq-input" placeholder="مثال: اللغة الإنجليزية واللغة العربية">
+                <label class="aq-label">لغة التدريس</label>
+                <input type="text" name="language_of_instruction" value="{{ spec.language_of_instruction|default:'' }}" class="aq-input" placeholder="لغة التدريس...">
             </div>
 
             <div class="aq-field">
-                <label class="aq-label">الوحدة الأكاديمية المسؤولة عن البرنامج</label>
-                <input type="text" name="responsible_unit" value="{{ spec.responsible_unit|default:'' }}" class="aq-input" placeholder="مثال: قسم تكنولوجيا المعلومات — كلية الهندسة">
+                <label class="aq-label">الوحدة الأكاديمية المسؤولة</label>
+                <input type="text" name="responsible_unit" value="{{ spec.responsible_unit|default:'' }}" class="aq-input" placeholder="الوحدة المسؤولة...">
             </div>
 
             <div class="aq-field">
-                <label class="aq-label">مكان تنفيذ البرنامج</label>
-                <input type="text" name="place_implementation" value="{{ spec.place_implementation|default:'' }}" class="aq-input" placeholder="مثال: الحرم الجامعي الرئيسي">
+                <label class="aq-label">مكان التنفيذ</label>
+                <input type="text" name="place_implementation" value="{{ spec.place_implementation|default:'' }}" class="aq-input" placeholder="مكان التنفيذ...">
             </div>
 
             <div class="aq-field">
-                <label class="aq-label">طبيعة البرنامج</label>
-                <input type="text" name="program_type" value="{{ spec.program_type|default:'Single / Independent' }}" class="aq-input" placeholder="مثال: تخصص منفرد ومستقل (Single)">
+                <label class="aq-label">
+                    <span>طبيعة البرنامج</span>
+                    <span class="aq-info-tip" tabindex="0" data-tip="تحديد ما إذا كان البرنامج منفرداً ومستقلاً أو مشتركاً بين أقسام أو كليات.">i</span>
+                </label>
+                <input type="text" name="program_type" value="{{ spec.program_type|default:'' }}" class="aq-input" placeholder="طبيعة البرنامج...">
             </div>
 
             <div class="aq-field">
-                <label class="aq-label">تاريخ بدء العمل بالبرنامج (اختياري)</label>
+                <label class="aq-label">تاريخ بدء البرنامج</label>
                 <input type="date" name="beginning_of_study_year" value="{{ spec.beginning_of_study_year|date:'Y-m-d' }}" class="aq-input">
             </div>
 
             <div class="aq-field">
-                <label class="aq-label">الأقسام أو الجهات العلمية المشاركة</label>
-                <input type="text" name="participators" value="{{ spec.participators|default:'' }}" class="aq-input" placeholder="مثال: قسم علوم الحاسوب، متطلبات الجامعة">
+                <label class="aq-label">الجهات المشاركة</label>
+                <input type="text" name="participators" value="{{ spec.participators|default:'' }}" class="aq-input" placeholder="الجهات المشاركة...">
+            </div>
+
+            <div class="aq-field">
+                <label class="aq-label">
+                    <span>الساعات المعتمدة المستهدفة</span>
+                    <span class="aq-info-tip" tabindex="0" data-tip="مجموع الساعات المطلوبة للتخرج؛ يُطابق مع مجموع ساعات المقررات في المرحلة 5. المحسوب حالياً: {{ spec_total_credits|floatformat:'-2' }} ساعة.">i</span>
+                </label>
+                <input type="number" step="0.5" min="0" name="target_credit_hours" value="{{ spec.target_credit_hours|unlocalize|default:'' }}" class="aq-input" placeholder="الساعات...">
+            </div>
+
+            <div class="aq-field">
+                <label class="aq-label">
+                    <span>درجة النجاح الصغرى (%)</span>
+                    <span class="aq-info-tip" tabindex="0" data-tip="الحد الأدنى المعتمد للنجاح في مقررات البرنامج.">i</span>
+                </label>
+                <input type="number" step="0.5" min="0" max="100" name="passing_grade" value="{{ spec.passing_grade|unlocalize|default:'' }}" class="aq-input" placeholder="درجة النجاح...">
             </div>
         </div>
     </section>
 
-    <!-- القسم الثاني: الرسالة والمقدمة وضوابط القبول والتخرج -->
+    <!-- 2. الهوية الأكاديمية والضوابط -->
     <section class="aq-card">
         <div class="aq-card-head">
-            <div>
-                <h2>2. رسالة البرنامج، المقدمة، وشروط القبول والتخرج</h2>
-                <p>تُعد رسالة البرنامج شرطاً أساسياً لاجتياز <strong>البوابة الأولى</strong> من بوابات الجودة</p>
+            <div class="aq-card-title-row">
+                <h2>2. الهوية الأكاديمية وضوابط البرنامج</h2>
+                <span class="aq-info-tip" tabindex="0" data-tip="رسالة البرنامج ومقدمته إلزامية؛ اكتب الشروط والوظائف بوضع كل بند في سطر مستقل.">i</span>
             </div>
-            <span class="aq-badge {% if spec.mission or program.mission %}aq-badge-success{% else %}aq-badge-warning{% endif %}">
-                {% if spec.mission or program.mission %}الرسالة مدخلة ✓{% else %}الرسالة مطلوبة للبوابة 1{% endif %}
+            <span class="aq-badge {% if spec.mission %}aq-badge-success{% else %}aq-badge-warning{% endif %}">
+                {% if spec.mission %}الرسالة مكتملة ✓{% else %}الرسالة مطلوبة{% endif %}
             </span>
         </div>
-
-        <div class="aq-field">
-            <label class="aq-label">رسالة البرنامج الأكاديمي (Program Mission) *</label>
-            <textarea name="mission" class="aq-textarea" rows="3" placeholder="مثال: يسعى برنامج بكالوريوس تكنولوجيا المعلومات إلى إعداد كوادر متخصصة قادرة على تصميم وإدارة البنية التحتية والأنظمة البرمجية وفق المعايير الأكاديمية وأخلاقيات المهنة لخدمة المجتمع وسوق العمل.">{{ spec.mission|default:program.mission|default:'' }}</textarea>
-            <span class="aq-hint">تلميح أكاديمي: اكتب فقرة موجزة وواضحة تبيّن الغاية الأساسية للبرنامج والفئة المستهدفة وأثره في سوق العمل والمجتمع.</span>
-        </div>
-
-        <div class="aq-field">
-            <label class="aq-label">مقدمة ونبذة عامة عن البرنامج (Program Introduction)</label>
-            <textarea name="introduction" class="aq-textarea" rows="4" placeholder="نبذة تعريفية عن أهمية التخصص ومجالاته العلمية وحاجة سوق العمل لخريجيه...">{{ spec.introduction|default:spec.specification_text|default:'' }}</textarea>
-        </div>
+        {% include "program_specs/portal/_specifier_note_badge.html" with note=spec_self_note %}
 
         <div class="aq-grid-2">
             <div class="aq-field">
-                <label class="aq-label">شروط القبول والتحويل في البرنامج</label>
-                <textarea name="admission_qualifications" class="aq-textarea" rows="4" placeholder="ضع كل شرط في سطر مستقل، مثال:&#10;- الحصول على الثانوية العامة (القسم العلمي) بالمعدل المحدد وزارياً.&#10;- اجتياز اختبار المفاضلة أو القبول المعتمد بالكلية.">{{ spec.admission_qualifications|default:'' }}</textarea>
-                <span class="aq-hint">يفضّل كتابة كل شرط في سطر جديد ليظهر مرقّماً بوضوح في الوثيقة الرسمية.</span>
+                <label class="aq-label">
+                    <span>رسالة البرنامج <span class="aq-req">*</span></span>
+                    <span class="aq-info-tip" tabindex="0" data-tip="فقرة موجزة تبيّن الغاية الأكاديمية للبرنامج والفئة المستهدفة وأثره في المجتمع وسوق العمل.">i</span>
+                </label>
+                <textarea name="mission" class="aq-textarea" rows="3" placeholder="رسالة البرنامج..." required>{{ spec.mission|default:'' }}</textarea>
             </div>
 
             <div class="aq-field">
-                <label class="aq-label">متطلبات التخرج ونيل الدرجة العلمية (القسم 20)</label>
-                <textarea name="graduation_requirements" class="aq-textarea" rows="4" placeholder="مثال:&#10;- إنجاز كافة الساعات المعتمدة في الخطة الدراسية بنجاح.&#10;- إتمام مقرر التدريب الميداني ومشروع التخرج بنجاح.">{{ spec.graduation_requirements|default:'' }}</textarea>
+                <label class="aq-label">
+                    <span>مقدمة البرنامج <span class="aq-req">*</span></span>
+                    <span class="aq-info-tip" tabindex="0" data-tip="نبذة تعريفية عن أهمية التخصص ومجالاته العلمية وحاجة المجتمع لخريجيه.">i</span>
+                </label>
+                <textarea name="introduction" class="aq-textarea" rows="3" placeholder="مقدمة البرنامج..." required>{{ spec.introduction|default:spec.specification_text|default:'' }}</textarea>
             </div>
 
             <div class="aq-field">
-                <label class="aq-label">المهن والوظائف الواعدة لخريجي البرنامج</label>
-                <textarea name="promising_jobs" class="aq-textarea" rows="4" placeholder="ضع كل وظيفة في سطر مستقل، مثال:&#10;مطوّر تطبيقات ونظم ويب: تصميم وتطوير المنصات البرمجية&#10;مهندس شبكات وأمن سيبراني: إدارة وحماية البنى التحتية">{{ spec.promising_jobs|default:'' }}</textarea>
-                {% if promising_jobs_list %}
-                <span class="aq-hint">يوجد أيضاً ({{ promising_jobs_list|length }}) مسمى وظيفي مسجل في سجل البرنامج الرسمي ويُعرض تلقائياً في الوثيقة.</span>
-                {% endif %}
+                <label class="aq-label">
+                    <span>شروط القبول والتحويل</span>
+                    <span class="aq-info-tip" tabindex="0" data-tip="اكتب كل شرط في سطر مستقل ليظهر مرقّماً في الوثيقة الرسمية.">i</span>
+                </label>
+                <textarea name="admission_qualifications" class="aq-textarea" rows="3" placeholder="شروط القبول...">{{ spec.admission_qualifications|default:'' }}</textarea>
             </div>
 
             <div class="aq-field">
-                <label class="aq-label">آلية وضوابط تقييم مقرر التدريب الميداني (القسم 14)</label>
-                <textarea name="training_assessment" class="aq-textarea" rows="4" placeholder="مثال:&#10;تقرير جهة التدريب الميداني: 30 درجة على الالتزام والأداء العملي&#10;المشرف الأكاديمي بالقسم: 40 درجة للمتابعة والتقارير الدورية&#10;المناقشة النهائية للتقرير: 30 درجة">{{ spec.training_assessment|default:'' }}</textarea>
-                <span class="aq-hint">اكتب كل بند بصيغة (العنوان: التوضيح والدرجة) ليُنسّق تلقائياً كجدول رسمي في قالب CAQA.</span>
+                <label class="aq-label">
+                    <span>متطلبات التخرج</span>
+                    <span class="aq-info-tip" tabindex="0" data-tip="الضوابط والساعات والمقررات اللازمة لنيل الدرجة العلمية، كل بند في سطر.">i</span>
+                </label>
+                <textarea name="graduation_requirements" class="aq-textarea" rows="3" placeholder="متطلبات التخرج...">{{ spec.graduation_requirements|default:'' }}</textarea>
+            </div>
+
+            <div class="aq-field">
+                <label class="aq-label">
+                    <span>المجالات المهنية للخريجين</span>
+                    <span class="aq-info-tip" tabindex="0" data-tip="اكتب كل مجال وظيفي في سطر مستقل بصيغة (المسمى: وصف موجز).">i</span>
+                </label>
+                <textarea name="promising_jobs" class="aq-textarea" rows="3" placeholder="مجالات العمل...">{{ spec.promising_jobs|default:'' }}</textarea>
+            </div>
+
+            <div class="aq-field">
+                <label class="aq-label">
+                    <span>آلية تقييم التدريب الميداني</span>
+                    <span class="aq-info-tip" tabindex="0" data-tip="اكتب كل معيار تقييم في سطر مستقل بصيغة (المعيار: التوضيح والدرجة).">i</span>
+                </label>
+                <textarea name="training_assessment" class="aq-textarea" rows="3" placeholder="آلية التقييم...">{{ spec.training_assessment|default:'' }}</textarea>
             </div>
         </div>
     </section>
 
-    <!-- القسم الثالث: جدول بنود تقييم مشروع التخرج (القسم 13 — 100 درجة) -->
+    <!-- 3. تقييم مشروع التخرج -->
     <section class="aq-card">
         <div class="aq-card-head">
-            <div>
-                <h2>3. بنود توزيع درجات تقييم مشروع التخرج (القسم 13)</h2>
-                <p>حدد معايير تقييم مشروع التخرج والدرجة المخصصة لكل معيار بحيث يكتمل المجموع 100 درجة</p>
+            <div class="aq-card-title-row">
+                <h2>3. توزيع درجات تقييم مشروع التخرج</h2>
+                <span class="aq-info-tip" tabindex="0" data-tip="أضف بنود تقييم مشروع التخرج للبرنامج بحيث يكون المجموع 100 درجة عند وجود مشروع تخرج.">i</span>
             </div>
-            <div style="display:flex; align-items:center; gap:10px;">
-                <span id="aq-project-marks-total" class="aq-badge aq-badge-navy">{{ project_total_marks }} / 100 درجة</span>
-                <button type="button" id="aq-add-project-item-btn" class="aq-btn aq-btn-outline aq-btn-sm">
-                    + إضافة بند تقييم
-                </button>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <span id="aq-project-marks-total" class="aq-badge aq-badge-navy">{{ project_total_marks }} / 100</span>
+                <button type="button" id="aq-add-project-item-btn" class="aq-btn aq-btn-outline aq-btn-sm">+ إضافة بند</button>
             </div>
         </div>
 
@@ -167,131 +203,118 @@
             <table class="aq-matrix-table">
                 <thead>
                     <tr>
-                        <th style="text-align:right;">معيار / بند تقييم مشروع التخرج</th>
-                        <th style="width:160px;">الدرجة المخصصة</th>
-                        <th style="width:95px;">إجراء</th>
+                        <th style="text-align:right;">بند التقييم</th>
+                        <th style="width:130px;">الدرجة</th>
+                        <th style="width:80px;">إجراء</th>
                     </tr>
                 </thead>
                 <tbody id="aq-project-items-body">
-                    {% if project_assessment_items %}
-                        {% for item in project_assessment_items %}
-                        <tr>
-                            <td>
-                                <input type="text" name="proj_item_title" value="{{ item.item_title }}" class="aq-input" placeholder="عنوان بند التقييم...">
-                            </td>
-                            <td>
-                                <input type="number" name="proj_item_marks" value="{{ item.marks_distribution }}" min="0" max="100" class="aq-input" style="text-align:center;">
-                            </td>
-                            <td style="text-align:center;">
-                                <button type="button" class="aq-btn aq-btn-sm aq-btn-danger-ghost js-remove-proj-row">حذف</button>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    {% else %}
-                        {% for s_item in suggested_project_items %}
-                        <tr>
-                            <td>
-                                <input type="text" name="proj_item_title" value="{{ s_item.item_title }}" class="aq-input">
-                            </td>
-                            <td>
-                                <input type="number" name="proj_item_marks" value="{{ s_item.marks_distribution }}" min="0" max="100" class="aq-input" style="text-align:center;">
-                            </td>
-                            <td style="text-align:center;">
-                                <button type="button" class="aq-btn aq-btn-sm aq-btn-danger-ghost js-remove-proj-row">حذف</button>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    {% endif %}
+                    {% for item in project_assessment_items %}
+                    <tr class="js-proj-row">
+                        <td>
+                            <input type="text" name="proj_item_title" value="{{ item.item_title }}" class="aq-input" placeholder="بند التقييم...">
+                            {% include "program_specs/portal/_specifier_note_badge.html" with note=item.reviewer_note %}
+                        </td>
+                        <td>
+                            <input type="number" name="proj_item_marks" value="{{ item.marks_distribution|unlocalize }}" min="0" max="100" class="aq-input" style="text-align:center;" placeholder="الدرجة...">
+                        </td>
+                        <td style="text-align:center;">
+                            <button type="button" class="aq-btn aq-btn-sm aq-btn-danger-ghost js-remove-proj-row">حذف</button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    <tr id="aq-project-empty-row" {% if project_assessment_items %}style="display:none;"{% endif %}>
+                        <td colspan="3" style="text-align:center; color:var(--aq-muted); padding:16px;">
+                            لا توجد بنود مضافة بعد؛ استخدم زر (+ إضافة بند) لإدخال معايير التقييم.
+                        </td>
+                    </tr>
                 </tbody>
             </table>
         </div>
     </section>
 
-    <!-- القسم الرابع: لجنة إعداد وتطوير وثيقة التوصيف (ملحق 19) -->
+    <!-- 4. لجنة إعداد التوصيف -->
     <section class="aq-card" id="committee-section">
         <div class="aq-card-head">
-            <div>
-                <h2>4. أعضاء لجنة إعداد وتطوير وثيقة التوصيف (ملحق 19)</h2>
-                <p>اختر أعضاء اللجنة المشاركين في إعداد التوصيف ليظهروا تلقائياً في الغلاف وملحق (19)</p>
+            <div class="aq-card-title-row">
+                <h2>4. لجنة إعداد وتطوير التوصيف</h2>
+                <span class="aq-info-tip" tabindex="0" data-tip="حدّد أعضاء لجنة إعداد وثيقة التوصيف أو سجّل عضواً جديداً.">i</span>
             </div>
-            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="aq-quick-staff-panel">
-                + تسجيل عضو هيئة تدريس جديد في القائمة
+            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-open-modal="aq-quick-staff-modal">
+                + إضافة عضو
             </button>
         </div>
 
         {% if all_staff_members %}
-        <div class="aq-grid-3" style="margin-bottom:16px;">
+        <div class="aq-grid-3" style="margin-bottom:14px;">
             {% for member in all_staff_members %}
             <label class="aq-ref-check-item {% if member.pk in prep_team_ids %}is-selected{% endif %}">
                 <input type="checkbox" name="preparation_team" value="{{ member.pk }}" {% if member.pk in prep_team_ids %}checked{% endif %}>
                 <div>
-                    <div style="font-weight:800; color:var(--aq-navy-900);">{{ member.full_name }}</div>
-                    <div style="font-size:12.5px; color:var(--aq-muted);">
-                        {{ member.academic_rank|default:"عضو هيئة تدريس" }}
-                        {% if member.specialization %} — {{ member.specialization }}{% endif %}
+                    <div style="font-weight:700; color:var(--aq-navy-900);">{{ member.full_name }}</div>
+                    <div style="font-size:12px; color:var(--aq-muted);">
+                        {{ member.academic_rank|default:"عضو هيئة تدريس" }}{% if member.specialization %} · {{ member.specialization }}{% endif %}
                     </div>
                 </div>
             </label>
             {% endfor %}
         </div>
         {% else %}
-        <div class="aq-alert aq-alert-info">
-            لا يوجد أعضاء هيئة تدريس مسجلون بعد في القائمة؛ اضغط زر <strong>(+ تسجيل عضو هيئة تدريس جديد)</strong> أعلاه لإضافتهم في ثوانٍ، أو اكتب أسماء الفريق نصياً بالأسفل.
+        <div class="aq-empty-state" style="margin-bottom:14px; padding:16px;">
+            لا يوجد أعضاء مسجلون في القائمة حالياً.
         </div>
         {% endif %}
 
-        <div class="aq-field" style="margin-bottom:0;">
-            <label class="aq-label">ملاحظة / صيغة نصية إضافية لجهة الإعداد (اختياري)</label>
-            <textarea name="prepared_by" class="aq-textarea" rows="2" placeholder="مثال: لجنة تطوير المناهج وضمان الجودة بقسم تكنولوجيا المعلومات">{{ spec.prepared_by|default:'' }}</textarea>
+        <div class="aq-field">
+            <label class="aq-label">جهة الإعداد</label>
+            <input type="text" name="prepared_by" value="{{ spec.prepared_by|default:'' }}" class="aq-input" placeholder="جهة الإعداد...">
         </div>
     </section>
 
-    <!-- شريط الحفظ والانتقال للخطوة التالية -->
     <div class="aq-step-footer-nav">
-        <a href="{% url 'program_specs:dashboard' %}" class="aq-btn aq-btn-outline">
-            &rarr; العودة لقائمة البرامج
-        </a>
-        <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <button type="submit" name="go_next" value="0" class="aq-btn aq-btn-outline">
-                حفظ التغييرات في هذه الخطوة
-            </button>
-            <button type="submit" name="go_next" value="1" class="aq-btn aq-btn-primary aq-btn-lg">
-                حفظ والمتابعة إلى الخطوة 2 (المرجعيات المقارنة) &larr;
-            </button>
+        <a href="{% url 'program_specs:dashboard' %}" class="aq-btn aq-btn-outline">&rarr; الرئيسية</a>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="submit" name="go_next" value="0" formnovalidate class="aq-btn aq-btn-outline">حفظ</button>
+            <button type="submit" name="go_next" value="1" class="aq-btn aq-btn-primary">حفظ والمتابعة &larr;</button>
         </div>
     </div>
 </form>
 
-<!-- نموذج مصغّر مستقل للإضافة السريعة لعضو لجنة توصيف جديد (ملحق 19) -->
-<section id="aq-quick-staff-panel" class="aq-card" style="display:none; margin-top:18px; border:2px solid var(--aq-navy-700);">
-    <div class="aq-card-head">
-        <div>
-            <h2>إضافة سريعة لعضو هيئة تدريس ضمن لجنة التوصيف (ملحق 19)</h2>
-            <p>سيُحفظ العضو ويُضاف تلقائياً إلى لجنة إعداد هذه الوثيقة دون مغادرة الصفحة</p>
+<!-- نافذة تسجيل عضو لجنة جديد -->
+<div id="aq-quick-staff-modal" class="aq-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="aq-staff-modal-title">
+    <div class="aq-modal" style="max-width:560px;">
+        <div class="aq-modal-head">
+            <h2 id="aq-staff-modal-title">إضافة عضو لجنة إعداد</h2>
+            <button type="button" class="aq-modal-close" data-close-modal aria-label="إغلاق">×</button>
+        </div>
+        <div class="aq-modal-body">
+            <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 1 %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="quick_add_staff">
+                <div class="aq-grid-2">
+                    <div class="aq-field">
+                        <label class="aq-label">الاسم الكامل <span class="aq-req">*</span></label>
+                        <input type="text" name="staff_full_name" class="aq-input" placeholder="الاسم الكامل..." required>
+                    </div>
+                    <div class="aq-field">
+                        <label class="aq-label">الرتبة العلمية</label>
+                        <input type="text" name="staff_academic_rank" class="aq-input" placeholder="الرتبة العلمية...">
+                    </div>
+                    <div class="aq-field">
+                        <label class="aq-label">المؤهل العلمي</label>
+                        <input type="text" name="staff_qualification" class="aq-input" placeholder="المؤهل العلمي...">
+                    </div>
+                    <div class="aq-field">
+                        <label class="aq-label">التخصص الدقيق</label>
+                        <input type="text" name="staff_specialization" class="aq-input" placeholder="التخصص الدقيق...">
+                    </div>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px; padding-top:12px; border-top:1px solid var(--aq-border);">
+                    <button type="button" class="aq-btn aq-btn-outline" data-close-modal>إلغاء</button>
+                    <button type="submit" class="aq-btn aq-btn-success">حفظ وإدراج في اللجنة</button>
+                </div>
+            </form>
         </div>
     </div>
-    <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 1 %}">
-        {% csrf_token %}
-        <input type="hidden" name="action" value="quick_add_staff">
-        <div class="aq-grid-4">
-            <div class="aq-field">
-                <label class="aq-label">الاسم الكامل مع اللقب *</label>
-                <input type="text" name="staff_full_name" class="aq-input" placeholder="مثال: أ.د. محمد أحمد..." required>
-            </div>
-            <div class="aq-field">
-                <label class="aq-label">الدرجة / الرتبة العلمية</label>
-                <input type="text" name="staff_academic_rank" class="aq-input" placeholder="مثال: أستاذ مشارك">
-            </div>
-            <div class="aq-field">
-                <label class="aq-label">المؤهل العلمي</label>
-                <input type="text" name="staff_qualification" class="aq-input" placeholder="مثال: دكتوراه">
-            </div>
-            <div class="aq-field">
-                <label class="aq-label">التخصص الدقيق</label>
-                <input type="text" name="staff_specialization" class="aq-input" placeholder="مثال: شبكات وأمن معلومات">
-            </div>
-        </div>
-        <button type="submit" class="aq-btn aq-btn-success">+ حفظ العضو وإضافته للجنة فوراً</button>
-    </form>
-</section>
+</div>
 {% endblock %}

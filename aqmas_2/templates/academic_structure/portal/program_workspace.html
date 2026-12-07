@@ -1,72 +1,98 @@
 {% extends "core/base_portal.html" %}
 {% load static %}
 
-{% block title %}إدارة الهيكل والخطة الدراسية — {{ program.program_name }}{% endblock %}
+{% block title %}السجل الرسمي المعتمد — {{ program.program_name }}{% endblock %}
 
 {% block content %}
-<!-- لافتة البرنامج الأكاديمي في المرحلة الأولى (الهيكل الأكاديمي) -->
-<section class="aq-spec-banner">
-    <div class="aq-spec-banner-info">
-        <h1>
-            <span>{{ program.program_name }}</span>
-            <span class="aq-code-tag">{{ program.program_code }}</span>
-            <span class="aq-badge aq-badge-navy">المرحلة 1: الهيكل الأكاديمي واللوائح والخطة الدراسية</span>
-        </h1>
-        <div class="aq-spec-meta-row">
-            {% if univ %}<span>الجامعة: <strong>{{ univ.arabic_name }}</strong></span>{% endif %}
-            {% if faculty %}<span>الكلية: <strong>{{ faculty.arabic_name }}</strong></span>{% endif %}
-            {% if dept %}<span>القسم: <strong>{{ dept.arabic_name }}</strong></span>{% endif %}
-            <span>إجمالي ساعات الخطة الفعالة: <strong>{{ program.total_credit_hours|default:0|floatformat:0 }} ساعة معتمدة</strong></span>
+<!-- الترويسة الموحدة للسجل الرسمي المعتمد (باستخدام أصناف aqmas_portal.css المعتمدة) -->
+<section class="aq-ws-shell">
+    <div class="aq-ws-head">
+        <div>
+            <div class="aq-ws-identity">
+                <h1>{{ program.program_name }}</h1>
+                <span class="aq-code-tag">{{ program.program_code }}</span>
+                {% if approved_spec %}
+                <span class="aq-badge aq-badge-success">سجل رسمي معتمد — الإصدار v{{ approved_spec.version_number }} ✓</span>
+                {% else %}
+                <span class="aq-badge aq-badge-warning">لم يُعتمد توصيف رسمي بعد</span>
+                {% endif %}
+                <span class="aq-badge aq-badge-navy">للقراءة والمعاينة الرسمية فقط</span>
+            </div>
+            <div class="aq-ws-meta">
+                {% if univ %}<span>{{ univ.arabic_name }}</span><span class="aq-ws-meta-sep">·</span>{% endif %}
+                {% if faculty %}<span>{{ faculty.arabic_name }}</span><span class="aq-ws-meta-sep">·</span>{% endif %}
+                {% if dept %}<span>{{ dept.arabic_name }}</span><span class="aq-ws-meta-sep">·</span>{% endif %}
+                <span>الدرجة: <strong>{{ program.degree_awarded|default:"—" }}</strong></span>
+                <span class="aq-ws-meta-sep">·</span>
+                <span>الساعات المعتمدة: <strong>{{ program.total_credit_hours|default:0|floatformat:"-2" }} ساعة</strong></span>
+                <span class="aq-ws-meta-sep">·</span>
+                <span>المدة: <strong>{{ program.duration_years|default:4 }} سنوات</strong></span>
+            </div>
+        </div>
+
+        <div class="aq-ws-controls" style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="{% url 'academic_structure:programs_hub' %}" class="aq-btn aq-btn-outline aq-btn-sm">
+                &rarr; كل البرامج المعتمدة
+            </a>
+            {% if aq_role and aq_role.can_specifier %}
+                {% if primary_spec %}
+                <a href="{% url 'program_specs:wizard_step' primary_spec.pk 1 %}" class="aq-btn aq-btn-primary aq-btn-sm">
+                    فتح ورشة التوصيف (v{{ primary_spec.version_number }}) &larr;
+                </a>
+                {% else %}
+                <form method="post" action="{% url 'program_specs:create_spec_version' program.pk %}" style="margin:0;">
+                    {% csrf_token %}
+                    <button type="submit" class="aq-btn aq-btn-gold aq-btn-sm">
+                        بدء توصيف جديد في الورشة &larr;
+                    </button>
+                </form>
+                {% endif %}
+            {% endif %}
+            {% if aq_role and aq_role.is_manager %}
+            <a href="{% url 'system_admin:dashboard' %}?tab=programs" class="aq-btn aq-btn-outline aq-btn-sm">
+                إدارة البرنامج (/manage/)
+            </a>
+            {% endif %}
         </div>
     </div>
 
-    <div style="display:flex; gap:10px; flex-wrap:wrap;">
-        <a href="{% url 'academic_structure:print_academic_program' program.pk %}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">
-            معاينة سجل الخطة والمخرجات
-        </a>
+    {% if not approved_spec %}
+    <div class="aq-alert aq-alert-warning" style="margin:12px 0 0;">
+        <strong>لم يُعتمد توصيف رسمي لهذا البرنامج بعد:</strong>
+        تُملأ بيانات هذا السجل ووثائقه الرسمية تلقائياً فور اعتماد وثيقة توصيف البرنامج من ضابط الجودة في بوابة توصيف البرامج.
         {% if primary_spec %}
-        <a href="{% url 'program_specs:wizard_step' primary_spec.pk 1 %}" class="aq-btn aq-btn-success">
-            الانتقال للمرحلة 2: ورشة التوصيف والمواءمات &larr;
-        </a>
-        {% else %}
-        <form method="post" action="{% url 'program_specs:create_spec_version' program.pk %}" style="margin:0;">
-            {% csrf_token %}
-            <button type="submit" class="aq-btn aq-btn-gold">
-                بدء المرحلة 2: إنشاء مسودة توصيف البرنامج &larr;
-            </button>
-        </form>
+            الحالة الحالية لآخر مسودة (v{{ primary_spec.version_number }}): <strong>{{ primary_spec.get_status_display }}</strong>.
         {% endif %}
     </div>
+    {% endif %}
 </section>
 
-<!-- التبويبات الأربعة الواضحة لمساحة عمل البرنامج في الهيكل الأكاديمي -->
-<div class="aq-subtabs">
-    <a href="?tab=overview" class="aq-subtab {% if active_tab == 'overview' %}is-active{% endif %}">
-        1. هوية البرنامج، القسم، وسلم التقديرات
+<!-- التبويبات الأربعة للسجل الرسمي المعتمد (100% Read-Only) -->
+<nav class="aq-subtabs" aria-label="أقسام السجل الرسمي المعتمد">
+    <a href="?tab=identity" class="aq-subtab {% if active_tab == 'identity' %}is-active{% endif %}">
+        1. الهوية واللوائح والتجهيزات
+    </a>
+    <a href="?tab=outcomes" class="aq-subtab {% if active_tab == 'outcomes' %}is-active{% endif %}">
+        2. الأهداف والمخرجات والمواءمات
+        <span class="aq-subtab-count">{{ tab_counts.pilos }}</span>
     </a>
     <a href="?tab=plan" class="aq-subtab {% if active_tab == 'plan' %}is-active{% endif %}">
-        2. المجالات المعرفية وباني الخطة الدراسية المرئي
+        3. الخطة الدراسية والمقررات وخريطة المنهج
+        <span class="aq-subtab-count">{{ tab_counts.courses }}</span>
     </a>
-    <a href="?tab=policies" class="aq-subtab {% if active_tab == 'policies' %}is-active{% endif %}">
-        3. الاستراتيجيات، السياسات، المرافق، والتقييم
+    <a href="?tab=documents" class="aq-subtab {% if active_tab == 'documents' %}is-active{% endif %}">
+        4. الوثائق الرسمية المعتمدة
+        {% if approved_spec %}<span class="aq-badge aq-badge-success">v{{ approved_spec.version_number }}</span>{% endif %}
     </a>
-    <a href="?tab=registry" class="aq-subtab {% if active_tab == 'registry' %}is-active{% endif %}">
-        4. السجل الرسمي المعتمد للبرنامج
-        {% if approved_spec %}<span class="aq-badge aq-badge-success">معتمد v{{ approved_spec.version_number }}</span>{% endif %}
-    </a>
-</div>
+</nav>
 
-{% if active_tab == 'overview' %}
+{% if active_tab == 'identity' %}
     {% include "academic_structure/portal/_tab_overview.html" %}
+{% elif active_tab == 'outcomes' %}
+    {% include "academic_structure/portal/_tab_official_registry.html" %}
 {% elif active_tab == 'plan' %}
     {% include "academic_structure/portal/_tab_study_plan.html" %}
-{% elif active_tab == 'policies' %}
-    {% include "academic_structure/portal/_tab_policies.html" %}
 {% else %}
-    {% include "academic_structure/portal/_tab_official_registry.html" %}
+    {% include "academic_structure/portal/_tab_documents.html" %}
 {% endif %}
-{% endblock %}
-
-{% block extra_js %}
-<script src="{% static 'js/aqmas_structure.js' %}"></script>
 {% endblock %}

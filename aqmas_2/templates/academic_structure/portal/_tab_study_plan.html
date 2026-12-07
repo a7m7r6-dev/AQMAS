@@ -1,467 +1,270 @@
-<!-- التبويب 2: المجالات المعرفية + هيكل الساعات CAQA + باني الخطة المرئي بالفصول المتقابلة -->
+<!-- التبويب 3: الخطة الدراسية المعتمدة والمجالات والاختياري وخريطة المنهج (Read-Only) -->
 
-<div class="aq-guide-banner">
-    <strong>كيف يعمل باني الخطة الدراسية الذكي؟</strong>
-    أضف المجالات المعرفية للبرنامج (`0` إلى `9`)، ثم انزل إلى فصول المستويات الأربعة بالأسفل لإضافة المقررات داخل كل فصل.
-    سيقوم النظام <strong>بحساب الساعات المعتمدة تلقائياً (`نظري + عملي/2 + تمارين/2 + تدريب/3`) واقتراح رمز المقرر آلياً</strong>، وتحديث جدول هيكل الساعات العشرة وإتاحتها فوراً لورشة توصيف البرنامج!
-</div>
-
-<!-- أ) إدارة إصدار الخطة الدراسية الفعالة -->
+<!-- 1. ملخص الخطة النشطة + هيكل البرنامج (10 صفوف CAQA) -->
 <section class="aq-card">
     <div class="aq-card-head">
         <div>
-            <h2>1. بيانات الخطة الدراسية الفعالة للبرنامج</h2>
-            <p>يُشترط وجود خطة مفعلة (`نشطة`) لاجتياز <strong>البوابة الخامسة</strong> في ورشة توصيف البرنامج</p>
+            <h2>1. الخطة الدراسية النشطة وهيكل البرنامج المعتمد (CAQA)</h2>
+            <p>
+                {% if active_plan %}
+                    <strong>{{ active_plan.study_name }}</strong> — سنة البدء: {{ active_plan.start_year }} · الإجمالي: <strong>{{ caqa_total_courses }}</strong> مقرراً بمجموع <strong>{{ caqa_total_hours|floatformat:"-2" }}</strong> ساعة معتمدة
+                {% else %}
+                    لم تُرحّل خطة دراسية نشطة لهذا البرنامج بعد.
+                {% endif %}
+            </p>
         </div>
-        <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="aq-edit-plan-meta">
-            {% if active_plan %}تعديل مسمى الخطة / إضافة إصدار خطة{% else %}+ إنشاء الخطة الدراسية{% endif %}
-        </button>
+        <span class="aq-badge aq-badge-navy">معتمد للقراءة</span>
     </div>
 
-    {% if active_plan %}
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; background:var(--aq-emerald-50); border:1px solid #a7f3d0; padding:14px 18px; border-radius:10px;">
-        <div>
-            <span class="aq-badge aq-badge-success">الخطة الفعالة حالياً ✓</span>
-            <strong style="font-size:16.5px; margin-right:8px; color:var(--aq-navy-900);">{{ active_plan.study_name }}</strong>
-            <span style="color:var(--aq-muted); font-size:13.5px; margin-right:8px;">(سنة الإصدار: {{ active_plan.start_year }})</span>
-        </div>
-        <div style="font-weight:800; font-size:18px; color:var(--aq-emerald-700);">
-            إجمالي الساعات المحسوبة: {{ active_plan.total_credit_hours|floatformat:0 }} ساعة معتمدة ({{ caqa_total_courses }} مقرر)
-        </div>
-    </div>
-    {% endif %}
-
-    <div id="aq-edit-plan-meta" style="display:{% if active_plan %}none{% else %}block{% endif %}; margin-top:16px; background:var(--aq-surface-alt); padding:16px; border-radius:10px; border:1px solid var(--aq-border);">
-        <form method="post" action="?tab=plan">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="save_study_plan_meta">
-            {% if active_plan %}<input type="hidden" name="plan_id" value="{{ active_plan.pk }}">{% endif %}
-            <div class="aq-grid-3">
-                <div class="aq-field" style="grid-column: span 2;">
-                    <label class="aq-label">المسمى الرسمي للخطة الدراسية *</label>
-                    <input type="text" name="study_name" value="{{ active_plan.study_name|default:'' }}" class="aq-input" placeholder="مثال: الخطة الدراسية المعتمدة لبرنامج بكالوريوس تكنولوجيا المعلومات" required>
-                </div>
-                <div class="aq-field">
-                    <label class="aq-label">سنة البدء / الإصدار</label>
-                    <input type="number" name="start_year" value="{{ active_plan.start_year|default:2025 }}" class="aq-input">
-                </div>
-            </div>
-            <label style="display:inline-flex; align-items:center; gap:8px; font-weight:700; margin-bottom:12px; cursor:pointer;">
-                <input type="checkbox" name="is_active" value="1" checked style="width:18px; height:18px;">
-                <span>اعتماد هذه الخطة كالخطة الدراسية النشطة للبرنامج</span>
-            </label>
-            <div>
-                <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">حفظ بيانات الخطة</button>
-            </div>
-        </form>
-    </div>
-</section>
-
-<!-- ب) المحاور والمجالات المعرفية للبرنامج (0 إلى 9 — ملحق 12 و13) -->
-<section class="aq-card" id="domains-section">
-    <div class="aq-card-head">
-        <div>
-            <h2>2. المجالات والمحاور المعرفية للبرنامج (من 0 إلى 9 — ملحق 12 وملحق 13)</h2>
-            <p>يُستخدم رقم المجال تلقائياً في توليد رموز المقررات وحساب الوزن النسبي لكل محور علمي</p>
-        </div>
-        <button type="button" class="aq-btn aq-btn-primary aq-btn-sm" data-toggle-panel="aq-add-domain-box">
-            + إضافة / تعديل مجال معرفي
-        </button>
-    </div>
-
-    <div id="aq-add-domain-box" style="display:none; background:var(--aq-surface-alt); padding:16px; border-radius:10px; border:1px solid var(--aq-border); margin-bottom:16px;">
-        <form method="post" action="?tab=plan">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="add_domain">
-            <div class="aq-grid-3">
-                <div class="aq-field">
-                    <label class="aq-label">رقم المجال في الترميز (0–9)</label>
-                    <select name="theme_code" class="aq-select">
-                        {% for d_val, d_lbl in domain_code_choices %}
-                        <option value="{{ d_val }}">المجال رقم ({{ d_lbl }})</option>
-                        {% endfor %}
-                    </select>
-                </div>
-                <div class="aq-field" style="grid-column: span 2;">
-                    <label class="aq-label">اسم المجال / المحور المعرفي *</label>
-                    <input type="text" name="domain_name" class="aq-input" placeholder="مثال: هندسة البرمجيات وتطوير النظم / الشبكات والأمن السيبراني" required>
-                </div>
-            </div>
-            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">حفظ المجال المعرفي</button>
-        </form>
-    </div>
-
-    <div class="aq-grid-3">
-        {% for dom in domains %}
-        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:10px; padding:12px 14px; display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
-            <div>
-                <div>
-                    <span class="aq-code-tag">مجال {{ dom.theme_code }}</span>
-                    <strong style="margin-right:6px; color:var(--aq-navy-900);">{{ dom.domain_name }}</strong>
-                </div>
-                <div style="font-size:12.5px; color:var(--aq-muted); margin-top:6px;">
-                    المقررات: <strong>{{ dom.courses_cnt }}</strong> |
-                    الساعات: <strong>{{ dom.credits_sum|floatformat:0 }}</strong> |
-                    الوزن: <strong>{{ dom.weight_pct }}%</strong>
-                </div>
-            </div>
-            <form method="post" action="?tab=plan" onsubmit="return confirm('حذف هذا المجال المعرفي؟');" style="margin:0;">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="delete_domain">
-                <input type="hidden" name="domain_id" value="{{ dom.pk }}">
-                <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm" style="padding:2px 8px; min-height:26px;">×</button>
-            </form>
-        </div>
-        {% empty %}
-        <p style="color:var(--aq-muted);">لم تُضف مجالات معرفية بعد.</p>
-        {% endfor %}
-    </div>
-</section>
-
-<!-- ج) ملخص هيكل متطلبات البرنامج (جدول CAQA ذو الـ 10 صفوف — يُحسب آلياً) -->
-<section class="aq-card">
-    <div class="aq-card-head">
-        <div>
-            <h2>3. ملخص هيكل متطلبات البرنامج وتوزيع الساعات (القسم 16 في CAQA — تلقائي)</h2>
-            <p>يُحسب لحظياً من تصنيف المقررات المسكّنة في الفصول بالأسفل دون أي جمع يدوي</p>
-        </div>
-        <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="aq-caqa-10-table">
-            إظهار / إخفاء جدول توزيع النسب
-        </button>
-    </div>
-
-    <div id="aq-caqa-10-table" class="aq-matrix-wrap">
+    {% if caqa_rows %}
+    <div class="aq-matrix-wrap">
         <table class="aq-matrix-table">
             <thead>
                 <tr>
-                    <th style="width:65px;">م</th>
-                    <th style="text-align:right;">نوع متطلبات البرنامج</th>
-                    <th style="width:130px;">عدد المقررات</th>
-                    <th style="width:150px;">الساعات المعتمدة</th>
-                    <th style="width:140px;">الوزن النسبي (%)</th>
+                    <th style="width:60px;">الرقم</th>
+                    <th style="text-align:right;">متطلبات التخرج</th>
+                    <th style="width:120px;">عدد المقررات</th>
+                    <th style="width:130px;">الساعات المعتمدة</th>
+                    <th style="width:120px;">الوزن النسبي</th>
                 </tr>
             </thead>
             <tbody>
-                {% for sr in caqa_rows %}
+                {% for row in caqa_rows %}
                 <tr>
-                    <td style="text-align:center; font-weight:700;">{{ sr.requirement_number }}</td>
-                    <td style="font-weight:700;">{{ sr.requirement_title }}</td>
-                    <td style="text-align:center;">{{ sr.number_of_courses }}</td>
-                    <td style="text-align:center; font-weight:800;">{{ sr.credit_hours }}</td>
-                    <td style="text-align:center;"><span class="aq-badge aq-badge-navy">{{ sr.rational_weight }}</span></td>
+                    <td style="text-align:center; font-weight:700;">{{ row.requirement_number }}</td>
+                    <td style="font-weight:700;">{{ row.requirement_title }}</td>
+                    <td style="text-align:center;">{{ row.number_of_courses }}</td>
+                    <td style="text-align:center; font-weight:700;">{{ row.credit_hours|floatformat:"-2" }}</td>
+                    <td style="text-align:center;">{{ row.rational_weight }}</td>
                 </tr>
                 {% endfor %}
-                <tr style="background:var(--aq-navy-50); font-weight:800;">
-                    <td colspan="2" style="text-align:center;">الإجمالي الكلي المعتمد للتخرج</td>
-                    <td style="text-align:center;">{{ caqa_total_courses }}</td>
-                    <td style="text-align:center; color:var(--aq-emerald-700); font-size:16px;">{{ caqa_total_hours }} ساعة</td>
-                    <td style="text-align:center;">100%</td>
-                </tr>
             </tbody>
+            <tfoot>
+                <tr>
+                    <td></td>
+                    <td style="font-weight:800;">الإجمالي الكلي</td>
+                    <td style="text-align:center; font-weight:800;">{{ caqa_total_courses }}</td>
+                    <td style="text-align:center; font-weight:800;">{{ caqa_total_hours|floatformat:"-2" }}</td>
+                    <td style="text-align:center; font-weight:800;">{% if caqa_total_hours %}100%{% else %}0%{% endif %}</td>
+                </tr>
+            </tfoot>
         </table>
     </div>
+    {% endif %}
 </section>
 
-<!-- د) باني الخطة الدراسية المرئي حسب المستويات والفصول المتقابلة (المستوى 1..4 × فصل 1 و 2) -->
-{% for lvl in visual_levels %}
-<section class="aq-card" style="border-top:4px solid var(--aq-navy-800);">
+<!-- 2. المجالات المعرفية للبرنامج (إحصاءات دقيقة من الخطة النشطة) -->
+<section class="aq-card">
     <div class="aq-card-head">
         <div>
-            <h2>{{ lvl.level_title }}</h2>
-            <p>أضف المقررات الإجبارية أو المجموعات الاختيارية مباشرة تحت الفصل الأول أو الفصل الثاني</p>
+            <h2>2. المجالات المعرفية للبرنامج ({{ domains|length }})</h2>
+            <p>توزيع مقررات الخطة النشطة والخيارات الاختيارية والوزن النسبي للساعات المعتمدة لكل مجال معرفي</p>
         </div>
+        <span class="aq-badge aq-badge-navy">معتمد للقراءة</span>
     </div>
 
-    <div class="aq-grid-2">
-        {% for sem in lvl.semesters %}
-        <div id="sem-{{ sem.level_number }}-{{ sem.semester_number }}" style="background:var(--aq-surface-alt); border:1.5px solid var(--aq-border); border-radius:14px; padding:16px;">
-            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding-bottom:10px; margin-bottom:12px; border-bottom:1px solid var(--aq-border);">
-                <div>
-                    <strong style="font-size:16.5px; color:var(--aq-navy-900);">{{ sem.title }} ({{ sem.level_number }}-{{ sem.semester_number }})</strong>
-                </div>
-                <span class="aq-badge aq-badge-navy">{{ sem.courses_count }} مقررات | {{ sem.total_credits }} ساعة معتمدة</span>
+    {% if domains %}
+    <div class="aq-grid-3">
+        {% for d in domains %}
+        <div style="background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:10px; padding:12px 14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+                <span class="aq-code-tag">مجال {{ d.theme_code }}</span>
+                <span class="aq-badge aq-badge-navy">{{ d.weight_pct|floatformat:"-1" }}%</span>
             </div>
-
-            <!-- قائمة المقررات المسكّنة في هذا الفصل -->
-            {% for off in sem.items %}
-            <div style="background:#ffffff; border:1px solid {% if off.course.is_plan_elective_slot %}#f59e0b{% else %}var(--aq-border){% endif %}; border-radius:10px; padding:11px 13px; margin-bottom:10px;">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-                    <div>
-                        <span class="aq-code-tag">{{ off.course.course_code }}</span>
-                        <strong style="margin-right:6px; color:var(--aq-navy-900);">{{ off.course.arabic_name|default:off.course.course_name }}</strong>
-                        {% if off.course.is_plan_elective_slot %}
-                        <span class="aq-badge aq-badge-warning">مجموعة اختيارية</span>
-                        {% elif off.course.course_nature == 'training' %}
-                        <span class="aq-badge aq-badge-success">تدريب ميداني</span>
-                        {% elif off.course.course_nature == 'project' %}
-                        <span class="aq-badge aq-badge-success">مشروع تخرج</span>
-                        {% endif %}
-                        <div style="font-size:12.5px; color:var(--aq-muted); margin-top:4px;">
-                            <span dir="ltr">{{ off.course.english_name }}</span> |
-                            <strong>{{ off.course.credit_hours_display }} س.م</strong>
-                            (ن:{{ off.course.lecture_hours }} ع:{{ off.course.practical_hours }} ت:{{ off.course.tutorial_hours }})
-                            {% if off.course.pre_request %}| متطلب: <code>{{ off.course.pre_request.course_code }}</code>{% endif %}
-                        </div>
-                    </div>
-
-                    <div style="display:flex; gap:5px; flex-shrink:0;">
-                        <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" style="padding:3px 9px; min-height:28px; font-size:12px;" data-toggle-panel="edit-crs-{{ off.course.pk }}">تعديل</button>
-                        <form method="post" action="?tab=plan" onsubmit="return confirm('إزالة هذا المقرر من هذا الفصل في الخطة؟');" style="margin:0;">
-                            {% csrf_token %}
-                            <input type="hidden" name="action" value="remove_offering">
-                            <input type="hidden" name="offering_id" value="{{ off.pk }}">
-                            <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm" style="padding:3px 9px; min-height:28px; font-size:12px;">×</button>
-                        </form>
-                    </div>
-                </div>
-
-                <!-- صندوق التعديل السريع للمقرر -->
-                <div id="edit-crs-{{ off.course.pk }}" style="display:none; margin-top:10px; padding-top:10px; border-top:1px dashed var(--aq-border);">
-                    <form method="post" action="?tab=plan">
-                        {% csrf_token %}
-                        <input type="hidden" name="action" value="update_course">
-                        <input type="hidden" name="course_id" value="{{ off.course.pk }}">
-                        <div class="aq-grid-2">
-                            <div class="aq-field" style="margin-bottom:8px;">
-                                <label class="aq-label" style="font-size:12.5px;">الاسم بالعربية</label>
-                                <input type="text" name="arabic_name" value="{{ off.course.arabic_name }}" class="aq-input" style="padding:6px 10px;">
-                            </div>
-                            <div class="aq-field" style="margin-bottom:8px;">
-                                <label class="aq-label" style="font-size:12.5px;">الاسم بالإنجليزية</label>
-                                <input type="text" name="english_name" value="{{ off.course.english_name }}" dir="ltr" class="aq-input" style="padding:6px 10px;">
-                            </div>
-                            <div class="aq-field" style="margin-bottom:8px;">
-                                <label class="aq-label" style="font-size:12.5px;">رمز المقرر</label>
-                                <input type="text" name="course_code" value="{{ off.course.course_code }}" dir="ltr" class="aq-input" style="padding:6px 10px;">
-                            </div>
-                            <div class="aq-field" style="margin-bottom:8px;">
-                                <label class="aq-label" style="font-size:12.5px;">المتطلب السابق</label>
-                                <select name="pre_request" class="aq-select" style="padding:6px 10px;">
-                                    <option value="">— بدون متطلب سابق —</option>
-                                    {% for pc in prereq_candidates %}
-                                        {% if pc.pk != off.course.pk %}
-                                        <option value="{{ pc.pk }}" {% if off.course.pre_request_id == pc.pk %}selected{% endif %}>{{ pc.course_code }} - {{ pc.arabic_name|default:pc.course_name }}</option>
-                                        {% endif %}
-                                    {% endfor %}
-                                </select>
-                            </div>
-                        </div>
-                        <div class="aq-grid-4">
-                            <div class="aq-field" style="margin-bottom:8px;">
-                                <label class="aq-label" style="font-size:12px;">ساعات نظري</label>
-                                <input type="number" name="lecture_hours" value="{{ off.course.lecture_hours }}" min="0" max="12" class="aq-input" style="padding:6px;">
-                            </div>
-                            <div class="aq-field" style="margin-bottom:8px;">
-                                <label class="aq-label" style="font-size:12px;">ساعات عملي</label>
-                                <input type="number" name="practical_hours" value="{{ off.course.practical_hours }}" min="0" max="12" class="aq-input" style="padding:6px;">
-                            </div>
-                            <div class="aq-field" style="margin-bottom:8px;">
-                                <label class="aq-label" style="font-size:12px;">تمارين</label>
-                                <input type="number" name="tutorial_hours" value="{{ off.course.tutorial_hours }}" min="0" max="12" class="aq-input" style="padding:6px;">
-                            </div>
-                            <div class="aq-field" style="margin-bottom:8px;">
-                                <label class="aq-label" style="font-size:12px;">تدريب</label>
-                                <input type="number" name="training_hours" value="{{ off.course.training_hours }}" min="0" max="30" class="aq-input" style="padding:6px;">
-                            </div>
-                        </div>
-                        <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">حفظ تعديل المقرر</button>
-                    </form>
-                </div>
-
-                <!-- إذا كان المقرر خانة مجموعة اختيارية: عرض وإضافة الخيارات المتاحة للطالب بداخلها مباشرة! -->
-                {% if off.course.is_plan_elective_slot %}
-                <div style="margin-top:10px; padding:10px 12px; background:var(--aq-gold-50); border:1px dashed #f59e0b; border-radius:8px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                        <strong style="font-size:13px; color:#92400e;">خيارات هذه المجموعة الاختيارية ({{ off.slot_options|length }} — يختار الطالب واحداً منها):</strong>
-                        <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" style="padding:2px 9px; min-height:26px; font-size:12px;" data-toggle-panel="add-opt-{{ off.course.pk }}">
-                            + إضافة مقرر خيار
-                        </button>
-                    </div>
-
-                    {% for opt in off.slot_options %}
-                    <div style="display:flex; justify-content:space-between; align-items:center; background:#ffffff; padding:5px 10px; border-radius:6px; margin-bottom:4px; font-size:13px; border:1px solid #fde68a;">
-                        <span><code>{{ opt.course_code }}</code> — {{ opt.arabic_name|default:opt.course_name }} <span style="color:var(--aq-muted);" dir="ltr">({{ opt.english_name }})</span></span>
-                        <form method="post" action="?tab=plan" style="margin:0;">
-                            {% csrf_token %}
-                            <input type="hidden" name="action" value="delete_elective_option">
-                            <input type="hidden" name="option_id" value="{{ opt.pk }}">
-                            <button type="submit" style="border:none; background:none; color:var(--aq-rose-600); font-weight:800; cursor:pointer;">×</button>
-                        </form>
-                    </div>
-                    {% empty %}
-                    <div style="font-size:12.5px; color:#92400e;">اضغط (+ إضافة مقرر خيار) لإدراج المقررات الاختيارية لهذه المجموعة.</div>
-                    {% endfor %}
-
-                    <div id="add-opt-{{ off.course.pk }}" style="display:none; margin-top:8px; padding-top:8px; border-top:1px solid #fde68a;">
-                        <form method="post" action="?tab=plan">
-                            {% csrf_token %}
-                            <input type="hidden" name="action" value="add_elective_option">
-                            <input type="hidden" name="slot_course_id" value="{{ off.course.pk }}">
-                            <div class="aq-grid-3">
-                                <input type="text" name="arabic_name" class="aq-input" style="padding:6px 9px; font-size:13px;" placeholder="اسم الخيار بالعربية *" required>
-                                <input type="text" name="english_name" dir="ltr" class="aq-input" style="padding:6px 9px; font-size:13px;" placeholder="English Name">
-                                <input type="text" name="course_code" dir="ltr" class="aq-input" style="padding:6px 9px; font-size:13px;" placeholder="رمز المقرر (تلقائي)">
-                            </div>
-                            <button type="submit" class="aq-btn aq-btn-gold aq-btn-sm" style="margin-top:6px;">حفظ الخيار الاختياري</button>
-                        </form>
-                    </div>
-                </div>
-                {% endif %}
+            <div style="font-weight:800; color:var(--aq-navy-900); margin-bottom:6px;">{{ d.domain_name }}</div>
+            <div style="font-size:12.5px; color:var(--aq-ink-soft);">
+                مقررات بالخطة: <strong>{{ d.plan_courses_cnt }}</strong>
+                {% if d.option_courses_cnt %} · خيارات اختيارية: <strong>{{ d.option_courses_cnt }}</strong>{% endif %}
+                · الساعات: <strong>{{ d.credits_sum|floatformat:"-2" }}</strong>
             </div>
-            {% empty %}
-            <p style="font-size:13.5px; color:var(--aq-muted); text-align:center; padding:12px 0;">لا توجد مقررات مسكّنة في هذا الفصل بعد.</p>
-            {% endfor %}
-
-            <!-- أزرار الإضافة السريعة تحت الفصل -->
-            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; padding-top:10px; border-top:1px dashed var(--aq-border-strong);">
-                <button type="button" class="aq-btn aq-btn-primary aq-btn-sm" data-toggle-panel="add-crs-{{ sem.level_number }}-{{ sem.semester_number }}">
-                    + إضافة مقرر في هذا الفصل
-                </button>
-                <button type="button" class="aq-btn aq-btn-gold aq-btn-sm" data-toggle-panel="add-slot-{{ sem.level_number }}-{{ sem.semester_number }}">
-                    + إضافة مجموعة مقرر اختياري
-                </button>
-                {% if shared_catalog_courses %}
-                <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="link-crs-{{ sem.level_number }}-{{ sem.semester_number }}">
-                    تسكين مقرر مشترك موجود
-                </button>
-                {% endif %}
-            </div>
-
-            <!-- 1) نموذج إضافة مقرر جديد في الفصل مع معاينة حية للساعات والرمز -->
-            <div id="add-crs-{{ sem.level_number }}-{{ sem.semester_number }}" style="display:none; margin-top:12px; background:#ffffff; padding:14px; border-radius:10px; border:1.5px solid var(--aq-navy-700);">
-                <form method="post" action="?tab=plan" class="js-course-builder-form" data-level="{{ sem.level_number }}" data-sem="{{ sem.semester_number }}" data-is-slot="0">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="add_semester_course">
-                    <input type="hidden" name="level_number" value="{{ sem.level_number }}">
-                    <input type="hidden" name="semester_number" value="{{ sem.semester_number }}">
-
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                        <strong style="font-size:14px; color:var(--aq-navy-900);">إضافة مقرر جديد — الفصل ({{ sem.level_number }}-{{ sem.semester_number }})</strong>
-                        <span class="aq-badge aq-badge-success js-live-credit-hours">3 ساعة معتمدة</span>
-                    </div>
-
-                    <div class="aq-grid-2">
-                        <div class="aq-field" style="margin-bottom:10px;">
-                            <label class="aq-label" style="font-size:13px;">اسم المقرر بالعربية *</label>
-                            <input type="text" name="arabic_name" class="aq-input" placeholder="مثال: قواعد البيانات 1" required>
-                        </div>
-                        <div class="aq-field" style="margin-bottom:10px;">
-                            <label class="aq-label" style="font-size:13px;">اسم المقرر بالإنجليزية</label>
-                            <input type="text" name="english_name" dir="ltr" class="aq-input" placeholder="Database Systems 1">
-                        </div>
-                        <div class="aq-field" style="margin-bottom:10px;">
-                            <label class="aq-label" style="font-size:13px;">المجال المعرفي</label>
-                            <select name="domain_id" class="aq-select">
-                                {% for d in domains %}
-                                <option value="{{ d.pk }}" data-theme-code="{{ d.theme_code }}">{{ d.theme_code }} - {{ d.domain_name }}</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                        <div class="aq-field" style="margin-bottom:10px;">
-                            <label class="aq-label" style="font-size:13px;">رمز المقرر (اتركه فارغاً للتوليد الآلي)</label>
-                            <input type="text" name="course_code" dir="ltr" class="aq-input" placeholder="تلقائي">
-                        </div>
-                        <div class="aq-field" style="margin-bottom:10px;">
-                            <label class="aq-label" style="font-size:13px;">مصدر المتطلب (في جدول CAQA)</label>
-                            <select name="course_source" class="aq-select">
-                                {% for sval, slbl in course_source_choices %}
-                                <option value="{{ sval }}" {% if sval == 'program' %}selected{% endif %}>متطلب {{ slbl }}</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                        <div class="aq-field" style="margin-bottom:10px;">
-                            <label class="aq-label" style="font-size:13px;">طبيعة المقرر</label>
-                            <select name="course_nature" class="aq-select">
-                                {% for nval, nlbl in course_nature_choices %}
-                                <option value="{{ nval }}">{{ nlbl }}</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="aq-grid-4">
-                        <div class="aq-field" style="margin-bottom:10px;">
-                            <label class="aq-label" style="font-size:12px;">نظري (L)</label>
-                            <input type="number" name="lecture_hours" value="2" min="0" max="12" class="aq-input">
-                        </div>
-                        <div class="aq-field" style="margin-bottom:10px;">
-                            <label class="aq-label" style="font-size:12px;">عملي (P)</label>
-                            <input type="number" name="practical_hours" value="2" min="0" max="12" class="aq-input">
-                        </div>
-                        <div class="aq-field" style="margin-bottom:10px;">
-                            <label class="aq-label" style="font-size:12px;">تمارين (T)</label>
-                            <input type="number" name="tutorial_hours" value="0" min="0" max="12" class="aq-input">
-                        </div>
-                        <div class="aq-field" style="margin-bottom:10px;">
-                            <label class="aq-label" style="font-size:12px;">تدريب</label>
-                            <input type="number" name="training_hours" value="0" min="0" max="30" class="aq-input">
-                        </div>
-                    </div>
-
-                    <div class="aq-field" style="margin-bottom:10px;">
-                        <label class="aq-label" style="font-size:13px;">المتطلب السابق (اختياري)</label>
-                        <select name="pre_request" class="aq-select">
-                            <option value="">— بدون متطلب سابق —</option>
-                            {% for pc in prereq_candidates %}
-                            <option value="{{ pc.pk }}">{{ pc.course_code }} - {{ pc.arabic_name|default:pc.course_name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-
-                    <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">حفظ المقرر وتسكينه في الفصل</button>
-                </form>
-            </div>
-
-            <!-- 2) نموذج إضافة خانة مجموعة مقرر اختياري -->
-            <div id="add-slot-{{ sem.level_number }}-{{ sem.semester_number }}" style="display:none; margin-top:12px; background:var(--aq-gold-50); padding:14px; border-radius:10px; border:1.5px solid #f59e0b;">
-                <form method="post" action="?tab=plan" class="js-course-builder-form" data-level="{{ sem.level_number }}" data-sem="{{ sem.semester_number }}" data-is-slot="1">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="add_elective_slot">
-                    <input type="hidden" name="level_number" value="{{ sem.level_number }}">
-                    <input type="hidden" name="semester_number" value="{{ sem.semester_number }}">
-                    <strong style="display:block; margin-bottom:8px; color:#92400e;">إضافة خانة مجموعة اختيارية في الفصل ({{ sem.level_number }}-{{ sem.semester_number }})</strong>
-                    <div class="aq-grid-2">
-                        <div class="aq-field" style="margin-bottom:8px;">
-                            <label class="aq-label" style="font-size:12.5px;">مسمى الخانة في الخطة *</label>
-                            <input type="text" name="arabic_name" value="مقرر اختياري تخصصي" class="aq-input" required>
-                        </div>
-                        <div class="aq-field" style="margin-bottom:8px;">
-                            <label class="aq-label" style="font-size:12.5px;">المسمى بالإنجليزية</label>
-                            <input type="text" name="english_name" value="Program Elective Course" dir="ltr" class="aq-input">
-                        </div>
-                        <div class="aq-field" style="margin-bottom:8px;">
-                            <label class="aq-label" style="font-size:12.5px;">ساعات النظري</label>
-                            <input type="number" name="lecture_hours" value="2" min="0" max="10" class="aq-input">
-                        </div>
-                        <div class="aq-field" style="margin-bottom:8px;">
-                            <label class="aq-label" style="font-size:12.5px;">ساعات العملي</label>
-                            <input type="number" name="practical_hours" value="2" min="0" max="10" class="aq-input">
-                        </div>
-                    </div>
-                    <button type="submit" class="aq-btn aq-btn-gold aq-btn-sm">إنشاء المجموعة الاختيارية في الفصل</button>
-                </form>
-            </div>
-
-            <!-- 3) تسكين مقرر مشترك موجود في دليل المقررات -->
-            {% if shared_catalog_courses %}
-            <div id="link-crs-{{ sem.level_number }}-{{ sem.semester_number }}" style="display:none; margin-top:12px; background:#ffffff; padding:12px; border-radius:10px; border:1px solid var(--aq-border);">
-                <form method="post" action="?tab=plan">
-                    {% csrf_token %}
-                    <input type="hidden" name="action" value="link_existing_course">
-                    <input type="hidden" name="level_number" value="{{ sem.level_number }}">
-                    <input type="hidden" name="semester_number" value="{{ sem.semester_number }}">
-                    <label class="aq-label" style="font-size:13px;">اختر المقرر لتسكينه في الفصل ({{ sem.level_number }}-{{ sem.semester_number }}):</label>
-                    <select name="existing_course_id" class="aq-select" style="margin-bottom:8px;">
-                        {% for sc in shared_catalog_courses %}
-                        <option value="{{ sc.pk }}">{{ sc.course_code }} — {{ sc.arabic_name|default:sc.course_name }} ({{ sc.credit_hours_display }} س.م)</option>
-                        {% endfor %}
-                    </select>
-                    <button type="submit" class="aq-btn aq-btn-primary aq-btn-sm">تسكين في هذا الفصل</button>
-                </form>
-            </div>
-            {% endif %}
         </div>
         {% endfor %}
     </div>
+    {% else %}
+    <p style="color:var(--aq-muted); font-size:13.5px;">لا توجد مجالات معرفية مُرحّلة بعد.</p>
+    {% endif %}
 </section>
-{% endfor %}
+
+<!-- 3. توزيع المقررات على المستويات والفصول الدراسية (يدعم المستويات 1..6 ديناميكياً) -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div>
+            <h2>3. الخطة الدراسية التفصيلية حسب المستويات والفصول</h2>
+            <p>عرض كامل لمقررات الخطة النشطة مع الساعات التدريسية (نظري / تمارين / عملي) والمتطلبات السابقة والمتزامنة</p>
+        </div>
+        <span class="aq-badge aq-badge-navy">{{ visual_levels|length }} مستويات</span>
+    </div>
+
+    {% for lvl in visual_levels %}
+    <div style="margin-bottom:20px;">
+        <div style="background:var(--aq-navy-900); color:#ffffff; padding:9px 14px; border-radius:8px; font-weight:800; font-size:14.5px; margin-bottom:10px;">
+            {{ lvl.level_title }}
+        </div>
+        <div class="aq-grid-2">
+            {% for sem in lvl.semesters %}
+            <div style="border:1px solid var(--aq-border); border-radius:10px; overflow:hidden; background:#ffffff;">
+                <div style="background:var(--aq-navy-50); padding:9px 12px; border-bottom:1px solid var(--aq-border); display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                    <strong style="color:var(--aq-navy-900); font-size:13.5px;">{{ sem.title }} ({{ sem.level_number }}-{{ sem.semester_number }})</strong>
+                    <span class="aq-badge aq-badge-success">{{ sem.courses_count }} مقررات · {{ sem.total_credits|floatformat:"-2" }} ساعة</span>
+                </div>
+                {% if sem.items %}
+                <div class="aq-matrix-wrap">
+                    <table class="aq-matrix-table" style="font-size:12.5px;">
+                        <thead>
+                            <tr>
+                                <th style="width:76px;">الرمز</th>
+                                <th style="text-align:right;">المقرر</th>
+                                <th style="width:44px;">س.م</th>
+                                <th style="width:68px;">ن/ت/ع</th>
+                                <th style="width:84px;">المتطلب</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for off in sem.items %}
+                            <tr {% if off.course.is_plan_elective_slot %}style="background:#f0fdf4;"{% endif %}>
+                                <td style="text-align:center;"><span class="aq-code-tag">{{ off.course.course_code }}</span></td>
+                                <td>
+                                    <div style="font-weight:700; color:var(--aq-navy-900);">{{ off.course.arabic_name|default:off.course.course_name }}</div>
+                                    {% if off.course.english_name %}<div style="font-size:11.5px; color:var(--aq-muted);" dir="ltr">{{ off.course.english_name }}</div>{% endif %}
+                                    {% if off.course.is_plan_elective_slot %}
+                                    <span class="aq-badge aq-badge-success" style="margin-top:3px;">خانة اختياري ({{ off.slot_options|length }} خيارات)</span>
+                                    {% endif %}
+                                </td>
+                                <td style="text-align:center; font-weight:800;">{{ off.course.credit_hours_display }}</td>
+                                <td style="text-align:center; font-size:11.5px;" dir="ltr">{{ off.course.lecture_hours }}/{{ off.course.tutorial_hours }}/{{ off.course.practical_hours|add:off.course.training_hours }}</td>
+                                <td style="text-align:center; font-size:11.5px;">
+                                    {% if off.course.pre_request %}
+                                        <span class="aq-code-tag">{{ off.course.pre_request.course_code }}</span>
+                                    {% elif off.course.course_request %}
+                                        <span class="aq-badge aq-badge-warning">مصاحب: {{ off.course.course_request.course_code }}</span>
+                                    {% else %}—{% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div style="padding:14px; text-align:center; color:var(--aq-muted); font-size:13px;">لا توجد مقررات مسكّنة في هذا الفصل.</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</section>
+
+<!-- 4. المجموعات الاختيارية وخياراتها المعتمدة -->
+{% if elective_groups %}
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div>
+            <h2>4. المجموعات الاختيارية وخياراتها ({{ elective_groups|length }} مجموعات)</h2>
+            <p>إجمالي الساعات المطلوبة من المقررات الاختيارية: <strong>{{ elective_groups_total.ch|floatformat:"-2" }} ساعة معتمدة</strong> (يختار الطالب مقرراً واحداً من كل مجموعة)</p>
+        </div>
+        <span class="aq-badge aq-badge-success">معتمد للقراءة</span>
+    </div>
+
+    <div class="aq-matrix-wrap">
+        <table class="aq-matrix-table">
+            <thead>
+                <tr>
+                    <th style="width:90px;">المستوى-الفصل</th>
+                    <th style="width:96px;">الرمز</th>
+                    <th style="text-align:right;">اسم المقرر بالعربية</th>
+                    <th style="text-align:left;">Course Name (EN)</th>
+                    <th style="width:60px;">س.م</th>
+                    <th style="width:82px;">ن / ت / ع</th>
+                    <th style="width:140px;">المتطلب</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for grp in elective_groups %}
+                <tr style="background:#dcfce7;">
+                    <td colspan="7" style="font-weight:800; color:#065f46;">
+                        {{ grp.slot_name_ar }} ({{ grp.slot_code }}) — {{ grp.instruction_ar }}
+                    </td>
+                </tr>
+                {% for c in grp.courses %}
+                <tr>
+                    <td style="text-align:center; font-weight:700;">{{ c.term }}</td>
+                    <td style="text-align:center;"><span class="aq-code-tag">{{ c.code }}</span></td>
+                    <td style="font-weight:700;">{{ c.name_ar }}</td>
+                    <td dir="ltr">{{ c.name_en }}</td>
+                    <td style="text-align:center; font-weight:800;">{{ c.ch|floatformat:"-2" }}</td>
+                    <td style="text-align:center;" dir="ltr">{{ c.l }} / {{ c.t }} / {{ c.p }}</td>
+                    <td style="font-size:12px;" dir="auto">{{ c.prereq }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" style="text-align:center; color:var(--aq-muted);">لا توجد خيارات مسجلة لهذه المجموعة.</td>
+                </tr>
+                {% endfor %}
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="4" style="font-weight:800;">الإجمالي المطلوب للمقررات الاختيارية ({{ elective_groups|length }} مجموعات)</td>
+                    <td style="text-align:center; font-weight:800;">{{ elective_groups_total.ch|floatformat:"-2" }}</td>
+                    <td style="text-align:center; font-weight:700;" dir="ltr">{{ elective_groups_total.l }} / {{ elective_groups_total.t }} / {{ elective_groups_total.p }}</td>
+                    <td style="font-size:12px;">مقرر واحد لكل مجموعة</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<!-- 5. خريطة المنهج الرسمية المعتمدة (شاملة لمقررات الخطة والخيارات الاختيارية) -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div>
+            <h2>5. خريطة المنهج الرسمية المعتمدة (I / P / M/A)</h2>
+            <p>مقصورة حصراً على الإصدار المعتمد الحالي وشاملةً لكافة مقررات الخطة والخيارات الاختيارية ({{ official_cmap_rows|length }} مقرراً)</p>
+        </div>
+        <span class="aq-badge aq-badge-navy">معتمد للقراءة</span>
+    </div>
+
+    {% if approved_spec and official_pilos and official_cmap_rows %}
+    <div class="aq-matrix-wrap" style="max-height:560px; overflow-y:auto;">
+        <table class="aq-matrix-table">
+            <thead>
+                <tr>
+                    <th style="width:100px;">رمز المقرر</th>
+                    <th style="text-align:right; min-width:220px;">اسم المقرر الدراسي</th>
+                    {% for p in official_pilos %}
+                    <th style="width:62px;" title="{{ p.pilos_text }}">{{ p.plo_code }}</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in official_cmap_rows %}
+                <tr {% if row.is_option %}style="background:#f8fafc;"{% elif row.is_slot %}style="background:#f0fdf4;"{% endif %}>
+                    <td style="text-align:center;"><span class="aq-code-tag">{{ row.course.course_code }}</span></td>
+                    <td style="font-weight:700;">
+                        {{ row.course.arabic_name|default:row.course.course_name }}
+                        {% if row.is_option %}<span class="aq-badge aq-badge-warning" style="margin-right:4px;">خيار اختياري</span>{% endif %}
+                        {% if row.is_slot %}<span class="aq-badge aq-badge-success" style="margin-right:4px;">خانة اختياري</span>{% endif %}
+                    </td>
+                    {% for code in row.cells %}
+                    <td style="text-align:center;">
+                        {% if code == 'M/A' or code == 'A' %}
+                        <span class="aq-badge aq-badge-success">M/A</span>
+                        {% elif code == 'P' or code == 'M' %}
+                        <span class="aq-badge aq-badge-warning">P</span>
+                        {% elif code == 'I' %}
+                        <span class="aq-badge" style="background:#dbeafe; color:#1d4ed8;">I</span>
+                        {% else %}
+                        <span style="color:#cbd5e1;">—</span>
+                        {% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p style="color:var(--aq-muted); font-size:13.5px;">ستظهر خريطة المنهج المعتمدة هنا فور اعتماد وترحيل وثيقة توصيف البرنامج.</p>
+    {% endif %}
+</section>

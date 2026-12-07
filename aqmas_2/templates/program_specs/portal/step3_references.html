@@ -1,0 +1,206 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}المرحلة 3: المرجعيات المقارنة — {{ program.program_name }}{% endblock %}
+
+{% block content %}
+{% if current_step_meta.missing %}
+<div class="aq-req-strip" id="aq-step-req-strip">
+    <strong>لاستكمال المرحلة الثالثة وفتح التالية:</strong>
+    <span>{{ current_step_meta.missing|join:" · " }}</span>
+</div>
+{% endif %}
+
+<div class="aq-subtabs">
+    <a href="?tab=programs" class="aq-subtab {% if ref_tab == 'programs' %}is-active{% endif %}">
+        <span>البرامج الجامعية المقارنة</span>
+        <span class="aq-badge aq-badge-navy">{{ uni_refs|length }}</span>
+    </a>
+    <a href="?tab=nars" class="aq-subtab {% if ref_tab == 'nars' %}is-active{% endif %}">
+        <span>المعايير الوطنية</span>
+        <span class="aq-badge aq-badge-navy">{{ nars_refs|length }}</span>
+    </a>
+    <a href="?tab=bodies" class="aq-subtab {% if ref_tab == 'bodies' %}is-active{% endif %}">
+        <span>الهيئات الدولية</span>
+        <span class="aq-badge aq-badge-navy">{{ bodies_refs|length }}</span>
+    </a>
+</div>
+
+{% if ref_tab == 'bodies' %}
+<section class="aq-card" id="annex1-editor-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>تقرير المعايير العلمية للهيئة الدولية</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="مساحة تحرير منسّقة لكتابة أو لصق معايير المحتوى العلمي الدولية مع دعم الجداول والصور للتصدير الرسمي.">i</span>
+        </div>
+    </div>
+
+    <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 3 %}" id="aq-annex1-rich-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_annex1_rich">
+        <input type="hidden" name="ref_tab" value="bodies">
+        <textarea name="annex1_rich_content" id="aq-annex1-hidden-input" style="display:none;">{{ annex1_rich_html }}</textarea>
+
+        <div class="aq-richtext-toolbar" id="aq-annex1-toolbar" data-upload-url="{% url 'program_specs:api_upload_annex_image' spec.pk %}">
+            <select class="aq-select js-rt-block" style="width:auto; padding:3px 8px; min-height:30px; font-size:12.5px;" aria-label="نمط الفقرة">
+                <option value="P">فقرة</option>
+                <option value="H2">عنوان رئيسي</option>
+                <option value="H3">عنوان فرعي</option>
+                <option value="H4">عنوان صغير</option>
+                <option value="BLOCKQUOTE">اقتباس</option>
+            </select>
+            <button type="button" class="aq-rt-btn" data-rt-cmd="bold" title="عريض"><strong>B</strong></button>
+            <button type="button" class="aq-rt-btn" data-rt-cmd="italic" title="مائل"><em>I</em></button>
+            <button type="button" class="aq-rt-btn" data-rt-cmd="underline" title="تسطير"><u>U</u></button>
+            <label class="aq-rt-btn" title="لون النص" style="gap:4px; cursor:pointer;">
+                <span>لون</span>
+                <input type="color" class="js-rt-color" value="#0c1f33" style="width:18px; height:18px; border:none; padding:0; background:none; cursor:pointer;">
+            </label>
+            <span class="aq-rt-sep"></span>
+            <button type="button" class="aq-rt-btn" data-rt-cmd="justifyRight">يمين</button>
+            <button type="button" class="aq-rt-btn" data-rt-cmd="justifyCenter">وسط</button>
+            <button type="button" class="aq-rt-btn" data-rt-cmd="justifyLeft">يسار</button>
+            <button type="button" class="aq-rt-btn js-rt-dir" data-dir="rtl">RTL</button>
+            <button type="button" class="aq-rt-btn js-rt-dir" data-dir="ltr">LTR</button>
+            <span class="aq-rt-sep"></span>
+            <button type="button" class="aq-rt-btn" data-rt-cmd="insertUnorderedList">• قائمة</button>
+            <button type="button" class="aq-rt-btn" data-rt-cmd="insertOrderedList">1. ترقيم</button>
+            <button type="button" class="aq-rt-btn js-rt-table">جدول</button>
+            <span class="aq-rt-sep"></span>
+            <label class="aq-rt-btn" style="cursor:pointer;">
+                <span>+ صورة</span>
+                <input type="file" id="aq-rt-image-input" accept="image/*" style="display:none;">
+            </label>
+            <button type="button" class="aq-rt-btn js-rt-img-size" data-width="100%">100%</button>
+            <button type="button" class="aq-rt-btn js-rt-img-size" data-width="70%">70%</button>
+            <button type="button" class="aq-rt-btn js-rt-img-size" data-width="45%">45%</button>
+            <button type="button" class="aq-rt-btn" data-rt-cmd="removeFormat">مسح تنسيق</button>
+        </div>
+
+        <div
+            id="aq-annex1-editor"
+            class="aq-richtext-editor"
+            contenteditable="true"
+            dir="auto"
+            data-placeholder="محتوى التقرير..."
+        >{{ annex1_rich_html|safe }}</div>
+
+        <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">حفظ المحتوى</button>
+        </div>
+    </form>
+</section>
+{% endif %}
+
+<section class="aq-card">
+    <div class="aq-card-head" style="margin-bottom:0; padding-bottom:0; border-bottom:none;">
+        <div class="aq-card-title-row">
+            <h2>
+                {% if ref_tab == 'programs' %}البرامج الجامعية المقارنة{% elif ref_tab == 'nars' %}المعايير الأكاديمية الوطنية{% else %}الهيئات والجمعيات الدولية{% endif %}
+            </h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="أضف المرجعيات الأكاديمية المقارنة وأهدافها ومخرجاتها ومقرراتها للاستناد إليها في مرحلتي المواءمة والصياغة.">i</span>
+        </div>
+        <button type="button" class="aq-btn aq-btn-primary aq-btn-sm" data-toggle-panel="aq-add-ref-form-box">
+            + إضافة {% if ref_tab == 'programs' %}برنامج مرجعي{% elif ref_tab == 'nars' %}معيار وطني{% else %}هيئة دولية{% endif %}
+        </button>
+    </div>
+
+    <div id="aq-add-ref-form-box" style="display:none; margin-top:14px; padding-top:14px; border-top:1px solid var(--aq-border);">
+        <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 3 %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_reference">
+            <input type="hidden" name="ref_tab" value="{{ ref_tab }}">
+            <input type="hidden" name="reference_type" value="{{ ref_tab }}">
+
+            <div class="aq-grid-3">
+                <div class="aq-field">
+                    <label class="aq-label">
+                        <span>{% if ref_tab == 'programs' %}الجامعة المرجعية{% elif ref_tab == 'nars' %}مسمى المعيار{% else %}الهيئة الدولية{% endif %} <span class="aq-req">*</span></span>
+                    </label>
+                    <input type="text" name="university_name" class="aq-input" placeholder="{% if ref_tab == 'programs' %}اسم الجامعة...{% elif ref_tab == 'nars' %}اسم المعيار...{% else %}اسم الهيئة...{% endif %}" required>
+                </div>
+
+                {% if ref_tab == 'programs' %}
+                <div class="aq-field">
+                    <label class="aq-label">البرنامج المماثل <span class="aq-req">*</span></label>
+                    <input type="text" name="program_name" class="aq-input" placeholder="اسم البرنامج..." required>
+                </div>
+                {% endif %}
+
+                <div class="aq-field">
+                    <label class="aq-label">جهة الاعتماد</label>
+                    <input type="text" name="program_accrediting_body" class="aq-input" placeholder="جهة الاعتماد...">
+                </div>
+
+                <div class="aq-field">
+                    <label class="aq-label">الدولة</label>
+                    <input type="text" name="country" class="aq-input" placeholder="الدولة...">
+                </div>
+
+                {% if ref_tab == 'programs' %}
+                <div class="aq-field">
+                    <label class="aq-label">الكلية</label>
+                    <input type="text" name="faculty" class="aq-input" placeholder="الكلية...">
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">القسم</label>
+                    <input type="text" name="department" class="aq-input" placeholder="القسم...">
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">الساعات المعتمدة</label>
+                    <input type="number" name="total_credit_hours" class="aq-input" placeholder="الساعات...">
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">مدة الدراسة</label>
+                    <input type="text" name="study_duration" class="aq-input" placeholder="مدة الدراسة...">
+                </div>
+                <div class="aq-field">
+                    <label class="aq-label">نظام الدراسة</label>
+                    <input type="text" name="study_system" class="aq-input" placeholder="نظام الدراسة...">
+                </div>
+                {% endif %}
+
+                <div class="aq-field">
+                    <label class="aq-label">الدرجة العلمية</label>
+                    <select name="degree_type" class="aq-select">
+                        {% for val, lbl in spec_degree_choices %}
+                        <option value="{{ val }}" {% if spec.degree_type == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="aq-field" style="grid-column: span 2;">
+                    <label class="aq-label">الرابط الإلكتروني</label>
+                    <input type="text" name="url" class="aq-input" dir="ltr" placeholder="https://...">
+                </div>
+            </div>
+
+            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm" style="margin-top:6px;">حفظ المرجع</button>
+        </form>
+    </div>
+</section>
+
+{% if ref_tab == 'programs' %}
+    {% with active_refs=uni_refs %}
+        {% include "program_specs/portal/_ref_cards_list.html" %}
+    {% endwith %}
+{% elif ref_tab == 'nars' %}
+    {% with active_refs=nars_refs %}
+        {% include "program_specs/portal/_ref_cards_list.html" %}
+    {% endwith %}
+{% else %}
+    {% with active_refs=bodies_refs %}
+        {% include "program_specs/portal/_ref_cards_list.html" %}
+    {% endwith %}
+{% endif %}
+
+<div class="aq-step-footer-nav">
+    <a href="{% url 'program_specs:wizard_step' spec.pk 2 %}" class="aq-btn aq-btn-outline">&rarr; البنية التأسيسية</a>
+    <div id="aq-next-step-wrap" data-next-url="{{ next_step_meta.url }}" data-next-label="الأهداف والمخرجات">
+        {% if next_step_meta.unlocked %}
+        <a href="{{ next_step_meta.url }}" class="aq-btn aq-btn-primary">الأهداف والمخرجات &larr;</a>
+        {% else %}
+        <span class="aq-btn aq-btn-locked" tabindex="0" data-tip="{{ next_step_meta.lock_reason }}">🔒 الأهداف والمخرجات</span>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

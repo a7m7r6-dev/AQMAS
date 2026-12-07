@@ -1,0 +1,1003 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}إدارة النظام والهيكل المؤسسي — {{ ssot_university_ar|default:"AQMAS" }}{% endblock %}
+
+{% block content %}
+<div class="aq-page-bar">
+    <div class="aq-page-bar-title">
+        <h1>لوحة مدير النظام — الهيكل الأكاديمي وSSOT والصلاحيات</h1>
+        <div class="aq-stat-strip">
+            <span class="aq-stat-chip">الكليات: <strong>{{ stats.faculties_count }}</strong></span>
+            <span class="aq-stat-chip">الأقسام: <strong>{{ stats.departments_count }}</strong></span>
+            <span class="aq-stat-chip is-emerald">البرامج: <strong>{{ stats.programs_count }}</strong></span>
+            <span class="aq-stat-chip">الكادر والمستخدمون: <strong>{{ stats.staff_count }}</strong></span>
+        </div>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a href="{% url 'academic_structure:programs_hub' %}" class="aq-btn aq-btn-outline aq-btn-sm">السجل الرسمي المعتمد</a>
+        <a href="{% url 'program_specs:dashboard' %}" class="aq-btn aq-btn-outline aq-btn-sm">لوحة التوصيف</a>
+        <a href="{% url 'admin:index' %}" class="aq-btn aq-btn-outline aq-btn-sm">إدارة Django المتقدمة</a>
+    </div>
+</div>
+
+<div class="aq-subtabs">
+    <a href="?tab=ssot" class="aq-subtab {% if active_tab == 'ssot' %}is-active{% endif %}">
+        <span>1. الهوية المؤسسية المركزية (SSOT)</span>
+    </a>
+    <a href="?tab=hierarchy" class="aq-subtab {% if active_tab == 'hierarchy' %}is-active{% endif %}">
+        <span>2. الهيكل الأكاديمي والوحدات والأهداف</span>
+        <span class="aq-badge aq-badge-navy">{{ stats.faculties_count }} كلية · {{ stats.departments_count }} قسم</span>
+    </a>
+    <a href="?tab=programs" class="aq-subtab {% if active_tab == 'programs' %}is-active{% endif %}">
+        <span>3. البرامج الأكاديمية وإسناد الموصّفين</span>
+        <span class="aq-badge aq-badge-success">{{ stats.programs_count }}</span>
+    </a>
+    <a href="?tab=staff" class="aq-subtab {% if active_tab == 'staff' %}is-active{% endif %}">
+        <span>4. المستخدمون ونطاق الوحدات</span>
+        <span class="aq-badge aq-badge-navy">{{ stats.staff_count }}</span>
+    </a>
+</div>
+
+{% if active_tab == 'ssot' %}
+<!-- ==================== تبويب 1: الهوية المؤسسية المركزية (SSOT) ==================== -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>الهوية المؤسسية المركزية (Single Source of Truth — SSOT)</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="تُعمَّم هذه البيانات تلقائياً على جميع واجهات البوابة وترويسات وتذييلات وتوقيعات كافة وثائق Word وPDF والملاحق.">i</span>
+        </div>
+        {% if inst_profile and inst_profile.is_initialized %}
+        <span class="aq-badge aq-badge-success">مهيّأة ومعتمدة ✓</span>
+        {% else %}
+        <span class="aq-badge aq-badge-warning">بحاجة لاستكمال التهيئة</span>
+        {% endif %}
+    </div>
+
+    <form method="post" action="{% url 'system_admin:dashboard' %}?tab=ssot" enctype="multipart/form-data">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_ssot">
+        <input type="hidden" name="tab" value="ssot">
+
+        <div class="aq-grid-3">
+            <div class="aq-field">
+                <label class="aq-label">رمز الجامعة <span class="aq-req">*</span></label>
+                <input type="text" name="university_code" value="{{ inst_profile.university_code|default:'UNIV' }}" class="aq-input" dir="ltr" required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">اسم الجامعة بالعربية <span class="aq-req">*</span></label>
+                <input type="text" name="university_name_ar" value="{{ ssot_university_ar }}" class="aq-input" required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">اسم الجامعة بالإنجليزية</label>
+                <input type="text" name="university_name_en" value="{{ ssot_university_en }}" class="aq-input" dir="ltr">
+            </div>
+
+            <div class="aq-field">
+                <label class="aq-label">اسم مركز التطوير وضمان الجودة (عربي)</label>
+                <input type="text" name="qa_center_name_ar" value="{{ ssot_qa_center_ar }}" class="aq-input">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">اسم مركز ضمان الجودة (إنجليزي)</label>
+                <input type="text" name="qa_center_name_en" value="{{ ssot_qa_center_en }}" class="aq-input" dir="ltr">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">
+                    <span>اسم عميد مركز التطوير وضمان الجودة</span>
+                    <span class="aq-info-tip" tabindex="0" data-tip="يظهر ضمن خانة الاعتماد الرسمي في الوثائق في حال عدم تسجيل اسم ضابط الجودة المُعتمِد.">i</span>
+                </label>
+                <input type="text" name="qa_dean_name" value="{{ inst_profile.qa_dean_name|default:'' }}" class="aq-input" placeholder="أ.د. ...">
+            </div>
+
+            <div class="aq-field">
+                <label class="aq-label">الدولة (عربي)</label>
+                <input type="text" name="country_name_ar" value="{{ ssot_country_ar }}" class="aq-input">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">الوزارة (عربي)</label>
+                <input type="text" name="ministry_name_ar" value="{{ ssot_ministry_ar }}" class="aq-input">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">مجلس الاعتماد (عربي)</label>
+                <input type="text" name="accreditation_council_ar" value="{{ ssot_council_ar }}" class="aq-input">
+            </div>
+
+            <div class="aq-field">
+                <label class="aq-label">الدولة (إنجليزي)</label>
+                <input type="text" name="country_name_en" value="{{ ssot_country_en }}" class="aq-input" dir="ltr">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">الوزارة (إنجليزي)</label>
+                <input type="text" name="ministry_name_en" value="{{ ssot_ministry_en }}" class="aq-input" dir="ltr">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">مجلس الاعتماد (إنجليزي)</label>
+                <input type="text" name="accreditation_council_en" value="{{ ssot_council_en }}" class="aq-input" dir="ltr">
+            </div>
+
+            <div class="aq-field">
+                <label class="aq-label">العام الجامعي الفعّال</label>
+                <input type="text" name="active_academic_year" value="{{ ssot_active_academic_year }}" class="aq-input" dir="ltr" placeholder="2025/2026">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">رقم التواصل الرسمي</label>
+                <input type="text" name="official_phone" value="{{ ssot_official_phone }}" class="aq-input" dir="ltr">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">المقر / العنوان الرسمي</label>
+                <input type="text" name="campus_address" value="{{ ssot_campus_address }}" class="aq-input">
+            </div>
+
+            <div class="aq-field">
+                <label class="aq-label">الموقع الإلكتروني</label>
+                <input type="url" name="website_url" value="{{ ssot_website_url }}" class="aq-input" dir="ltr" placeholder="https://...">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">نطاق البريد المؤسسي</label>
+                <input type="text" name="email_domain" value="{{ ssot_email_domain }}" class="aq-input" dir="ltr" placeholder="univ.edu.ye">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">اسم رئيس الجامعة</label>
+                <input type="text" name="univ_head_name" value="{{ root_univ.head_name|default:'' }}" class="aq-input" placeholder="أ.د. ...">
+            </div>
+        </div>
+
+        <div class="aq-grid-2" style="margin-top:8px;">
+            <div class="aq-field">
+                <label class="aq-label">الشعار الرسمي للجامعة (PNG/JPG)</label>
+                <input type="file" name="university_logo" accept=".png,.jpg,.jpeg" class="aq-input">
+                {% if ssot_logo_b64 %}
+                <div style="margin-top:6px;"><img src="{{ ssot_logo_b64 }}" alt="شعار الجامعة" style="height:46px; border:1px solid var(--aq-border); border-radius:6px; padding:3px; background:#fff;"></div>
+                {% endif %}
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">شعار الوزارة / الدولة (اختياري)</label>
+                <input type="file" name="ministry_logo" accept=".png,.jpg,.jpeg" class="aq-input">
+                {% if ssot_calligraphy_b64 %}
+                <div style="margin-top:6px;"><img src="{{ ssot_calligraphy_b64 }}" alt="شعار الوزارة" style="height:46px; border:1px solid var(--aq-border); border-radius:6px; padding:3px; background:#fff;"></div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="aq-grid-3" style="margin-top:8px;">
+            <div class="aq-field">
+                <label class="aq-label">رؤية الجامعة</label>
+                <textarea name="univ_vision" rows="2" class="aq-textarea">{{ root_univ.vision|default:'' }}</textarea>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">رسالة الجامعة</label>
+                <textarea name="univ_mission" rows="2" class="aq-textarea">{{ root_univ.mission|default:'' }}</textarea>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">قيم الجامعة</label>
+                <textarea name="univ_values" rows="2" class="aq-textarea">{{ root_univ.values|default:'' }}</textarea>
+            </div>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; margin-top:12px;">
+            <button type="submit" class="aq-btn aq-btn-success">حفظ الهوية المؤسسية المركزية (SSOT) ✓</button>
+        </div>
+    </form>
+</section>
+
+{% elif active_tab == 'hierarchy' %}
+<!-- ==================== تبويب 2: الهيكل الأكاديمي والوحدات والأهداف ==================== -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <h2>إضافة وحدة أكاديمية / إدارية جديدة (كلية أو قسم)</h2>
+    </div>
+    <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" class="aq-form-panel" style="margin-bottom:0;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_unit">
+        <input type="hidden" name="tab" value="hierarchy">
+        <div class="aq-grid-3">
+            <div class="aq-field">
+                <label class="aq-label">المستوى التنظيمي <span class="aq-req">*</span></label>
+                <select name="unit_type_2" class="aq-select" id="aq-add-unit-type">
+                    <option value="faculty" {% if not faculties %}selected{% endif %}>كلية (Faculty)</option>
+                    <option value="department" {% if faculties %}selected{% endif %}>قسم أكاديمي (Department)</option>
+                    <option value="university">جامعة (University)</option>
+                    <option value="management">إدارة / مركز (Management)</option>
+                </select>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">الوحدة الأعلى (الجامعة / الكلية)</label>
+                <select name="parent_unit_id" class="aq-select" id="aq-add-unit-parent">
+                    <option value="">— بدون وحدة أعلى (للمستوى الجذر) —</option>
+                    {% for u in all_units %}
+                    <option value="{{ u.pk }}" data-unit-type="{{ u.unit_type_2 }}" {% if faculties and u.pk == faculties.0.pk %}selected{% elif not faculties and root_univ and u.pk == root_univ.pk %}selected{% endif %}>[{{ u.get_unit_type_2_display }}] {{ u.arabic_name }} ({{ u.code }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">رمز الوحدة (Code) <span class="aq-req">*</span></label>
+                <input type="text" name="code" class="aq-input" dir="ltr" placeholder="FAC_MED / DEPT_CS" required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">اسم الوحدة بالعربية <span class="aq-req">*</span></label>
+                <input type="text" name="arabic_name" class="aq-input" placeholder="كلية ... / قسم ..." required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">اسم الوحدة بالإنجليزية</label>
+                <input type="text" name="english_name" class="aq-input" dir="ltr" placeholder="Faculty / Department of ...">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">اسم عميد الكلية / رئيس القسم (للوثائق)</label>
+                <input type="text" name="head_name" class="aq-input" placeholder="أ.د. ... / د. ...">
+            </div>
+        </div>
+        <div class="aq-grid-3">
+            <div class="aq-field">
+                <label class="aq-label">الرؤية (اختياري)</label>
+                <input type="text" name="vision" class="aq-input">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">الرسالة (اختياري)</label>
+                <input type="text" name="mission" class="aq-input">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">القيم (اختياري)</label>
+                <input type="text" name="values" class="aq-input">
+            </div>
+        </div>
+        <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إضافة الوحدة للهيكل</button>
+    </form>
+</section>
+
+<!-- شجرة الهيكل الأكاديمي للجامعة -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <h2>الهيكل التنظيمي المعتمد للجامعة ({% if root_univ %}{{ root_univ.arabic_name }}{% else %}الجامعة{% endif %})</h2>
+        {% if root_univ %}
+        <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="objs-unit-{{ root_univ.pk }}">أهداف الجامعة ({{ univ_objectives|length }})</button>
+        {% endif %}
+    </div>
+
+    {% if root_univ %}
+    <div id="objs-unit-{{ root_univ.pk }}" class="aq-form-panel" style="display:none; margin-bottom:14px;">
+        <strong style="display:block; margin-bottom:8px;">أهداف {{ root_univ.arabic_name }}</strong>
+        {% for uo in univ_objectives %}
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid var(--aq-border);">
+            <span><span class="aq-code-tag">{{ uo.objective_code }}</span> {{ uo.objective_text }}</span>
+            <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" style="margin:0;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="delete_unit_objective">
+                <input type="hidden" name="tab" value="hierarchy">
+                <input type="hidden" name="objective_id" value="{{ uo.pk }}">
+                <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+            </form>
+        </div>
+        {% endfor %}
+        <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" style="display:flex; gap:6px; margin-top:8px;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_unit_objective">
+            <input type="hidden" name="tab" value="hierarchy">
+            <input type="hidden" name="academic_unit_id" value="{{ root_univ.pk }}">
+            <input type="text" name="objective_code" class="aq-input" style="max-width:85px;" dir="ltr" placeholder="G1">
+            <input type="text" name="objective_text" class="aq-input" style="flex:1;" placeholder="نص هدف الجامعة..." required>
+            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إضافة</button>
+        </form>
+    </div>
+    {% endif %}
+
+    {% for fnode in faculty_tree %}
+    {% with fac=fnode.faculty %}
+    <div class="aq-tree-faculty">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div>
+                <span class="aq-code-tag">{{ fac.code }}</span>
+                <strong style="font-size:15.5px; color:var(--aq-navy-900); margin-right:6px;">{{ fac.arabic_name }}</strong>
+                {% if fac.english_name %}<span style="font-size:12.5px; color:var(--aq-muted);" dir="ltr">({{ fac.english_name }})</span>{% endif %}
+                <div style="font-size:12.5px; color:var(--aq-muted); margin-top:4px;">
+                    عميد الكلية: <strong style="color:var(--aq-navy-800);">{{ fac.head_name|default:"غير محدد" }}</strong>
+                    · الأقسام: <strong>{{ fnode.departments|length }}</strong>
+                    · البرامج: <strong>{{ fnode.programs_count }}</strong>
+                </div>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="edit-unit-{{ fac.pk }}">تعديل الكلية</button>
+                <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="objs-unit-{{ fac.pk }}">الأهداف ({{ fnode.objectives|length }})</button>
+                <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" onsubmit="return confirm('حذف الكلية {{ fac.arabic_name }}؟');" style="margin:0;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_unit">
+                    <input type="hidden" name="tab" value="hierarchy">
+                    <input type="hidden" name="unit_id" value="{{ fac.pk }}">
+                    <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                </form>
+            </div>
+        </div>
+
+        <div id="edit-unit-{{ fac.pk }}" class="aq-form-panel" style="display:none; margin-top:10px;">
+            <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_unit">
+                <input type="hidden" name="tab" value="hierarchy">
+                <input type="hidden" name="unit_id" value="{{ fac.pk }}">
+                <input type="hidden" name="unit_type_2" value="faculty">
+                <input type="hidden" name="parent_unit_id" value="{{ fac.parent_unit_id_id|default:'' }}">
+                <div class="aq-grid-3">
+                    <div class="aq-field"><label class="aq-label">الرمز</label><input type="text" name="code" value="{{ fac.code }}" class="aq-input" dir="ltr" required></div>
+                    <div class="aq-field"><label class="aq-label">اسم الكلية بالعربية</label><input type="text" name="arabic_name" value="{{ fac.arabic_name }}" class="aq-input" required></div>
+                    <div class="aq-field"><label class="aq-label">اسم الكلية بالإنجليزية</label><input type="text" name="english_name" value="{{ fac.english_name }}" class="aq-input" dir="ltr"></div>
+                    <div class="aq-field"><label class="aq-label">اسم عميد الكلية</label><input type="text" name="head_name" value="{{ fac.head_name }}" class="aq-input" placeholder="أ.د. ..."></div>
+                    <div class="aq-field"><label class="aq-label">الرؤية</label><input type="text" name="vision" value="{{ fac.vision|default:'' }}" class="aq-input"></div>
+                    <div class="aq-field"><label class="aq-label">الرسالة</label><input type="text" name="mission" value="{{ fac.mission|default:'' }}" class="aq-input"></div>
+                    <div class="aq-field" style="grid-column: span 3;"><label class="aq-label">القيم</label><input type="text" name="values" value="{{ fac.values|default:'' }}" class="aq-input"></div>
+                </div>
+                <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">حفظ التعديلات</button>
+            </form>
+        </div>
+
+        <div id="objs-unit-{{ fac.pk }}" class="aq-form-panel" style="display:none; margin-top:10px;">
+            <strong style="display:block; margin-bottom:6px;">أهداف {{ fac.arabic_name }}</strong>
+            {% for uo in fnode.objectives %}
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:4px 0; border-bottom:1px solid var(--aq-border);">
+                <span><span class="aq-code-tag">{{ uo.objective_code }}</span> {{ uo.objective_text }}</span>
+                <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" style="margin:0;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="delete_unit_objective">
+                    <input type="hidden" name="tab" value="hierarchy">
+                    <input type="hidden" name="objective_id" value="{{ uo.pk }}">
+                    <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                </form>
+            </div>
+            {% endfor %}
+            <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" style="display:flex; gap:6px; margin-top:8px;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_unit_objective">
+                <input type="hidden" name="tab" value="hierarchy">
+                <input type="hidden" name="academic_unit_id" value="{{ fac.pk }}">
+                <input type="text" name="objective_code" class="aq-input" style="max-width:85px;" dir="ltr" placeholder="G1">
+                <input type="text" name="objective_text" class="aq-input" style="flex:1;" placeholder="نص هدف الكلية..." required>
+                <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إضافة</button>
+            </form>
+        </div>
+
+        <!-- الأقسام التابعة لهذه الكلية -->
+        {% for dept in fnode.departments %}
+        <div class="aq-tree-dept">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                <div>
+                    <span class="aq-code-tag">{{ dept.code }}</span>
+                    <strong style="color:var(--aq-navy-900); margin-right:5px;">{{ dept.arabic_name }}</strong>
+                    <span style="font-size:12px; color:var(--aq-muted);">
+                        · رئيس القسم: <strong>{{ dept.head_name|default:"غير محدد" }}</strong>
+                        · البرامج: <strong>{{ dept.programs_list|length }}</strong>
+                        · الكادر: <strong>{{ dept.staff_list|length }}</strong>
+                    </span>
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="edit-unit-{{ dept.pk }}">تعديل</button>
+                    <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="objs-unit-{{ dept.pk }}">الأهداف ({{ dept.objectives_list|length }})</button>
+                    <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" onsubmit="return confirm('حذف القسم {{ dept.arabic_name }}؟');" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_unit">
+                        <input type="hidden" name="tab" value="hierarchy">
+                        <input type="hidden" name="unit_id" value="{{ dept.pk }}">
+                        <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                    </form>
+                </div>
+            </div>
+
+            <div id="edit-unit-{{ dept.pk }}" class="aq-form-panel" style="display:none; margin-top:8px; background:#fff;">
+                <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_unit">
+                    <input type="hidden" name="tab" value="hierarchy">
+                    <input type="hidden" name="unit_id" value="{{ dept.pk }}">
+                    <input type="hidden" name="unit_type_2" value="department">
+                    <div class="aq-grid-3">
+                        <div class="aq-field"><label class="aq-label">الكلية التابعة لها</label>
+                            <select name="parent_unit_id" class="aq-select">
+                                {% for fopt in faculties %}
+                                <option value="{{ fopt.pk }}" {% if dept.parent_unit_id_id == fopt.pk %}selected{% endif %}>{{ fopt.arabic_name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="aq-field"><label class="aq-label">الرمز</label><input type="text" name="code" value="{{ dept.code }}" class="aq-input" dir="ltr" required></div>
+                        <div class="aq-field"><label class="aq-label">اسم القسم بالعربية</label><input type="text" name="arabic_name" value="{{ dept.arabic_name }}" class="aq-input" required></div>
+                        <div class="aq-field"><label class="aq-label">اسم القسم بالإنجليزية</label><input type="text" name="english_name" value="{{ dept.english_name }}" class="aq-input" dir="ltr"></div>
+                        <div class="aq-field"><label class="aq-label">اسم رئيس القسم</label><input type="text" name="head_name" value="{{ dept.head_name }}" class="aq-input" placeholder="د. ..."></div>
+                        <div class="aq-field"><label class="aq-label">رؤية القسم</label><input type="text" name="vision" value="{{ dept.vision|default:'' }}" class="aq-input"></div>
+                        <div class="aq-field"><label class="aq-label">رسالة القسم</label><input type="text" name="mission" value="{{ dept.mission|default:'' }}" class="aq-input"></div>
+                        <div class="aq-field" style="grid-column: span 2;"><label class="aq-label">قيم القسم</label><input type="text" name="values" value="{{ dept.values|default:'' }}" class="aq-input"></div>
+                    </div>
+                    <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">حفظ تعديلات القسم</button>
+                </form>
+            </div>
+
+            <div id="objs-unit-{{ dept.pk }}" class="aq-form-panel" style="display:none; margin-top:8px; background:#fff;">
+                <strong style="display:block; margin-bottom:6px;">أهداف {{ dept.arabic_name }}</strong>
+                {% for uo in dept.objectives_list %}
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:4px 0; border-bottom:1px solid var(--aq-border);">
+                    <span><span class="aq-code-tag">{{ uo.objective_code }}</span> {{ uo.objective_text }}</span>
+                    <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_unit_objective">
+                        <input type="hidden" name="tab" value="hierarchy">
+                        <input type="hidden" name="objective_id" value="{{ uo.pk }}">
+                        <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                    </form>
+                </div>
+                {% endfor %}
+                <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" style="display:flex; gap:6px; margin-top:8px;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_unit_objective">
+                    <input type="hidden" name="tab" value="hierarchy">
+                    <input type="hidden" name="academic_unit_id" value="{{ dept.pk }}">
+                    <input type="text" name="objective_code" class="aq-input" style="max-width:85px;" dir="ltr" placeholder="G1">
+                    <input type="text" name="objective_text" class="aq-input" style="flex:1;" placeholder="نص هدف القسم..." required>
+                    <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إضافة</button>
+                </form>
+            </div>
+        </div>
+        {% empty %}
+        <div style="font-size:12.5px; color:var(--aq-muted); margin-top:8px;">لا توجد أقسام مضافة تحت هذه الكلية بعد.</div>
+        {% endfor %}
+    </div>
+    {% endwith %}
+    {% empty %}
+    <div class="aq-empty-state">لا توجد كليات مسجلة بعد؛ أضف أول كلية من النموذج أعلاه.</div>
+    {% endfor %}
+
+    {% if orphan_departments %}
+    <div class="aq-tree-faculty" style="border-right-color: var(--aq-gold-600); margin-top:14px;">
+        <div style="margin-bottom:8px;">
+            <span class="aq-badge aq-badge-warning">أقسام غير مربوطة بكلية ({{ orphan_departments|length }})</span>
+            <span style="font-size:12.5px; color:var(--aq-muted); margin-right:6px;">يمكنك ربط كل قسم بالكلية المناسبة من زر «تعديل».</span>
+        </div>
+        {% for dept in orphan_departments %}
+        <div class="aq-tree-dept">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                <div>
+                    <span class="aq-code-tag">{{ dept.code }}</span>
+                    <strong style="color:var(--aq-navy-900); margin-right:5px;">{{ dept.arabic_name }}</strong>
+                    <span style="font-size:12px; color:var(--aq-muted);">
+                        {% if dept.parent_unit_id %}· الوحدة الأعلى: <strong>{{ dept.parent_unit_id.arabic_name }}</strong>{% else %}· بدون وحدة أعلى{% endif %}
+                        · رئيس القسم: <strong>{{ dept.head_name|default:"غير محدد" }}</strong>
+                        · البرامج: <strong>{{ dept.programs_list|length }}</strong>
+                        · الكادر: <strong>{{ dept.staff_list|length }}</strong>
+                    </span>
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="edit-unit-{{ dept.pk }}">تعديل</button>
+                    <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="objs-unit-{{ dept.pk }}">الأهداف ({{ dept.objectives_list|length }})</button>
+                    <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" onsubmit="return confirm('حذف القسم {{ dept.arabic_name }}؟');" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_unit">
+                        <input type="hidden" name="tab" value="hierarchy">
+                        <input type="hidden" name="unit_id" value="{{ dept.pk }}">
+                        <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                    </form>
+                </div>
+            </div>
+
+            <div id="edit-unit-{{ dept.pk }}" class="aq-form-panel" style="display:none; margin-top:8px; background:#fff;">
+                <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_unit">
+                    <input type="hidden" name="tab" value="hierarchy">
+                    <input type="hidden" name="unit_id" value="{{ dept.pk }}">
+                    <input type="hidden" name="unit_type_2" value="department">
+                    <div class="aq-grid-3">
+                        <div class="aq-field"><label class="aq-label">الكلية التابعة لها</label>
+                            <select name="parent_unit_id" class="aq-select">
+                                <option value="">— بدون وحدة أعلى —</option>
+                                {% for fopt in faculties %}
+                                <option value="{{ fopt.pk }}" {% if dept.parent_unit_id_id == fopt.pk %}selected{% endif %}>{{ fopt.arabic_name }}</option>
+                                {% endfor %}
+                                {% if root_univ %}
+                                <option value="{{ root_univ.pk }}" {% if dept.parent_unit_id_id == root_univ.pk %}selected{% endif %}>[جامعة] {{ root_univ.arabic_name }}</option>
+                                {% endif %}
+                            </select>
+                        </div>
+                        <div class="aq-field"><label class="aq-label">الرمز</label><input type="text" name="code" value="{{ dept.code }}" class="aq-input" dir="ltr" required></div>
+                        <div class="aq-field"><label class="aq-label">اسم القسم بالعربية</label><input type="text" name="arabic_name" value="{{ dept.arabic_name }}" class="aq-input" required></div>
+                        <div class="aq-field"><label class="aq-label">اسم القسم بالإنجليزية</label><input type="text" name="english_name" value="{{ dept.english_name }}" class="aq-input" dir="ltr"></div>
+                        <div class="aq-field"><label class="aq-label">اسم رئيس القسم</label><input type="text" name="head_name" value="{{ dept.head_name }}" class="aq-input" placeholder="د. ..."></div>
+                        <div class="aq-field"><label class="aq-label">رؤية القسم</label><input type="text" name="vision" value="{{ dept.vision|default:'' }}" class="aq-input"></div>
+                        <div class="aq-field"><label class="aq-label">رسالة القسم</label><input type="text" name="mission" value="{{ dept.mission|default:'' }}" class="aq-input"></div>
+                        <div class="aq-field" style="grid-column: span 2;"><label class="aq-label">قيم القسم</label><input type="text" name="values" value="{{ dept.values|default:'' }}" class="aq-input"></div>
+                    </div>
+                    <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">حفظ تعديلات القسم</button>
+                </form>
+            </div>
+
+            <div id="objs-unit-{{ dept.pk }}" class="aq-form-panel" style="display:none; margin-top:8px; background:#fff;">
+                <strong style="display:block; margin-bottom:6px;">أهداف {{ dept.arabic_name }}</strong>
+                {% for uo in dept.objectives_list %}
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:4px 0; border-bottom:1px solid var(--aq-border);">
+                    <span><span class="aq-code-tag">{{ uo.objective_code }}</span> {{ uo.objective_text }}</span>
+                    <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_unit_objective">
+                        <input type="hidden" name="tab" value="hierarchy">
+                        <input type="hidden" name="objective_id" value="{{ uo.pk }}">
+                        <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                    </form>
+                </div>
+                {% endfor %}
+                <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" style="display:flex; gap:6px; margin-top:8px;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_unit_objective">
+                    <input type="hidden" name="tab" value="hierarchy">
+                    <input type="hidden" name="academic_unit_id" value="{{ dept.pk }}">
+                    <input type="text" name="objective_code" class="aq-input" style="max-width:85px;" dir="ltr" placeholder="G1">
+                    <input type="text" name="objective_text" class="aq-input" style="flex:1;" placeholder="نص هدف القسم..." required>
+                    <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إضافة</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if other_units %}
+    <div class="aq-tree-faculty" style="border-right-color: var(--aq-navy-700); margin-top:14px;">
+        <div style="margin-bottom:8px;">
+            <span class="aq-badge aq-badge-navy">الإدارات والمراكز المساندة ({{ other_units|length }})</span>
+        </div>
+        {% for ounit in other_units %}
+        <div class="aq-tree-dept">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                <div>
+                    <span class="aq-code-tag">{{ ounit.code }}</span>
+                    <strong style="color:var(--aq-navy-900); margin-right:5px;">{{ ounit.arabic_name }}</strong>
+                    <span class="aq-badge aq-badge-navy" style="margin-right:4px;">{{ ounit.get_unit_type_2_display }}</span>
+                    <span style="font-size:12px; color:var(--aq-muted);">
+                        · المسؤول: <strong>{{ ounit.head_name|default:"غير محدد" }}</strong>
+                    </span>
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="edit-unit-{{ ounit.pk }}">تعديل</button>
+                    <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="objs-unit-{{ ounit.pk }}">الأهداف ({{ ounit.academic_unit_objective.all|length }})</button>
+                    <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" onsubmit="return confirm('حذف الوحدة {{ ounit.arabic_name }}؟');" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_unit">
+                        <input type="hidden" name="tab" value="hierarchy">
+                        <input type="hidden" name="unit_id" value="{{ ounit.pk }}">
+                        <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                    </form>
+                </div>
+            </div>
+
+            <div id="edit-unit-{{ ounit.pk }}" class="aq-form-panel" style="display:none; margin-top:8px; background:#fff;">
+                <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_unit">
+                    <input type="hidden" name="tab" value="hierarchy">
+                    <input type="hidden" name="unit_id" value="{{ ounit.pk }}">
+                    <input type="hidden" name="unit_type_2" value="{{ ounit.unit_type_2 }}">
+                    <div class="aq-grid-3">
+                        <div class="aq-field"><label class="aq-label">الوحدة الأعلى</label>
+                            <select name="parent_unit_id" class="aq-select">
+                                <option value="">— بدون وحدة أعلى —</option>
+                                {% for uopt in all_units %}
+                                {% if uopt.pk != ounit.pk %}
+                                <option value="{{ uopt.pk }}" {% if ounit.parent_unit_id_id == uopt.pk %}selected{% endif %}>[{{ uopt.get_unit_type_2_display }}] {{ uopt.arabic_name }}</option>
+                                {% endif %}
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="aq-field"><label class="aq-label">الرمز</label><input type="text" name="code" value="{{ ounit.code }}" class="aq-input" dir="ltr" required></div>
+                        <div class="aq-field"><label class="aq-label">اسم الوحدة بالعربية</label><input type="text" name="arabic_name" value="{{ ounit.arabic_name }}" class="aq-input" required></div>
+                        <div class="aq-field"><label class="aq-label">اسم الوحدة بالإنجليزية</label><input type="text" name="english_name" value="{{ ounit.english_name }}" class="aq-input" dir="ltr"></div>
+                        <div class="aq-field"><label class="aq-label">اسم المسؤول / المدير</label><input type="text" name="head_name" value="{{ ounit.head_name }}" class="aq-input"></div>
+                        <div class="aq-field"><label class="aq-label">الرؤية</label><input type="text" name="vision" value="{{ ounit.vision|default:'' }}" class="aq-input"></div>
+                        <div class="aq-field"><label class="aq-label">الرسالة</label><input type="text" name="mission" value="{{ ounit.mission|default:'' }}" class="aq-input"></div>
+                        <div class="aq-field" style="grid-column: span 2;"><label class="aq-label">القيم</label><input type="text" name="values" value="{{ ounit.values|default:'' }}" class="aq-input"></div>
+                    </div>
+                    <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">حفظ تعديلات الوحدة</button>
+                </form>
+            </div>
+
+            <div id="objs-unit-{{ ounit.pk }}" class="aq-form-panel" style="display:none; margin-top:8px; background:#fff;">
+                <strong style="display:block; margin-bottom:6px;">أهداف {{ ounit.arabic_name }}</strong>
+                {% for uo in ounit.academic_unit_objective.all %}
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:4px 0; border-bottom:1px solid var(--aq-border);">
+                    <span><span class="aq-code-tag">{{ uo.objective_code }}</span> {{ uo.objective_text }}</span>
+                    <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" style="margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="delete_unit_objective">
+                        <input type="hidden" name="tab" value="hierarchy">
+                        <input type="hidden" name="objective_id" value="{{ uo.pk }}">
+                        <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                    </form>
+                </div>
+                {% endfor %}
+                <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" style="display:flex; gap:6px; margin-top:8px;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_unit_objective">
+                    <input type="hidden" name="tab" value="hierarchy">
+                    <input type="hidden" name="academic_unit_id" value="{{ ounit.pk }}">
+                    <input type="text" name="objective_code" class="aq-input" style="max-width:85px;" dir="ltr" placeholder="G1">
+                    <input type="text" name="objective_text" class="aq-input" style="flex:1;" placeholder="نص هدف الوحدة..." required>
+                    <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إضافة</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+</section>
+
+{% elif active_tab == 'programs' %}
+<!-- ==================== تبويب 3: البرامج الأكاديمية وإسناد الموصّفين ==================== -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <h2>إنشاء برنامج أكاديمي جديد وإسناده للموصّف</h2>
+    </div>
+    <form method="post" action="{% url 'system_admin:dashboard' %}?tab=programs" class="aq-form-panel" style="margin-bottom:0;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_program">
+        <input type="hidden" name="tab" value="programs">
+        <input type="hidden" name="sync_specifiers" value="1">
+        <div class="aq-grid-3">
+            <div class="aq-field">
+                <label class="aq-label">القسم الأكاديمي <span class="aq-req">*</span></label>
+                <select name="academic_unit_id" class="aq-select" required>
+                    {% for dept in departments %}
+                    <option value="{{ dept.pk }}">{{ dept.arabic_name }}{% if dept.parent_unit_id %} — {{ dept.parent_unit_id.arabic_name }}{% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">رمز البرنامج <span class="aq-req">*</span></label>
+                <input type="text" name="program_code" class="aq-input" dir="ltr" placeholder="BS_CS / BS_CYB" required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">اسم البرنامج الأكاديمي <span class="aq-req">*</span></label>
+                <input type="text" name="program_name" class="aq-input" placeholder="بكالوريوس العلوم في ..." required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">نوع الدرجة العلمية (للمسودة الأولى)</label>
+                <select name="degree_type" class="aq-select">
+                    {% if degree_choices %}
+                        {% for val, lbl in degree_choices %}
+                        <option value="{{ val }}" {% if val == "bachelor's degree" %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    {% else %}
+                        <option value="diploma">دبلوم</option>
+                        <option value="bachelor's degree" selected>بكالوريوس</option>
+                        <option value="higher diploma">دبلوم عالٍ</option>
+                        <option value="master's">ماجستير</option>
+                        <option value="doctorate">دكتوراه</option>
+                    {% endif %}
+                </select>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">مسمى الدرجة العلمية الممنوحة</label>
+                <input type="text" name="degree_awarded" value="بكالوريوس العلوم" class="aq-input">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">مدة الدراسة (سنوات) / درجة النجاح (%)</label>
+                <div style="display:flex; gap:6px;">
+                    <input type="number" name="duration_years" value="4" min="1" max="8" class="aq-input">
+                    <input type="number" name="passing_grade" value="50" min="0" max="100" step="0.5" class="aq-input">
+                </div>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">الساعات المستهدفة (للمسودة الأولى)</label>
+                <input type="number" name="target_credit_hours" value="132" min="1" max="300" step="0.5" class="aq-input">
+            </div>
+        </div>
+        <div class="aq-field">
+            <label class="aq-label">إسناد البرنامج إلى الموصّف (اختياري — يمكن اختيار أكثر من موصّف)</label>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                {% for sp_staff in specifiers_list %}
+                <label style="display:inline-flex; align-items:center; gap:6px; background:#fff; border:1px solid var(--aq-border); border-radius:6px; padding:5px 10px; font-size:13px; cursor:pointer;">
+                    <input type="checkbox" name="specifier_ids" value="{{ sp_staff.pk }}">
+                    <span><strong>{{ sp_staff.full_name }}</strong> {% if sp_staff.academic_unit %}<small style="color:var(--aq-muted);">({{ sp_staff.academic_unit.arabic_name }})</small>{% endif %}</span>
+                </label>
+                {% empty %}
+                <span style="font-size:12.5px; color:var(--aq-muted);">لا يوجد موصّفون مسجلون بعد — أضف موصّفاً من تبويب «المستخدمون ونطاق الوحدات».</span>
+                {% endfor %}
+            </div>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px; cursor:pointer;">
+                <input type="checkbox" name="open_initial_spec" value="1" checked>
+                <span>فتح أول مسودة توصيف (الإصدار v1) للبرنامج تلقائياً</span>
+            </label>
+            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إنشاء البرنامج وإسناده</button>
+        </div>
+    </form>
+</section>
+
+<section class="aq-card">
+    <div class="aq-card-head">
+        <h2>كافة البرامج الأكاديمية وإسناد الموصّفين ({{ all_programs|length }})</h2>
+    </div>
+    <div class="aq-matrix-wrap">
+        <table class="aq-matrix-table">
+            <thead>
+                <tr>
+                    <th style="width:95px;">الرمز</th>
+                    <th style="text-align:right;">البرنامج والكلية والقسم</th>
+                    <th style="text-align:right; min-width:260px;">الموصّفون المسندون للبرنامج</th>
+                    <th style="width:130px;">الإجراءات</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for prog in all_programs %}
+                <tr>
+                    <td style="text-align:center;"><span class="aq-code-tag">{{ prog.program_code }}</span></td>
+                    <td>
+                        <strong style="color:var(--aq-navy-900); font-size:14px;">{{ prog.program_name }}</strong>
+                        <div style="font-size:12px; color:var(--aq-muted); margin-top:2px;">
+                            {% if prog.academic_unit_id.parent_unit_id %}{{ prog.academic_unit_id.parent_unit_id.arabic_name }} · {% endif %}
+                            <strong>{{ prog.academic_unit_id.arabic_name }}</strong>
+                            · {{ prog.degree_awarded }} · الإصدارات: {{ prog.specs_count }}
+                        </div>
+                    </td>
+                    <td>
+                        <form method="post" action="{% url 'system_admin:dashboard' %}?tab=programs" style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="assign_program_specifiers">
+                            <input type="hidden" name="tab" value="programs">
+                            <input type="hidden" name="program_id" value="{{ prog.pk }}">
+                            {% for sp_staff in specifiers_list %}
+                            <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:5px; padding:3px 7px; cursor:pointer;">
+                                <input type="checkbox" name="specifier_ids" value="{{ sp_staff.pk }}" {% if sp_staff.pk in prog.assigned_specifier_ids %}checked{% endif %}>
+                                <span>{{ sp_staff.full_name }}</span>
+                            </label>
+                            {% empty %}
+                            <span style="font-size:12px; color:var(--aq-muted);">—</span>
+                            {% endfor %}
+                            {% if specifiers_list %}
+                            <button type="submit" class="aq-btn aq-btn-primary aq-btn-sm">حفظ الإسناد</button>
+                            {% endif %}
+                        </form>
+                    </td>
+                    <td style="text-align:center;">
+                        <div style="display:flex; flex-direction:column; gap:5px; align-items:center;">
+                            {% for sp in prog.program_specification.all %}
+                                {% if sp.status == 'approved' %}
+                                    {% ifchanged prog.pk %}
+                                    <a href="{% url 'academic_structure:program_setup' prog.pk %}" class="aq-btn aq-btn-success aq-btn-sm">السجل الرسمي المعتمد</a>
+                                    {% endifchanged %}
+                                {% endif %}
+                            {% endfor %}
+                            <form method="post" action="{% url 'system_admin:dashboard' %}?tab=programs" onsubmit="return confirm('حذف البرنامج {{ prog.program_name }}؟');" style="margin:0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="delete_program">
+                                <input type="hidden" name="tab" value="programs">
+                                <input type="hidden" name="program_id" value="{{ prog.pk }}">
+                                <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">حذف</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="aq-empty-state">لا توجد برامج مسجلة بعد.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+{% else %}
+<!-- ==================== تبويب 4: المستخدمون والأدوار وتحديد نطاق الوحدة ==================== -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <h2>إنشاء حساب مستخدم أكاديمي جديد وتحديد نطاق الوحدة والصلاحية</h2>
+    </div>
+    <form method="post" action="{% url 'system_admin:dashboard' %}?tab=staff" class="aq-form-panel" style="margin-bottom:0;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_staff_user">
+        <input type="hidden" name="tab" value="staff">
+        <input type="hidden" name="sync_assigned_programs" value="1">
+        <div class="aq-grid-3">
+            <div class="aq-field">
+                <label class="aq-label">اسم المستخدم للدخول (Username) <span class="aq-req">*</span></label>
+                <input type="text" name="username" class="aq-input" dir="ltr" placeholder="spec_cs" required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">كلمة المرور <span class="aq-req">*</span></label>
+                <input type="password" name="password" class="aq-input" dir="ltr" required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">الاسم الكامل (يظهر في التوقيعات) <span class="aq-req">*</span></label>
+                <input type="text" name="full_name" class="aq-input" placeholder="د. ..." required>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">الدور في النظام <span class="aq-req">*</span></label>
+                <select name="role" class="aq-select">
+                    {% for val, lbl in role_choices %}
+                    <option value="{{ val }}" {% if val == 'program_specifier' %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">
+                    <span>الوحدة الأكاديمية (نطاق العزل والوصول)</span>
+                    <span class="aq-info-tip" tabindex="0" data-tip="ينحصر وصول الموصّف والمراجع داخل هذه الوحدة وفروعها فقط؛ اتركها فارغة أو اختر الجامعة لضابط الجودة المركزي.">i</span>
+                </label>
+                <select name="academic_unit_id" class="aq-select">
+                    <option value="">— مستوى الجامعة كاملة (للمدير / ضابط الجودة المركزي) —</option>
+                    {% for u in all_units %}
+                    <option value="{{ u.pk }}">[{{ u.get_unit_type_2_display }}] {{ u.arabic_name }}{% if u.parent_unit_id %} ({{ u.parent_unit_id.arabic_name }}){% endif %}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">الدرجة العلمية / التخصص</label>
+                <div style="display:flex; gap:6px;">
+                    <input type="text" name="academic_rank" class="aq-input" placeholder="أستاذ مساعد">
+                    <input type="text" name="specialization" class="aq-input" placeholder="التخصص">
+                </div>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">البريد الإلكتروني</label>
+                <input type="email" name="email" class="aq-input" dir="ltr" placeholder="name@univ.edu">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">المؤهل العلمي</label>
+                <input type="text" name="qualification" class="aq-input" placeholder="دكتوراه / ماجستير...">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">الهاتف / موقع المكتب</label>
+                <div style="display:flex; gap:6px;">
+                    <input type="text" name="phone" class="aq-input" dir="ltr" placeholder="رقم الهاتف">
+                    <input type="text" name="office_location" class="aq-input" placeholder="موقع المكتب">
+                </div>
+            </div>
+        </div>
+        {% if all_programs %}
+        <div class="aq-field">
+            <label class="aq-label">البرامج المسندة مباشرة (اختياري للموصّف — في حال تركها فارغة يصل لبرامج وحدته الأكاديمية فقط)</label>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                {% for prog in all_programs %}
+                <label style="display:inline-flex; align-items:center; gap:5px; background:#fff; border:1px solid var(--aq-border); border-radius:6px; padding:4px 9px; font-size:12.5px; cursor:pointer;">
+                    <input type="checkbox" name="assigned_program_ids" value="{{ prog.pk }}">
+                    <span><strong>{{ prog.program_code }}</strong> — {{ prog.program_name }} <small style="color:var(--aq-muted);">({{ prog.academic_unit_id.arabic_name }})</small></span>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إنشاء الحساب وإسناد الصلاحية</button>
+    </form>
+</section>
+
+<section class="aq-card">
+    <div class="aq-card-head">
+        <h2>الكوادر الأكاديمية وحسابات النظام ({{ all_staff|length }})</h2>
+    </div>
+    <div class="aq-matrix-wrap">
+        <table class="aq-matrix-table">
+            <thead>
+                <tr>
+                    <th style="text-align:right;">العضو والحساب</th>
+                    <th style="width:170px;">الدور</th>
+                    <th style="text-align:right;">نطاق الوحدة الأكاديمية والبرامج المسندة</th>
+                    <th style="width:155px;">الإجراءات</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for st in all_staff %}
+                <tr
+                    data-staff-id="{{ st.pk }}"
+                    data-email="{% if st.user %}{{ st.user.email|default:'' }}{% endif %}"
+                    data-qualification="{{ st.qualification|default:'' }}"
+                    data-specialization="{{ st.specialization|default:'' }}"
+                    data-phone="{{ st.phone|default:'' }}"
+                    data-office-location="{{ st.office_location|default:'' }}"
+                    data-is-active="{% if not st.user or st.user.is_active %}1{% else %}0{% endif %}"
+                >
+                    <td>
+                        <strong style="color:var(--aq-navy-900);">{{ st.full_name }}</strong>
+                        {% if st.academic_rank %}<span class="aq-badge aq-badge-navy" style="margin-right:4px;">{{ st.academic_rank }}</span>{% endif %}
+                        <div style="font-size:12px; color:var(--aq-muted);" dir="ltr">
+                            {% if st.user %}@{{ st.user.username }}{% if st.user.email %} · {{ st.user.email }}{% endif %}{% if not st.user.is_active %} (معطّل){% endif %}{% else %}بدون حساب دخول{% endif %}
+                        </div>
+                    </td>
+                    <td style="text-align:center;">
+                        <span class="aq-badge {% if st.role == 'qa_dean' %}aq-badge-navy{% elif st.role == 'qa_officer' %}aq-badge-success{% elif st.role == 'head_of_department' %}aq-badge-warning{% else %}aq-badge-navy{% endif %}">
+                            {{ st.get_role_display }}
+                        </span>
+                    </td>
+                    <td>
+                        <div>
+                            <strong>الوحدة:</strong>
+                            {% if st.academic_unit %}
+                            <span class="aq-badge aq-badge-success">{{ st.academic_unit.arabic_name }}</span>
+                            {% else %}
+                            <span style="color:var(--aq-muted); font-size:12.5px;">مستوى الجامعة / غير مقيد بوحدة</span>
+                            {% endif %}
+                        </div>
+                        {% if st.assigned_programs.all %}
+                        <div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap;">
+                            {% for ap in st.assigned_programs.all %}
+                            <span class="aq-code-tag">{{ ap.program_code }}</span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td style="text-align:center;">
+                        <div style="display:flex; gap:5px; justify-content:center; flex-wrap:wrap;">
+                            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="edit-staff-{{ st.pk }}">تعديل النطاق</button>
+                            {% if st.user and st.user.pk != request.user.pk %}
+                            <form method="post" action="{% url 'system_admin:dashboard' %}?tab=staff" style="margin:0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="toggle_user_active">
+                                <input type="hidden" name="tab" value="staff">
+                                <input type="hidden" name="staff_id" value="{{ st.pk }}">
+                                <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm">{% if st.user.is_active %}تعطيل{% else %}تفعيل{% endif %}</button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                <tr id="edit-staff-{{ st.pk }}" class="aq-align-drawer-row" style="display:none;">
+                    <td colspan="4">
+                        <form method="post" action="{% url 'system_admin:dashboard' %}?tab=staff" class="aq-form-panel" style="margin:0;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="save_staff_user">
+                            <input type="hidden" name="tab" value="staff">
+                            <input type="hidden" name="staff_id" value="{{ st.pk }}">
+                            <input type="hidden" name="sync_assigned_programs" value="1">
+                            <input type="hidden" name="has_is_active_field" value="1">
+                            <div class="aq-grid-3">
+                                <div class="aq-field"><label class="aq-label">الاسم الكامل</label><input type="text" name="full_name" value="{{ st.full_name }}" class="aq-input" required></div>
+                                <div class="aq-field"><label class="aq-label">الدرجة العلمية</label><input type="text" name="academic_rank" value="{{ st.academic_rank|default:'' }}" class="aq-input"></div>
+                                <div class="aq-field"><label class="aq-label">كلمة مرور جديدة (اتركها فارغة للإبقاء)</label><input type="password" name="password" class="aq-input" dir="ltr" placeholder="••••••"></div>
+                                <div class="aq-field"><label class="aq-label">الدور</label>
+                                    <select name="role" class="aq-select">
+                                        {% for val, lbl in role_choices %}
+                                        <option value="{{ val }}" {% if st.role == val %}selected{% endif %}>{{ lbl }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="aq-field"><label class="aq-label">الوحدة الأكاديمية (نطاق الصلاحية)</label>
+                                    <select name="academic_unit_id" class="aq-select">
+                                        <option value="">— مستوى الجامعة كاملة —</option>
+                                        {% for u in all_units %}
+                                        <option value="{{ u.pk }}" {% if st.academic_unit_id == u.pk %}selected{% endif %}>[{{ u.get_unit_type_2_display }}] {{ u.arabic_name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="aq-field"><label class="aq-label">اسم المستخدم</label><input type="text" name="username" value="{% if st.user %}{{ st.user.username }}{% endif %}" class="aq-input" dir="ltr"></div>
+                                <div class="aq-field"><label class="aq-label">البريد الإلكتروني</label><input type="email" name="email" value="{% if st.user %}{{ st.user.email|default:'' }}{% endif %}" class="aq-input" dir="ltr" placeholder="name@univ.edu"></div>
+                                <div class="aq-field"><label class="aq-label">المؤهل العلمي</label><input type="text" name="qualification" value="{{ st.qualification|default:'' }}" class="aq-input" placeholder="دكتوراه / ماجستير..."></div>
+                                <div class="aq-field"><label class="aq-label">التخصص الدقيق</label><input type="text" name="specialization" value="{{ st.specialization|default:'' }}" class="aq-input"></div>
+                                <div class="aq-field"><label class="aq-label">الهاتف</label><input type="text" name="phone" value="{{ st.phone|default:'' }}" class="aq-input" dir="ltr"></div>
+                                <div class="aq-field"><label class="aq-label">موقع المكتب</label><input type="text" name="office_location" value="{{ st.office_location|default:'' }}" class="aq-input"></div>
+                                <div class="aq-field" style="display:flex; align-items:flex-end;">
+                                    {% if st.user and st.user.pk == request.user.pk %}
+                                    <input type="hidden" name="is_active" value="1">
+                                    <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--aq-muted);">
+                                        <input type="checkbox" checked disabled>
+                                        <span>الحساب مفعّل (حسابك الحالي)</span>
+                                    </label>
+                                    {% else %}
+                                    <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px; cursor:pointer;">
+                                        <input type="checkbox" name="is_active" value="1" {% if not st.user or st.user.is_active %}checked{% endif %}>
+                                        <span>الحساب مفعّل (Active)</span>
+                                    </label>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="aq-field">
+                                <label class="aq-label">البرامج المسندة للموصّف:</label>
+                                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                    {% for prog in all_programs %}
+                                    <label style="display:inline-flex; align-items:center; gap:5px; background:#fff; border:1px solid var(--aq-border); border-radius:6px; padding:4px 8px; font-size:12.5px;">
+                                        <input type="checkbox" name="assigned_program_ids" value="{{ prog.pk }}" {% if prog.pk in st.assigned_prog_ids %}checked{% endif %}>
+                                        <span>{{ prog.program_code }} — {{ prog.program_name }}</span>
+                                    </label>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">حفظ تعديلات الصلاحية والنطاق ✓</button>
+                        </form>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="aq-empty-state">لا توجد كوادر مسجلة بعد.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

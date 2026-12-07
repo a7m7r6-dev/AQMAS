@@ -54,11 +54,50 @@ class BaseModel(models.Model):
         abstract = True
         ordering = ["order"]
 
+    def _get_order_scope_filters(self) -> dict:
+        """حصر الترقيم التلقائي لحقل order ضمن السجل الأب المباشر بدلاً من الجدول كاملاً."""
+        parent_field_names = (
+            "program_specification",
+            "program_specification_id",
+            "course_specification",
+            "course_specification_id",
+            "reference_program_id",
+            "study_plan",
+            "study_plan_id",
+            "academic_program_id",
+            "academic_unit_id",
+        )
+        field_map = {
+            f.name: f
+            for f in self._meta.concrete_fields
+            if isinstance(f, models.ForeignKey)
+        }
+        for fname in parent_field_names:
+            f = field_map.get(fname)
+            if f is not None:
+                val = getattr(self, f.attname, None)
+                if val is not None:
+                    return {f.attname: val}
+        return {}
+
     def save(self, *args, **kwargs):
         # التعبئة التلقائية لحقل الترتيب order إذا تُرك 0 أو فارغاً
         if self.order == 0 or self.order is None:
-            max_order = self.__class__.objects.aggregate(models.Max("order"))["order__max"]
-            self.order = (max_order or 0) + 1
+            qs = self.__class__.objects.all()
+            scope_filters = self._get_order_scope_filters()
+            if scope_filters:
+                qs = qs.filter(**scope_filters)
+            max_order = qs.aggregate(models.Max("order"))["order__max"]
+            next_order = (max_order or 0) + 1
+            order_field = self._meta.get_field("order")
+            for validator in getattr(order_field, "validators", ()):
+                limit = getattr(validator, "limit_value", None)
+                if (
+                    validator.__class__.__name__ == "MaxValueValidator"
+                    and isinstance(limit, int)
+                ):
+                    next_order = min(next_order, limit)
+            self.order = next_order
         super().save(*args, **kwargs)
 
 
@@ -134,6 +173,42 @@ class VersionedDocument(BaseModel):
             ApprovalStatus.RETURNED_BY_QA_OFFICER,
             ApprovalStatus.RETURNED_BY_QA_DEAN,
         )
+
+    @property
+    def is_pending_reviewer(self):
+        """هل الوثيقة مرفوعة حالياً للمراجع الأكاديمي؟"""
+        return self.status in (
+            ApprovalStatus.SUBMITTED_TO_HOD,
+            ApprovalStatus.UNDER_REVIEW,
+        )
+
+    @property
+    def is_pending_qa(self):
+        """هل الوثيقة مُحالة حالياً لضابط الجودة / الاعتماد النهائي؟"""
+        return self.status in (
+            ApprovalStatus.SUBMITTED_TO_QA_OFFICER,
+            ApprovalStatus.SUBMITTED_TO_QA_DEAN,
+        )
+
+    @property
+    def is_returned(self):
+        """هل الوثيقة مُعادة للتصحيح من المراجع أو ضابط الجودة؟"""
+        return self.status in (
+            ApprovalStatus.RETURNED,
+            ApprovalStatus.RETURNED_BY_HOD,
+            ApprovalStatus.RETURNED_BY_QA_OFFICER,
+            ApprovalStatus.RETURNED_BY_QA_DEAN,
+        )
+
+    @property
+    def is_approved(self):
+        """هل الوثيقة معتمدة نهائياً؟"""
+        return self.status == ApprovalStatus.APPROVED
+
+    @property
+    def is_archived(self):
+        """هل الوثيقة مؤرشفة؟"""
+        return self.status == ApprovalStatus.ARCHIVED
 
     @property
     def workflow_stage(self):
@@ -370,6 +445,12 @@ class InstitutionProfile(BaseModel):
         blank=True,
         default="Development and Quality Assurance Center",
         verbose_name="اسم مركز الجودة بالإنجليزية",
+    )
+    qa_dean_name = models.CharField(
+        max_length=150,
+        blank=True,
+        default="",
+        verbose_name="اسم عميد مركز التطوير وضمان الجودة",
     )
 
     # الترويسة الوطنية والإشرافية المطابقة لوثيقة توصيف البرنامج (CAQA)

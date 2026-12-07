@@ -1,54 +1,74 @@
 /* ==========================================================================
-   AQMAS Portal — الهوية البصرية الأكاديمية التفاعلية (Offline-Ready RTL)
-   مصممة خصيصاً لراحة أعضاء هيئة التدريس ولجان التوصيف الأكاديمي
+   AQMAS Portal — النظام التصميمي الأكاديمي المؤسسي (RTL-First, Offline-Ready)
    ========================================================================== */
 
+@font-face {
+    font-family: 'Cairo';
+    font-style: normal;
+    font-weight: 400 800;
+    font-display: swap;
+    src: url('../fonts/cairo-arabic.woff2') format('woff2');
+    unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC;
+}
+
+@font-face {
+    font-family: 'Cairo';
+    font-style: normal;
+    font-weight: 400 800;
+    font-display: swap;
+    src: url('../fonts/cairo-latin.woff2') format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
-    --aq-navy-950: #091929;
-    --aq-navy-900: #0f2942;
-    --aq-navy-800: #163a5f;
-    --aq-navy-700: #1e4d7b;
-    --aq-navy-100: #e6eef7;
-    --aq-navy-50: #f2f6fb;
+    --aq-navy-950: #081524;
+    --aq-navy-900: #0c1f33;
+    --aq-navy-800: #143252;
+    --aq-navy-700: #1d4673;
+    --aq-navy-100: #e8eff7;
+    --aq-navy-50: #f3f7fb;
 
-    --aq-gold-600: #b45309;
-    --aq-gold-500: #d97706;
-    --aq-gold-100: #fef3c7;
-    --aq-gold-50: #fffbeb;
+    --aq-gold-700: #8f6820;
+    --aq-gold-600: #a67c2e;
+    --aq-gold-500: #c4943a;
+    --aq-gold-100: #fef5e0;
+    --aq-gold-50: #fffcf2;
 
-    --aq-emerald-700: #047857;
+    --aq-emerald-700: #046c4e;
     --aq-emerald-600: #059669;
     --aq-emerald-100: #d1fae5;
     --aq-emerald-50: #ecfdf5;
 
-    --aq-rose-700: #b91c1c;
-    --aq-rose-600: #dc2626;
-    --aq-rose-100: #fee2e2;
-    --aq-rose-50: #fef2f2;
+    --aq-rose-700: #9f1239;
+    --aq-rose-600: #be123c;
+    --aq-rose-100: #ffe4e6;
+    --aq-rose-50: #fff1f2;
 
     --aq-sky-700: #1d4ed8;
     --aq-sky-100: #dbeafe;
 
-    --aq-paper: #f4f6fa;
+    --aq-canvas: #f4f6f9;
     --aq-surface: #ffffff;
     --aq-surface-alt: #f8fafc;
-    --aq-border: #d5dee9;
-    --aq-border-strong: #b6c5d8;
+    --aq-border: #e2e8f0;
+    --aq-border-strong: #cbd5e1;
 
     --aq-ink: #0f172a;
     --aq-ink-soft: #334155;
-    --aq-muted: #5b6b82;
+    --aq-muted: #64748b;
 
+    --aq-radius-xs: 6px;
     --aq-radius-sm: 8px;
-    --aq-radius-md: 12px;
-    --aq-radius-lg: 16px;
+    --aq-radius-md: 11px;
+    --aq-radius-lg: 14px;
 
-    --aq-shadow-sm: 0 2px 8px rgba(15, 41, 66, 0.05);
-    --aq-shadow-md: 0 8px 24px rgba(15, 41, 66, 0.08);
-    --aq-shadow-lg: 0 18px 42px rgba(9, 25, 41, 0.14);
+    --aq-shadow-xs: 0 1px 2px rgba(12, 31, 51, 0.04);
+    --aq-shadow-sm: 0 2px 8px rgba(12, 31, 51, 0.05);
+    --aq-shadow-md: 0 8px 24px rgba(12, 31, 51, 0.08);
+    --aq-shadow-lg: 0 18px 40px rgba(8, 21, 36, 0.16);
 
     --aq-font-display: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, sans-serif;
-    --aq-font-body: 'Tajawal', 'Cairo', 'Segoe UI', Tahoma, sans-serif;
+    --aq-font-body: 'Cairo', 'Tajawal', 'Segoe UI', Tahoma, sans-serif;
 }
 
 *, *::before, *::after {
@@ -65,18 +85,25 @@ body {
     direction: rtl;
     text-align: right;
     font-family: var(--aq-font-body);
-    font-size: 15.5px;
-    line-height: 1.7;
+    font-size: 14.5px;
+    line-height: 1.65;
     color: var(--aq-ink);
-    background-color: var(--aq-paper);
+    background-color: var(--aq-canvas);
     -webkit-font-smoothing: antialiased;
 }
 
 h1, h2, h3, h4, h5 {
     font-family: var(--aq-font-display);
-    margin-top: 0;
+    margin: 0;
     line-height: 1.4;
     color: var(--aq-navy-900);
+    font-weight: 700;
+    letter-spacing: 0;
+}
+
+h2 {
+    font-size: 16.5px;
+    font-weight: 700;
 }
 
 a {
@@ -84,8 +111,12 @@ a {
     text-decoration: none;
 }
 
+a:hover {
+    color: var(--aq-navy-900);
+}
+
 /* ==========================================================================
-   1. شاشة تسجيل الدخول الرسمية (Login Screen)
+   1. شاشة تسجيل الدخول الأكاديمية (Login)
    ========================================================================== */
 
 .aq-login-body {
@@ -95,141 +126,110 @@ a {
     justify-content: center;
     padding: 24px;
     background:
-        radial-gradient(circle at 85% 15%, rgba(217, 119, 6, 0.12), transparent 42%),
-        radial-gradient(circle at 12% 85%, rgba(30, 77, 123, 0.16), transparent 45%),
-        linear-gradient(145deg, #0b1f33 0%, #133152 55%, #0f2942 100%);
+        radial-gradient(circle at 82% 18%, rgba(196, 148, 58, 0.10), transparent 44%),
+        linear-gradient(150deg, #081524 0%, #0f2740 55%, #0c1f33 100%);
 }
 
 .aq-login-shell {
     width: 100%;
-    max-width: 1060px;
+    max-width: 920px;
     display: grid;
-    grid-template-columns: 1.15fr 0.85fr;
+    grid-template-columns: 1.05fr 0.95fr;
     background: var(--aq-surface);
-    border-radius: 20px;
+    border-radius: 16px;
     overflow: hidden;
     box-shadow: var(--aq-shadow-lg);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.10);
 }
 
 .aq-login-brand-pane {
-    background:
-        linear-gradient(160deg, rgba(15, 41, 66, 0.97), rgba(22, 58, 95, 0.94)),
-        repeating-linear-gradient(45deg, rgba(255,255,255,0.02) 0, rgba(255,255,255,0.02) 2px, transparent 2px, transparent 10px);
+    background: linear-gradient(165deg, var(--aq-navy-950), var(--aq-navy-800));
     color: #ffffff;
-    padding: 42px 40px;
+    padding: 38px 36px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    border-left: 4px solid var(--aq-gold-500);
+    border-left: 3px solid var(--aq-gold-500);
 }
 
 .aq-login-crest-row {
     display: flex;
     align-items: center;
-    gap: 18px;
+    gap: 14px;
 }
 
 .aq-login-logo {
-    width: 74px;
-    height: 74px;
+    width: 62px;
+    height: 62px;
     object-fit: contain;
     background: #ffffff;
-    padding: 6px;
-    border-radius: 14px;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+    padding: 5px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+    flex-shrink: 0;
 }
 
 .aq-kicker {
-    font-size: 12.5px;
+    font-size: 12px;
     color: #cbd5e1;
-    letter-spacing: 0.2px;
 }
 
 .aq-login-univ {
     color: #ffffff;
-    font-size: 23px;
+    font-size: 20px;
     margin: 2px 0;
 }
 
 .aq-login-center {
     margin: 0;
-    color: #fbbf24;
-    font-weight: 700;
-    font-size: 14.5px;
+    color: #e5c37e;
+    font-weight: 600;
+    font-size: 13.5px;
 }
 
 .aq-pill-gold {
     display: inline-block;
-    background: rgba(251, 191, 36, 0.16);
-    color: #fde68a;
-    border: 1px solid rgba(251, 191, 36, 0.38);
-    padding: 4px 12px;
+    background: rgba(196, 148, 58, 0.16);
+    color: #f3d99d;
+    border: 1px solid rgba(196, 148, 58, 0.36);
+    padding: 3px 11px;
     border-radius: 999px;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 700;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
 }
 
 .aq-login-hero-copy {
-    margin: 30px 0;
+    margin: 28px 0;
 }
 
 .aq-login-hero-copy h2 {
     color: #ffffff;
-    font-size: 24px;
-    margin-bottom: 12px;
+    font-size: 21px;
+    margin-bottom: 10px;
+    line-height: 1.45;
 }
 
 .aq-login-hero-copy p {
-    color: #dbe7f5;
-    font-size: 15px;
-    margin-bottom: 18px;
-}
-
-.aq-login-highlights {
-    list-style: none;
-    padding: 0;
+    color: #cbd5e1;
+    font-size: 14px;
     margin: 0;
-    display: grid;
-    gap: 10px;
-}
-
-.aq-login-highlights li {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 14.5px;
-    color: #f1f5f9;
-}
-
-.aq-login-highlights li::before {
-    content: "✓";
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: rgba(16, 185, 129, 0.25);
-    color: #6ee7b7;
-    font-weight: 800;
-    flex-shrink: 0;
+    line-height: 1.7;
 }
 
 .aq-login-brand-footer {
     display: flex;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 10px;
-    padding-top: 18px;
-    border-top: 1px solid rgba(255, 255, 255, 0.14);
-    font-size: 13px;
-    color: #cbd5e1;
+    gap: 8px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 12.5px;
+    color: #94a3b8;
 }
 
 .aq-login-form-pane {
-    padding: 44px 38px;
+    padding: 40px 36px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -238,27 +238,30 @@ a {
 
 .aq-login-card {
     width: 100%;
-    max-width: 370px;
+    max-width: 340px;
+}
+
+.aq-login-card-head {
+    margin-bottom: 22px;
 }
 
 .aq-login-card-head h2 {
-    font-size: 24px;
-    margin-bottom: 6px;
+    font-size: 21px;
+    margin-bottom: 4px;
 }
 
 .aq-login-card-head p {
     color: var(--aq-muted);
-    margin-top: 0;
-    margin-bottom: 24px;
-    font-size: 14.5px;
+    margin: 0;
+    font-size: 13.5px;
 }
 
 .aq-login-admin-link {
-    margin-top: 24px;
-    padding-top: 16px;
+    margin-top: 20px;
+    padding-top: 14px;
     border-top: 1px solid var(--aq-border);
     text-align: center;
-    font-size: 13.5px;
+    font-size: 13px;
 }
 
 .aq-login-admin-link a {
@@ -271,23 +274,23 @@ a {
 }
 
 /* ==========================================================================
-   2. الشريط المؤسسي العلوي والهيكل العام للبوابة (Top Header & Container)
+   2. الشريط المؤسسي العلوي (Slim Institutional Topbar)
    ========================================================================== */
 
 .aq-topbar {
-    background: linear-gradient(135deg, var(--aq-navy-950), var(--aq-navy-800));
+    background: var(--aq-navy-900);
     color: #ffffff;
-    border-bottom: 3px solid var(--aq-gold-500);
-    box-shadow: 0 4px 18px rgba(9, 25, 41, 0.16);
+    border-bottom: 2px solid var(--aq-gold-500);
     position: sticky;
     top: 0;
     z-index: 900;
 }
 
 .aq-topbar-inner {
-    max-width: 1380px;
+    max-width: 1320px;
     margin: 0 auto;
-    padding: 12px 24px;
+    padding: 0 24px;
+    min-height: 58px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -295,298 +298,554 @@ a {
     flex-wrap: wrap;
 }
 
-.aq-brand {
+.aq-topbar-start {
     display: flex;
     align-items: center;
     gap: 14px;
+    min-width: 0;
+}
+
+.aq-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: #ffffff;
+}
+
+.aq-brand:hover {
     color: #ffffff;
 }
 
 .aq-brand-logo {
-    width: 48px;
-    height: 48px;
+    width: 36px;
+    height: 36px;
     object-fit: contain;
     background: #ffffff;
-    border-radius: 10px;
-    padding: 4px;
+    border-radius: 8px;
+    padding: 3px;
+    flex-shrink: 0;
 }
 
 .aq-brand-title {
     font-family: var(--aq-font-display);
-    font-size: 17.5px;
-    font-weight: 800;
+    font-size: 15px;
+    font-weight: 700;
     color: #ffffff;
-    line-height: 1.25;
+    line-height: 1.2;
 }
 
 .aq-brand-sub {
-    font-size: 12.5px;
+    font-size: 11.5px;
     color: #cbd5e1;
+    line-height: 1.25;
+}
+
+.aq-breadcrumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding-right: 14px;
+    border-right: 1px solid rgba(255, 255, 255, 0.16);
+    font-size: 13px;
+    color: #cbd5e1;
+}
+
+.aq-breadcrumb a {
+    color: #cbd5e1;
+    font-weight: 600;
+}
+
+.aq-breadcrumb a:hover {
+    color: #ffffff;
+}
+
+.aq-breadcrumb-sep {
+    color: rgba(255, 255, 255, 0.35);
+}
+
+.aq-breadcrumb-current {
+    color: #ffffff;
+    font-weight: 700;
 }
 
 .aq-topbar-actions {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
 }
 
+.aq-logout-form {
+    display: inline-flex;
+    margin: 0;
+}
+
+.aq-logout-btn {
+    font-family: var(--aq-font-body);
+    line-height: inherit;
+    cursor: pointer;
+}
+
+.aq-notif-menu {
+    position: relative;
+}
+
+.aq-notif-trigger {
+    cursor: pointer;
+    user-select: none;
+}
+
+.aq-notif-panel {
+    width: 330px;
+    max-width: 90vw;
+    padding: 0;
+    overflow: hidden;
+    z-index: 960;
+}
+
+.aq-notif-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    background: var(--aq-surface-alt);
+    border-bottom: 1px solid var(--aq-border);
+    font-size: 12.5px;
+    color: var(--aq-navy-900);
+}
+
+.aq-notif-list {
+    max-height: 310px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+}
+
+.aq-notif-item {
+    display: block;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--aq-border);
+    color: var(--aq-ink);
+    transition: background 0.14s ease;
+}
+
+.aq-notif-item:last-child {
+    border-bottom: none;
+}
+
+.aq-notif-item:hover {
+    background: var(--aq-navy-50);
+    color: var(--aq-navy-900);
+}
+
+.aq-notif-item-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--aq-navy-900);
+}
+
+.aq-notif-item-msg {
+    font-size: 12px;
+    color: var(--aq-ink-soft);
+    margin-top: 2px;
+    line-height: 1.45;
+}
+
+.aq-notif-item-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 4px;
+    font-size: 11px;
+    color: var(--aq-muted);
+}
+
+.aq-notif-empty {
+    padding: 16px 12px;
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--aq-muted);
+}
+
 .aq-user-chip {
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    padding: 6px 13px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    padding: 5px 12px;
     border-radius: 999px;
-    font-size: 13.5px;
-    color: #f8fafc;
+    font-size: 13px;
+    color: #f1f5f9;
+    font-weight: 600;
 }
 
 .aq-top-link {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 7px 14px;
-    border-radius: 8px;
-    font-size: 13.5px;
-    font-weight: 700;
-    color: #ffffff;
-    background: rgba(255, 255, 255, 0.12);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    transition: background 0.18s ease, transform 0.15s ease;
+    gap: 5px;
+    padding: 6px 11px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #cbd5e1;
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .aq-top-link:hover {
-    background: rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.28);
     color: #ffffff;
-}
-
-.aq-top-link-subtle {
-    background: transparent;
-    color: #cbd5e1;
-    border-color: rgba(255, 255, 255, 0.15);
 }
 
 .aq-container {
-    max-width: 1380px;
+    max-width: 1320px;
     margin: 0 auto;
-    padding: 24px;
+    padding: 18px 24px 36px;
 }
 
 /* ==========================================================================
-   3. شريط الخطوات الخمس المرن (5-Station Milestone Stepper)
+   3. شريط مساحة العمل الموحد والمراحل الإلزامية (Unified Workspace Shell)
    ========================================================================== */
 
-.aq-spec-banner {
+.aq-ws-shell {
     background: var(--aq-surface);
     border: 1px solid var(--aq-border);
     border-radius: var(--aq-radius-lg);
-    padding: 20px 24px;
+    box-shadow: var(--aq-shadow-xs);
     margin-bottom: 18px;
-    box-shadow: var(--aq-shadow-sm);
+    overflow: hidden;
+}
+
+.aq-ws-head {
+    padding: 13px 20px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 20px;
+    gap: 14px;
     flex-wrap: wrap;
+    border-bottom: 1px solid var(--aq-border);
+    background: #ffffff;
 }
 
-.aq-spec-banner-info h1 {
-    font-size: 21px;
-    margin-bottom: 4px;
+.aq-ws-identity {
     display: flex;
     align-items: center;
     gap: 10px;
     flex-wrap: wrap;
+    min-width: 0;
 }
 
-.aq-spec-meta-row {
+.aq-ws-identity h1 {
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+}
+
+.aq-ws-meta {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 8px;
     flex-wrap: wrap;
-    font-size: 14px;
+    font-size: 12.5px;
     color: var(--aq-muted);
+    width: 100%;
+    margin-top: 2px;
 }
 
-.aq-readiness-box {
+.aq-ws-meta-sep {
+    color: var(--aq-border-strong);
+}
+
+.aq-ws-controls {
     display: flex;
     align-items: center;
-    gap: 14px;
-    background: var(--aq-navy-50);
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+.aq-readiness-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--aq-surface-alt);
     border: 1px solid var(--aq-border);
-    padding: 10px 18px;
-    border-radius: var(--aq-radius-md);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--aq-navy-800);
 }
 
 .aq-readiness-pct {
-    font-family: var(--aq-font-display);
-    font-size: 24px;
     font-weight: 800;
     color: var(--aq-navy-900);
-    line-height: 1;
 }
 
 .aq-readiness-pct.is-complete {
-    color: var(--aq-emerald-600);
+    color: var(--aq-emerald-700);
 }
 
+/* شريط المراحل الست المدمج */
 .aq-stepper {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 10px;
-    margin-bottom: 24px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    background: var(--aq-surface-alt);
 }
 
-.aq-step-card {
-    background: var(--aq-surface);
-    border: 1.5px solid var(--aq-border);
-    border-radius: var(--aq-radius-md);
-    padding: 13px 14px;
-    display: flex;
-    align-items: flex-start;
-    gap: 11px;
-    color: var(--aq-ink);
-    transition: all 0.18s ease;
+.aq-step-item {
     position: relative;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 11px 13px;
+    border-left: 1px solid var(--aq-border);
+    border-bottom: 2.5px solid transparent;
+    color: var(--aq-ink-soft);
+    font-size: 13px;
+    font-weight: 700;
+    transition: background 0.15s ease, color 0.15s ease;
+    min-width: 0;
 }
 
-.aq-step-card:hover {
-    border-color: var(--aq-navy-700);
-    transform: translateY(-2px);
-    box-shadow: var(--aq-shadow-sm);
+.aq-step-item:last-child {
+    border-left: none;
 }
 
-.aq-step-card.is-active {
-    background: linear-gradient(135deg, var(--aq-navy-900), var(--aq-navy-700));
-    border-color: var(--aq-navy-900);
-    color: #ffffff;
-    box-shadow: 0 8px 20px rgba(15, 41, 66, 0.22);
+a.aq-step-item:hover {
+    background: #eef3f9;
+    color: var(--aq-navy-900);
 }
 
-.aq-step-card.is-done:not(.is-active) {
-    border-color: #86efac;
-    background: linear-gradient(to left, #ffffff, #f0fdf4);
+.aq-step-item.is-active {
+    background: #ffffff;
+    color: var(--aq-navy-900);
+    border-bottom-color: var(--aq-navy-800);
+}
+
+.aq-step-item.is-done:not(.is-active) {
+    background: #f6fdf9;
+    color: var(--aq-emerald-700);
+}
+
+.aq-step-item.is-locked {
+    color: #94a3b8;
+    background: var(--aq-surface-alt);
+    cursor: not-allowed;
+    user-select: none;
 }
 
 .aq-step-num {
-    width: 32px;
-    height: 32px;
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
     background: var(--aq-navy-100);
     color: var(--aq-navy-900);
-    font-family: var(--aq-font-display);
+    font-size: 12px;
     font-weight: 800;
-    font-size: 15px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
 }
 
-.aq-step-card.is-active .aq-step-num {
-    background: var(--aq-gold-500);
+.aq-step-item.is-active .aq-step-num {
+    background: var(--aq-navy-900);
     color: #ffffff;
 }
 
-.aq-step-card.is-done:not(.is-active) .aq-step-num {
+.aq-step-item.is-done .aq-step-num {
     background: var(--aq-emerald-600);
     color: #ffffff;
 }
 
+.aq-step-item.is-locked .aq-step-num {
+    background: #e2e8f0;
+    color: #94a3b8;
+}
+
 .aq-step-title {
-    font-weight: 800;
-    font-size: 14px;
-    line-height: 1.35;
-    margin-bottom: 2px;
-}
-
-.aq-step-card.is-active .aq-step-title {
-    color: #ffffff;
-}
-
-.aq-step-sub {
-    font-size: 12px;
-    color: var(--aq-muted);
-    line-height: 1.35;
-}
-
-.aq-step-card.is-active .aq-step-sub {
-    color: #dbeafe;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* ==========================================================================
-   4. البطاقات، التبويبات، الحقول، والأزرار (Cards, Subtabs, Forms, Buttons)
+   4. أيقونة الدليل الإرشادي العائمة عند التأشير بالماوس (Hover Tooltips)
    ========================================================================== */
+
+.aq-info-tip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    border: 1px solid var(--aq-border-strong);
+    background: var(--aq-surface-alt);
+    color: var(--aq-muted);
+    font-family: Georgia, serif;
+    font-style: italic;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: help;
+    flex-shrink: 0;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    vertical-align: middle;
+}
+
+.aq-info-tip:hover,
+.aq-info-tip:focus {
+    outline: none;
+    background: var(--aq-navy-800);
+    border-color: var(--aq-navy-800);
+    color: #ffffff;
+}
+
+.aq-floating-tooltip {
+    position: fixed;
+    z-index: 3000;
+    max-width: 290px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: var(--aq-navy-950);
+    color: #f8fafc;
+    font-family: var(--aq-font-body);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.55;
+    text-align: right;
+    box-shadow: 0 10px 28px rgba(8, 21, 36, 0.28);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.14s ease, transform 0.14s ease;
+}
+
+.aq-floating-tooltip.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+/* ==========================================================================
+   5. البطاقات والتبويبات والحقول والأزرار (Cards, Subtabs, Forms, Buttons)
+   ========================================================================== */
+
+.aq-page-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+}
+
+.aq-page-bar-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.aq-page-bar-title h1 {
+    font-size: 20px;
+    font-weight: 800;
+}
+
+.aq-stat-strip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.aq-stat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: var(--aq-surface);
+    border: 1px solid var(--aq-border);
+    font-size: 12.5px;
+    color: var(--aq-muted);
+    font-weight: 600;
+}
+
+.aq-stat-chip strong {
+    color: var(--aq-navy-900);
+    font-weight: 800;
+}
+
+.aq-stat-chip.is-emerald strong {
+    color: var(--aq-emerald-700);
+}
 
 .aq-card {
     background: var(--aq-surface);
     border: 1px solid var(--aq-border);
     border-radius: var(--aq-radius-lg);
-    padding: 24px 26px;
-    margin-bottom: 22px;
-    box-shadow: var(--aq-shadow-sm);
+    padding: 18px 20px;
+    margin-bottom: 16px;
+    box-shadow: var(--aq-shadow-xs);
 }
 
 .aq-card-head {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 12px;
     flex-wrap: wrap;
-    padding-bottom: 14px;
-    margin-bottom: 20px;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
     border-bottom: 1px solid var(--aq-border);
 }
 
+.aq-card-title-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
 .aq-card-head h2 {
-    font-size: 19px;
-    margin: 0 0 4px 0;
+    font-size: 16px;
+    font-weight: 800;
 }
 
-.aq-card-head p {
-    margin: 0;
-    font-size: 14px;
-    color: var(--aq-muted);
-}
-
-.aq-guide-banner {
-    background: linear-gradient(to left, var(--aq-gold-50), #ffffff);
-    border: 1px solid #fde68a;
-    border-right: 5px solid var(--aq-gold-500);
-    border-radius: var(--aq-radius-md);
-    padding: 14px 18px;
-    margin-bottom: 20px;
-    font-size: 14.5px;
-    color: #78350f;
-}
-
-.aq-guide-banner strong {
-    color: #92400e;
+.aq-card-head h3 {
+    font-size: 15px;
+    font-weight: 700;
 }
 
 .aq-subtabs {
     display: flex;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
-    margin-bottom: 20px;
+    margin-bottom: 16px;
     background: var(--aq-surface);
-    padding: 8px;
+    padding: 5px;
     border-radius: var(--aq-radius-md);
     border: 1px solid var(--aq-border);
 }
 
 .aq-subtab {
-    padding: 10px 18px;
-    border-radius: 9px;
+    padding: 8px 14px;
+    border-radius: 8px;
     font-weight: 700;
-    font-size: 14.5px;
+    font-size: 13.5px;
     color: var(--aq-ink-soft);
     background: transparent;
     border: 1px solid transparent;
     cursor: pointer;
-    transition: all 0.16s ease;
+    transition: all 0.14s ease;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
 }
 
 .aq-subtab:hover {
@@ -597,44 +856,76 @@ a {
 .aq-subtab.is-active {
     background: var(--aq-navy-900);
     color: #ffffff;
-    box-shadow: 0 3px 10px rgba(15, 41, 66, 0.18);
+}
+
+.aq-subtab.is-active .aq-badge {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+}
+
+.aq-tab-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #cbd5e1;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.aq-tab-dot.is-done {
+    background: var(--aq-emerald-600);
+}
+
+.aq-subtab.is-active .aq-tab-dot.is-done {
+    background: #6ee7b7;
 }
 
 .aq-grid-2 {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 18px;
+    gap: 14px;
 }
 
 .aq-grid-3 {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px;
+    gap: 14px;
 }
 
 .aq-grid-4 {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 16px;
+    gap: 12px;
 }
 
 .aq-field {
-    margin-bottom: 16px;
+    margin-bottom: 12px;
+}
+
+.aq-field:last-child {
+    margin-bottom: 0;
 }
 
 .aq-label {
-    display: block;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     font-weight: 700;
-    font-size: 14.5px;
+    font-size: 13px;
     color: var(--aq-navy-900);
-    margin-bottom: 6px;
+    margin-bottom: 5px;
 }
 
-.aq-hint {
-    display: block;
-    font-size: 13px;
+.aq-req {
+    color: var(--aq-rose-600);
+    font-weight: 800;
+}
+
+.aq-inline-meta {
+    display: inline-block;
+    font-size: 12px;
     color: var(--aq-muted);
-    margin-top: 5px;
+    margin-top: 4px;
 }
 
 .aq-input,
@@ -642,24 +933,32 @@ a {
 .aq-textarea {
     width: 100%;
     font-family: var(--aq-font-body);
-    font-size: 15px;
+    font-size: 14px;
     color: var(--aq-ink);
     background: #ffffff;
-    border: 1.5px solid var(--aq-border-strong);
-    border-radius: 9px;
-    padding: 10px 14px;
-    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    border: 1px solid var(--aq-border-strong);
+    border-radius: var(--aq-radius-sm);
+    padding: 8px 11px;
+    min-height: 38px;
+    transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.aq-input::placeholder,
+.aq-textarea::placeholder {
+    color: #94a3b8;
+    font-size: 13.5px;
 }
 
 .aq-input-lg {
-    padding: 12px 15px;
-    font-size: 16px;
+    padding: 10px 13px;
+    font-size: 15px;
+    min-height: 44px;
 }
 
 .aq-textarea {
-    min-height: 105px;
+    min-height: 82px;
     resize: vertical;
-    line-height: 1.7;
+    line-height: 1.65;
 }
 
 .aq-input:focus,
@@ -667,36 +966,46 @@ a {
 .aq-textarea:focus {
     outline: none;
     border-color: var(--aq-navy-700);
-    box-shadow: 0 0 0 3px rgba(30, 77, 123, 0.14);
+    box-shadow: 0 0 0 3px rgba(29, 70, 115, 0.12);
 }
 
+.aq-form-panel {
+    background: var(--aq-surface-alt);
+    border: 1px solid var(--aq-border);
+    border-radius: var(--aq-radius-md);
+    padding: 14px 16px;
+    margin-bottom: 16px;
+}
+
+/* الأزرار */
 .aq-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 6px;
     font-family: var(--aq-font-display);
-    font-size: 14.5px;
+    font-size: 13.5px;
     font-weight: 700;
-    padding: 10px 18px;
-    min-height: 42px;
-    border-radius: 9px;
+    padding: 8px 15px;
+    min-height: 38px;
+    border-radius: var(--aq-radius-sm);
     border: 1px solid transparent;
     cursor: pointer;
-    transition: all 0.16s ease;
+    transition: all 0.14s ease;
     text-decoration: none;
+    white-space: nowrap;
 }
 
 .aq-btn-sm {
-    padding: 6px 12px;
-    min-height: 34px;
-    font-size: 13px;
+    padding: 5px 11px;
+    min-height: 32px;
+    font-size: 12.5px;
 }
 
 .aq-btn-lg {
-    padding: 13px 24px;
-    min-height: 48px;
-    font-size: 16px;
+    padding: 10px 20px;
+    min-height: 42px;
+    font-size: 14.5px;
 }
 
 .aq-btn-block {
@@ -704,35 +1013,32 @@ a {
 }
 
 .aq-btn-primary {
-    background: linear-gradient(135deg, var(--aq-navy-900), var(--aq-navy-700));
+    background: var(--aq-navy-900);
     color: #ffffff;
-    box-shadow: 0 4px 12px rgba(15, 41, 66, 0.18);
 }
 
 .aq-btn-primary:hover {
-    background: linear-gradient(135deg, var(--aq-navy-950), var(--aq-navy-800));
+    background: var(--aq-navy-800);
     color: #ffffff;
-    transform: translateY(-1px);
 }
 
 .aq-btn-success {
-    background: linear-gradient(135deg, var(--aq-emerald-700), var(--aq-emerald-600));
+    background: var(--aq-emerald-700);
     color: #ffffff;
-    box-shadow: 0 4px 12px rgba(5, 150, 105, 0.22);
 }
 
 .aq-btn-success:hover {
-    filter: brightness(1.06);
+    background: var(--aq-emerald-600);
     color: #ffffff;
 }
 
 .aq-btn-gold {
-    background: linear-gradient(135deg, var(--aq-gold-600), var(--aq-gold-500));
+    background: var(--aq-gold-600);
     color: #ffffff;
 }
 
 .aq-btn-gold:hover {
-    filter: brightness(1.06);
+    background: var(--aq-gold-700);
     color: #ffffff;
 }
 
@@ -749,41 +1055,208 @@ a {
 }
 
 .aq-btn-danger-ghost {
-    background: var(--aq-rose-50);
+    background: transparent;
     color: var(--aq-rose-700);
-    border-color: #fecaca;
+    border-color: #fecdd3;
 }
 
 .aq-btn-danger-ghost:hover {
-    background: var(--aq-rose-100);
+    background: var(--aq-rose-50);
+    border-color: var(--aq-rose-600);
 }
 
+.aq-btn-locked {
+    background: #e2e8f0;
+    color: #64748b;
+    border-color: #cbd5e1;
+    cursor: not-allowed;
+}
+
+.aq-btn-locked:hover {
+    background: #e2e8f0;
+    color: #64748b;
+}
+
+/* شريط أسفل المرحلة ومتطلبات الفتح */
 .aq-step-footer-nav {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
+    gap: 12px;
     flex-wrap: wrap;
     background: var(--aq-surface);
     border: 1px solid var(--aq-border);
-    padding: 16px 22px;
+    padding: 12px 18px;
     border-radius: var(--aq-radius-lg);
-    margin-top: 20px;
-    box-shadow: var(--aq-shadow-sm);
+    margin-top: 18px;
+    box-shadow: var(--aq-shadow-xs);
+}
+
+.aq-req-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 8px 13px;
+    border-radius: var(--aq-radius-sm);
+    background: var(--aq-gold-50);
+    border: 1px solid #f1dfaa;
+    font-size: 12.5px;
+    color: #7c5210;
+    margin-bottom: 14px;
+}
+
+.aq-req-strip strong {
+    color: #653f09;
 }
 
 /* ==========================================================================
-   5. الشارات والتنبيهات (Badges & Alerts)
+   6. القائمة المنسدلة والنوافذ المنبثقة (Dropdown Menu & Modals)
+   ========================================================================== */
+
+details.aq-menu {
+    position: relative;
+    display: inline-block;
+}
+
+details.aq-menu > summary {
+    list-style: none;
+}
+
+details.aq-menu > summary::-webkit-details-marker {
+    display: none;
+}
+
+.aq-menu-panel {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 6px);
+    min-width: 195px;
+    background: #ffffff;
+    border: 1px solid var(--aq-border-strong);
+    border-radius: var(--aq-radius-md);
+    box-shadow: var(--aq-shadow-md);
+    padding: 6px;
+    z-index: 500;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.aq-menu-item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    text-align: right;
+    background: transparent;
+    border: none;
+    border-radius: 7px;
+    padding: 7px 10px;
+    font-family: var(--aq-font-body);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--aq-ink-soft);
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.aq-menu-item:hover {
+    background: var(--aq-navy-50);
+    color: var(--aq-navy-900);
+}
+
+.aq-menu-item.is-danger {
+    color: var(--aq-rose-700);
+}
+
+.aq-menu-item.is-danger:hover {
+    background: var(--aq-rose-50);
+}
+
+.aq-menu-sep {
+    height: 1px;
+    background: var(--aq-border);
+    margin: 4px 0;
+}
+
+/* النوافذ المنبثقة */
+.aq-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2500;
+    background: rgba(8, 21, 36, 0.52);
+    backdrop-filter: blur(2px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.aq-modal-backdrop.is-open {
+    display: flex;
+}
+
+.aq-modal {
+    width: 100%;
+    max-width: 720px;
+    max-height: 90vh;
+    overflow-y: auto;
+    background: #ffffff;
+    border-radius: var(--aq-radius-lg);
+    box-shadow: var(--aq-shadow-lg);
+    border: 1px solid var(--aq-border);
+}
+
+.aq-modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 15px 20px;
+    border-bottom: 1px solid var(--aq-border);
+}
+
+.aq-modal-head h2 {
+    font-size: 16.5px;
+    font-weight: 800;
+}
+
+.aq-modal-body {
+    padding: 18px 20px;
+}
+
+.aq-modal-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid var(--aq-border);
+    background: #ffffff;
+    color: var(--aq-muted);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.aq-modal-close:hover {
+    background: var(--aq-surface-alt);
+    color: var(--aq-ink);
+}
+
+/* ==========================================================================
+   7. الشارات والتنبيهات والقوائم المضغوطة (Badges, Alerts, Clean Lists)
    ========================================================================== */
 
 .aq-badge {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 3px 10px;
+    gap: 4px;
+    padding: 2px 9px;
     border-radius: 999px;
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 700;
+    white-space: nowrap;
 }
 
 .aq-badge-navy {
@@ -798,7 +1271,7 @@ a {
 
 .aq-badge-warning {
     background: var(--aq-gold-100);
-    color: #92400e;
+    color: #8f6820;
 }
 
 .aq-badge-danger {
@@ -809,9 +1282,9 @@ a {
 .aq-code-tag {
     display: inline-block;
     font-family: Consolas, 'Courier New', monospace;
-    font-weight: 800;
-    font-size: 13.5px;
-    padding: 2px 9px;
+    font-weight: 700;
+    font-size: 12.5px;
+    padding: 2px 8px;
     border-radius: 6px;
     background: var(--aq-navy-50);
     color: var(--aq-navy-900);
@@ -820,10 +1293,10 @@ a {
 }
 
 .aq-alert {
-    padding: 13px 18px;
-    border-radius: var(--aq-radius-md);
-    margin-bottom: 16px;
-    font-size: 14.5px;
+    padding: 11px 15px;
+    border-radius: var(--aq-radius-sm);
+    margin-bottom: 14px;
+    font-size: 13.5px;
     border: 1px solid transparent;
 }
 
@@ -835,26 +1308,347 @@ a {
 
 .aq-alert-warning {
     background: var(--aq-gold-50);
-    border-color: #fde68a;
-    color: #92400e;
+    border-color: #f1dfaa;
+    color: #7c5210;
 }
 
 .aq-alert-danger {
     background: var(--aq-rose-50);
-    border-color: #fecaca;
-    color: #991b1b;
+    border-color: #fecdd3;
+    color: var(--aq-rose-700);
 }
 
 .aq-alert-info {
     background: var(--aq-navy-50);
-    border-color: #bfdbfe;
+    border-color: #cbd9ec;
     color: var(--aq-navy-900);
 }
 
+.aq-empty-state {
+    text-align: center;
+    padding: 28px 18px;
+    color: var(--aq-muted);
+    font-size: 13.5px;
+    border: 1px dashed var(--aq-border-strong);
+    border-radius: var(--aq-radius-md);
+    background: var(--aq-surface-alt);
+}
+
+.aq-list-stack {
+    border: 1px solid var(--aq-border);
+    border-radius: var(--aq-radius-md);
+    overflow: hidden;
+    background: #ffffff;
+}
+
+.aq-list-row {
+    padding: 12px 15px;
+    border-bottom: 1px solid var(--aq-border);
+    transition: background 0.12s ease;
+}
+
+.aq-list-row:last-child {
+    border-bottom: none;
+}
+
+.aq-list-row:hover {
+    background: #fafcff;
+}
+
+.aq-list-row-main {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.aq-list-row-drawer {
+    display: none;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--aq-border-strong);
+}
+
 /* ==========================================================================
-   6. الشبكات التفاعلية وخريطة المنهج بالنقرة الواحدة (Tactile Matrices)
+   8. شبكة البرامج في الصفحة الرئيسية (Dashboard Grid)
    ========================================================================== */
 
+.aq-programs-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+.aq-prog-card {
+    background: var(--aq-surface);
+    border: 1px solid var(--aq-border);
+    border-top: 3px solid var(--aq-navy-800);
+    border-radius: var(--aq-radius-lg);
+    padding: 18px 20px;
+    box-shadow: var(--aq-shadow-xs);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 14px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.aq-prog-card:hover {
+    border-color: var(--aq-border-strong);
+    box-shadow: var(--aq-shadow-sm);
+}
+
+.aq-prog-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.aq-prog-card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.aq-prog-card-title h2 {
+    font-size: 16.5px;
+    font-weight: 800;
+}
+
+.aq-prog-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    font-size: 12.5px;
+    color: var(--aq-muted);
+    margin-top: 6px;
+}
+
+.aq-stage-bar {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 4px;
+    margin-top: 6px;
+}
+
+.aq-stage-seg {
+    height: 6px;
+    border-radius: 999px;
+    background: #e2e8f0;
+}
+
+.aq-stage-seg.is-done {
+    background: var(--aq-emerald-600);
+}
+
+.aq-stage-seg.is-current {
+    background: var(--aq-navy-700);
+}
+
+.aq-prog-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-top: 12px;
+    border-top: 1px solid var(--aq-border);
+}
+
+.aq-versions-strip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--aq-muted);
+    padding-top: 8px;
+    border-top: 1px dashed var(--aq-border);
+}
+
+/* ==========================================================================
+   9. المواءمة والصياغة، الجداول، والمصفوفات التفاعلية (Workbench & Matrices)
+   ========================================================================== */
+
+.aq-synth-box {
+    background: var(--aq-surface-alt);
+    border: 1px solid var(--aq-border-strong);
+    border-radius: var(--aq-radius-md);
+    padding: 16px;
+    margin-bottom: 18px;
+}
+
+.aq-synth-stage-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+    margin-bottom: 10px;
+}
+
+.aq-synth-stage-num {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--aq-navy-900);
+    color: #ffffff;
+    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.aq-synth-stage-num.is-emerald {
+    background: var(--aq-emerald-700);
+}
+
+.aq-synth-preview {
+    background: var(--aq-navy-50);
+    border: 1px dashed #93b4d8;
+    border-radius: var(--aq-radius-sm);
+    padding: 10px 12px;
+    margin: 12px 0;
+    font-size: 12.5px;
+    color: var(--aq-navy-900);
+}
+
+.aq-synth-preview-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.aq-synth-chip {
+    background: #ffffff;
+    border: 1px solid var(--aq-border-strong);
+    border-radius: 6px;
+    padding: 3px 9px;
+    font-size: 12px;
+    color: var(--aq-navy-900);
+    max-width: 100%;
+}
+
+.aq-ref-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 12px;
+}
+
+.aq-ref-picker-box {
+    border: 1px solid var(--aq-border);
+    border-radius: var(--aq-radius-sm);
+    background: #ffffff;
+    overflow: hidden;
+}
+
+.aq-ref-picker-head {
+    background: var(--aq-navy-50);
+    padding: 8px 11px;
+    border-bottom: 1px solid var(--aq-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-weight: 700;
+    font-size: 12.5px;
+    color: var(--aq-navy-900);
+}
+
+.aq-ref-picker-list {
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 6px 8px;
+}
+
+.aq-ref-check-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1.5;
+    border: 1px solid transparent;
+    margin-bottom: 3px;
+    background: #ffffff;
+}
+
+.aq-ref-check-item:hover {
+    border-color: var(--aq-border-strong);
+    background: var(--aq-surface-alt);
+}
+
+.aq-ref-check-item.is-selected {
+    background: var(--aq-emerald-50);
+    border-color: #6ee7b7;
+}
+
+.aq-ref-check-item.is-consumed-hidden {
+    display: none !important;
+}
+
+.aq-ref-check-item.is-consumed-item {
+    background: var(--aq-gold-50);
+    border-color: #f1dfaa;
+    opacity: 0.9;
+}
+
+.aq-consumed-tag {
+    display: inline-block;
+    background: var(--aq-gold-100);
+    color: #8f6820;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 5px;
+    margin-left: 4px;
+}
+
+.aq-ref-check-item input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    margin-top: 3px;
+    accent-color: var(--aq-emerald-700);
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.aq-domain-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.aq-domain-pill {
+    padding: 9px 12px;
+    border-radius: var(--aq-radius-sm);
+    border: 1px solid var(--aq-border);
+    background: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.aq-domain-pill.is-ok {
+    border-color: #86efac;
+    background: #f6fdf9;
+}
+
+.aq-domain-pill.is-missing {
+    border-color: #fecdd3;
+    background: #fff8f9;
+}
+
+/* الجداول والمصفوفات */
 .aq-matrix-wrap {
     overflow-x: auto;
     border: 1px solid var(--aq-border);
@@ -866,15 +1660,24 @@ a {
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    font-size: 14px;
+    font-size: 13.5px;
 }
 
 .aq-matrix-table th,
 .aq-matrix-table td {
     border-bottom: 1px solid var(--aq-border);
     border-left: 1px solid var(--aq-border);
-    padding: 10px 10px;
+    padding: 8px 10px;
     vertical-align: middle;
+}
+
+.aq-matrix-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.aq-matrix-table th:last-child,
+.aq-matrix-table td:last-child {
+    border-left: none;
 }
 
 .aq-matrix-table thead th {
@@ -884,26 +1687,27 @@ a {
     background: var(--aq-navy-900);
     color: #ffffff;
     font-weight: 700;
+    font-size: 12.5px;
     text-align: center;
+    padding: 9px 10px;
 }
 
 .aq-matrix-table tbody tr:hover td {
     background-color: #f8fbff;
 }
 
-/* خلايا خريطة المنهج التفاعلية (I / M / A) */
 .aq-cmap-btn {
-    width: 58px;
-    height: 40px;
-    border-radius: 8px;
+    width: 52px;
+    height: 34px;
+    border-radius: 7px;
     border: 1.5px dashed var(--aq-border-strong);
-    background: #f8fafc;
+    background: var(--aq-surface-alt);
     color: #94a3b8;
     font-family: Consolas, var(--aq-font-display), sans-serif;
-    font-size: 15px;
+    font-size: 13.5px;
     font-weight: 800;
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition: all 0.12s ease;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -912,7 +1716,6 @@ a {
 .aq-cmap-btn:hover {
     border-style: solid;
     border-color: var(--aq-navy-700);
-    transform: scale(1.06);
 }
 
 .aq-cmap-btn[data-level="I"] {
@@ -922,33 +1725,34 @@ a {
     color: var(--aq-sky-700);
 }
 
+.aq-cmap-btn[data-level="P"],
 .aq-cmap-btn[data-level="M"] {
     border-style: solid;
     background: var(--aq-gold-100);
-    border-color: #f59e0b;
-    color: #92400e;
+    border-color: #d4a442;
+    color: #8f6820;
 }
 
+.aq-cmap-btn[data-level="M/A"],
 .aq-cmap-btn[data-level="A"] {
     border-style: solid;
     background: var(--aq-emerald-100);
-    border-color: #10b981;
-    color: #065f46;
-    box-shadow: 0 2px 6px rgba(16, 185, 129, 0.18);
+    border-color: var(--aq-emerald-600);
+    color: var(--aq-emerald-700);
+    font-size: 12px;
 }
 
-/* خلايا التأشير التفاعلي (✓) للمصفوفات */
 .aq-check-cell-btn {
-    width: 44px;
-    height: 38px;
-    border-radius: 8px;
+    width: 38px;
+    height: 34px;
+    border-radius: 7px;
     border: 1.5px solid var(--aq-border-strong);
     background: #ffffff;
     color: transparent;
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 900;
     cursor: pointer;
-    transition: all 0.14s ease;
+    transition: all 0.12s ease;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -960,27 +1764,24 @@ a {
 }
 
 .aq-check-cell-btn.is-checked {
-    background: var(--aq-emerald-600);
+    background: var(--aq-emerald-700);
     border-color: var(--aq-emerald-700);
     color: #ffffff;
-    box-shadow: 0 2px 8px rgba(5, 150, 105, 0.25);
 }
 
-/* شرائح اختيار الاستراتيجيات والمراجع بنقرة واحدة */
 .aq-chip-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    padding: 7px 13px;
-    margin: 4px;
+    gap: 5px;
+    padding: 5px 11px;
     border-radius: 999px;
-    border: 1.5px solid var(--aq-border-strong);
+    border: 1px solid var(--aq-border-strong);
     background: #ffffff;
     color: var(--aq-ink-soft);
-    font-size: 13.5px;
+    font-size: 12.5px;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: all 0.14s ease;
 }
 
 .aq-chip-toggle:hover {
@@ -995,146 +1796,196 @@ a {
     font-weight: 700;
 }
 
-/* بطاقات المقارنة المرجعية المقسّمة حسب كل جامعة */
-.aq-ref-picker-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
-    gap: 14px;
-    margin-top: 12px;
-}
-
-.aq-ref-picker-box {
-    border: 1px solid var(--aq-border);
-    border-radius: var(--aq-radius-md);
+/* محرر النص المنسّق */
+.aq-richtext-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 8px 10px;
     background: var(--aq-surface-alt);
-    overflow: hidden;
+    border: 1px solid var(--aq-border-strong);
+    border-bottom: none;
+    border-radius: 9px 9px 0 0;
 }
 
-.aq-ref-picker-head {
+.aq-rt-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+    padding: 3px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--aq-border-strong);
+    background: #ffffff;
+    color: var(--aq-navy-900);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.aq-rt-btn:hover {
+    border-color: var(--aq-navy-700);
     background: var(--aq-navy-50);
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--aq-border);
+}
+
+.aq-rt-sep {
+    width: 1px;
+    height: 20px;
+    background: var(--aq-border-strong);
+    margin: 0 2px;
+}
+
+.aq-richtext-editor {
+    min-height: 280px;
+    max-height: 580px;
+    overflow-y: auto;
+    padding: 16px 18px;
+    background: #ffffff;
+    border: 1px solid var(--aq-border-strong);
+    border-radius: 0 0 9px 9px;
+    font-size: 14.5px;
+    line-height: 1.7;
+    outline: none;
+}
+
+.aq-richtext-editor:focus {
+    border-color: var(--aq-navy-700);
+    box-shadow: 0 0 0 3px rgba(29, 70, 115, 0.10);
+}
+
+.aq-richtext-editor:empty:before {
+    content: attr(data-placeholder);
+    color: #94a3b8;
+    pointer-events: none;
+}
+
+.aq-richtext-editor img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 6px;
+    border: 1px solid var(--aq-border-strong);
+    margin: 8px 0;
+    cursor: pointer;
+}
+
+.aq-richtext-editor img.is-selected-img {
+    outline: 3px solid var(--aq-navy-700);
+}
+
+.aq-richtext-editor table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0;
+}
+
+.aq-richtext-editor th,
+.aq-richtext-editor td {
+    border: 1px solid var(--aq-border-strong);
+    padding: 6px 10px;
+}
+
+/* ==========================================================================
+   10. بوابات الجودة والتصدير (Quality Gates & Export)
+   ========================================================================== */
+
+.aq-gate-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 13px 16px;
+    border-radius: var(--aq-radius-md);
+    border: 1px solid var(--aq-border);
+    border-right: 4px solid var(--aq-border-strong);
+    background: #ffffff;
+    margin-bottom: 10px;
+}
+
+.aq-gate-row.is-passed {
+    border-right-color: var(--aq-emerald-600);
+    background: linear-gradient(to left, #f6fdf9, #ffffff 30%);
+}
+
+.aq-gate-row.is-failed {
+    border-right-color: var(--aq-rose-600);
+    background: linear-gradient(to left, #fff5f6, #ffffff 30%);
+}
+
+.aq-approval-box {
+    margin-top: 16px;
+    padding: 16px 20px;
+    border-radius: var(--aq-radius-md);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    font-weight: 800;
-    font-size: 13.5px;
-    color: var(--aq-navy-900);
+    gap: 16px;
+    flex-wrap: wrap;
+    border: 1px solid var(--aq-border-strong);
+    background: var(--aq-surface-alt);
 }
 
-.aq-ref-picker-list {
-    max-height: 240px;
-    overflow-y: auto;
-    padding: 8px 10px;
-}
-
-.aq-ref-check-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    cursor: pointer;
-    font-size: 13.5px;
-    line-height: 1.55;
-    border: 1px solid transparent;
-    margin-bottom: 4px;
-    background: #ffffff;
-}
-
-.aq-ref-check-item:hover {
-    border-color: var(--aq-navy-700);
-    background: #f8fbff;
-}
-
-.aq-ref-check-item.is-selected {
+.aq-approval-box.is-approved {
     background: var(--aq-emerald-50);
     border-color: #6ee7b7;
 }
 
-.aq-ref-check-item input[type="checkbox"] {
-    width: 18px;
-    height: 18px;
-    margin-top: 3px;
-    accent-color: var(--aq-emerald-600);
-    flex-shrink: 0;
-    cursor: pointer;
+.aq-approval-box.is-ready {
+    background: var(--aq-navy-50);
+    border-color: #93b4d8;
 }
 
-/* ==========================================================================
-   7. بطاقات البوابة الرئيسية وبوابات الجودة الـ 5 (Dashboard & Gates)
-   ========================================================================== */
-
-.aq-prog-card {
-    background: var(--aq-surface);
-    border: 1px solid var(--aq-border);
-    border-top: 4px solid var(--aq-navy-800);
-    border-radius: var(--aq-radius-lg);
-    padding: 24px;
-    box-shadow: var(--aq-shadow-sm);
-    margin-bottom: 20px;
-}
-
-.aq-progress-track {
-    width: 100%;
-    height: 10px;
-    background: #e2e8f0;
-    border-radius: 999px;
-    overflow: hidden;
-    margin: 8px 0;
-}
-
-.aq-progress-fill {
-    height: 100%;
-    background: linear-gradient(90deg, var(--aq-navy-700), var(--aq-emerald-600));
-    border-radius: 999px;
-    transition: width 0.3s ease;
-}
-
-.aq-gate-card {
-    border: 1.5px solid var(--aq-border);
-    border-radius: var(--aq-radius-md);
-    padding: 18px 20px;
-    margin-bottom: 14px;
-    background: #ffffff;
+.aq-export-tile {
     display: flex;
+    flex-direction: column;
     align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
+    gap: 4px;
+    padding: 13px 15px;
+    border-radius: var(--aq-radius-md);
+    border: 1px solid var(--aq-border-strong);
+    background: #ffffff;
+    color: var(--aq-navy-900);
+    transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
 }
 
-.aq-gate-card.is-passed {
-    border-right: 6px solid var(--aq-emerald-600);
-    background: linear-gradient(to left, #f0fdf4, #ffffff 35%);
+.aq-export-tile:hover {
+    border-color: var(--aq-navy-800);
+    background: var(--aq-navy-50);
+    transform: translateY(-1px);
+    color: var(--aq-navy-900);
 }
 
-.aq-gate-card.is-failed {
-    border-right: 6px solid var(--aq-rose-600);
-    background: linear-gradient(to left, #fef2f2, #ffffff 35%);
+.aq-export-tile-title {
+    font-weight: 800;
+    font-size: 14px;
 }
 
-/* مؤشر الحفظ التلقائي العائم */
+.aq-export-tile-sub {
+    font-size: 12px;
+    color: var(--aq-muted);
+}
+
+/* مؤشر الحفظ العائم */
 .aq-toast {
     position: fixed;
-    bottom: 24px;
-    left: 24px;
+    bottom: 20px;
+    left: 20px;
     z-index: 2000;
     background: var(--aq-navy-900);
     color: #ffffff;
-    padding: 11px 20px;
+    padding: 9px 16px;
     border-radius: 999px;
     font-weight: 700;
-    font-size: 14px;
-    box-shadow: var(--aq-shadow-lg);
+    font-size: 13px;
+    box-shadow: var(--aq-shadow-md);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(12px);
     pointer-events: none;
-    transition: opacity 0.2s ease, transform 0.2s ease;
+    transition: opacity 0.18s ease, transform 0.18s ease;
 }
 
 .aq-toast.is-visible {
@@ -1150,27 +2001,786 @@ a {
     background: var(--aq-rose-700);
 }
 
-/* استجابة الشاشات المتوسطة والصغيرة */
-@media (max-width: 1024px) {
-    .aq-login-shell {
+/* ==========================================================================
+   11. استجابة الشاشات (Responsive)
+   ========================================================================== */
+
+@media (max-width: 1080px) {
+    .aq-stepper {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .aq-step-item {
+        border-bottom: 1px solid var(--aq-border);
+    }
+    .aq-programs-grid {
+        grid-template-columns: 1fr;
+    }
+    .aq-grid-4,
+    .aq-domain-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 780px) {
+    .aq-login-shell,
+    .aq-grid-2,
+    .aq-grid-3,
+    .aq-grid-4,
+    .aq-domain-strip {
         grid-template-columns: 1fr;
     }
     .aq-stepper {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .aq-grid-3, .aq-grid-4 {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-@media (max-width: 680px) {
-    .aq-stepper,
-    .aq-grid-2,
-    .aq-grid-3,
-    .aq-grid-4 {
-        grid-template-columns: 1fr;
-    }
     .aq-container {
         padding: 14px;
     }
+    .aq-topbar-inner {
+        padding: 8px 14px;
+    }
+    .aq-breadcrumb {
+        display: none;
+    }
+}
+
+
+/* ==========================================================================
+   12. بوابات الحوكمة: المراجع الأكاديمي، ضابط الجودة، ومعايير التقييم والملاحظات
+   ========================================================================== */
+
+.aq-top-link.is-active {
+    background: rgba(196, 148, 58, 0.22);
+    border-color: rgba(196, 148, 58, 0.65);
+    color: #ffffff;
+}
+
+.aq-top-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    background: var(--aq-rose-600);
+    color: #ffffff;
+    margin-right: 4px;
+}
+
+.aq-top-badge.is-gold {
+    background: var(--aq-gold-500);
+    color: var(--aq-navy-950);
+}
+
+.aq-user-role-pill {
+    display: inline-block;
+    margin-right: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(196, 148, 58, 0.22);
+    color: #fde68a;
+}
+
+.aq-btn:disabled,
+button:disabled.aq-btn {
+    opacity: 0.52;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+/* مسار الحوكمة الثلاثي */
+.aq-gov-timeline {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    margin: 14px 0 12px;
+    border-radius: var(--aq-radius-md);
+    background: var(--aq-surface-alt);
+    border: 1px solid var(--aq-border);
+}
+
+.aq-gov-stage {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--aq-muted);
+    background: #ffffff;
+    border: 1px solid var(--aq-border);
+}
+
+.aq-gov-stage.is-current {
+    color: var(--aq-navy-900);
+    background: var(--aq-gold-50);
+    border-color: var(--aq-gold-500);
+}
+
+.aq-gov-stage.is-done {
+    color: var(--aq-emerald-700);
+    background: var(--aq-emerald-50);
+    border-color: #6ee7b7;
+}
+
+.aq-gov-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11.5px;
+    font-weight: 800;
+    background: var(--aq-navy-100);
+    color: var(--aq-navy-900);
+}
+
+.aq-gov-stage.is-done .aq-gov-dot {
+    background: var(--aq-emerald-700);
+    color: #ffffff;
+}
+
+.aq-gov-stage.is-current .aq-gov-dot {
+    background: var(--aq-gold-600);
+    color: #ffffff;
+}
+
+.aq-gov-arrow {
+    color: var(--aq-muted);
+    font-weight: 800;
+}
+
+.aq-gov-kpi-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+}
+
+.aq-stat-chip.is-gold {
+    background: var(--aq-gold-50);
+    border-color: #f1dfaa;
+    color: var(--aq-gold-700);
+}
+
+.aq-stat-chip.is-rose {
+    background: var(--aq-rose-50);
+    border-color: #fecdd3;
+    color: var(--aq-rose-700);
+}
+
+/* شريط تصفية معايير التقييم الأكاديمية */
+.aq-tag-filter-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--aq-border);
+}
+
+.aq-tag-filter-btn {
+    border: 1px solid var(--aq-border-strong);
+    background: #ffffff;
+    color: var(--aq-ink-soft);
+    border-radius: 999px;
+    padding: 4px 11px;
+    font-family: var(--aq-font-body);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.aq-tag-filter-btn:hover {
+    border-color: var(--aq-navy-700);
+    background: var(--aq-navy-50);
+}
+
+.aq-tag-filter-btn.is-active {
+    background: var(--aq-navy-900);
+    border-color: var(--aq-navy-900);
+    color: #ffffff;
+}
+
+.aq-tag-filter-btn.is-neg-btn.is-active {
+    background: var(--aq-rose-700);
+    border-color: var(--aq-rose-700);
+    color: #ffffff;
+}
+
+/* بطاقات العرض للقراءة فقط وشريط التقييم الثلاثي للمراجع */
+.aq-rev-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.aq-rev-item {
+    border: 1px solid var(--aq-border);
+    border-radius: var(--aq-radius-md);
+    background: #ffffff;
+    overflow: hidden;
+    transition: border-color 0.14s ease;
+}
+
+.aq-rev-item.is-flagged {
+    border-color: #fda4af;
+    box-shadow: 0 0 0 2px rgba(190, 18, 60, 0.08);
+}
+
+.aq-rev-item-body {
+    padding: 13px 16px;
+}
+
+.aq-rev-item-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.aq-rev-item-head h3 {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--aq-navy-900);
+}
+
+.aq-rev-item-text {
+    margin: 7px 0 0;
+    font-size: 13.5px;
+    color: var(--aq-ink-soft);
+    white-space: pre-line;
+}
+
+.aq-rev-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--aq-muted);
+}
+
+.aq-rev-item-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 8px;
+}
+
+.aq-eval-bar {
+    background: var(--aq-surface-alt);
+    border-top: 1px solid var(--aq-border);
+    padding: 10px 14px;
+}
+
+.aq-eval-bar.is-negative {
+    background: var(--aq-rose-50);
+    border-top-color: #fecdd3;
+}
+
+.aq-eval-bar.is-evaluated {
+    background: #f0fdf4;
+    border-top-color: #bbf7d0;
+}
+
+.aq-eval-readonly {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.aq-eval-readonly-note {
+    font-size: 12.5px;
+    color: var(--aq-ink-soft);
+    margin-right: 4px;
+}
+
+.aq-decision-card {
+    border: 1.5px solid var(--aq-navy-700);
+}
+
+.aq-decision-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+
+.aq-promoted-panel {
+    background: var(--aq-emerald-50);
+    border: 1px solid #a7f3d0;
+    border-radius: var(--aq-radius-md);
+    padding: 13px 16px;
+}
+
+.aq-qa-accordion {
+    border: 1px solid var(--aq-border);
+    border-radius: var(--aq-radius-md);
+    margin-bottom: 10px;
+    overflow: hidden;
+}
+
+.aq-qa-accordion > summary {
+    padding: 11px 15px;
+    background: var(--aq-surface-alt);
+    font-weight: 700;
+    color: var(--aq-navy-900);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    list-style: none;
+}
+
+.aq-qa-accordion > summary::-webkit-details-marker {
+    display: none;
+}
+
+.aq-qa-accordion-body {
+    padding: 12px 14px;
+    background: #ffffff;
+    border-top: 1px solid var(--aq-border);
+}
+
+/* بطاقة ملاحظة المراجع داخل شاشات الموصّف */
+.aq-note-callout {
+    margin-top: 8px;
+    padding: 9px 12px;
+    border-radius: var(--aq-radius-sm);
+    border: 1px solid var(--aq-border);
+    background: var(--aq-surface-alt);
+}
+
+.aq-note-callout.is-negative {
+    background: var(--aq-rose-50);
+    border-color: #fda4af;
+}
+
+.aq-note-callout.is-resolved {
+    background: var(--aq-emerald-50);
+    border-color: #a7f3d0;
+    opacity: 0.9;
+}
+
+.aq-note-callout-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.aq-note-callout-body {
+    margin-top: 6px;
+    font-size: 13px;
+    color: var(--aq-ink);
+}
+
+/* إقفال التعديل البصري عند إرسال التوصيف للمراجعة أو اعتماده */
+.aq-spec-locked-wrap form button[type="submit"],
+.aq-spec-locked-wrap .js-remove-proj-row,
+.aq-spec-locked-wrap #aq-add-project-item-btn,
+.aq-spec-locked-wrap .aq-form-panel,
+.aq-spec-locked-wrap .aq-synth-box,
+.aq-spec-locked-wrap .aq-richtext-toolbar {
+    opacity: 0.72;
+}
+
+.aq-spec-locked-wrap .aq-richtext-editor {
+    background: var(--aq-surface-alt);
+    cursor: default;
+}
+
+.aq-subtab-count {
+    display: inline-block;
+    margin-right: 4px;
+    padding: 0 6px;
+    border-radius: 999px;
+    font-size: 11px;
+    background: rgba(12, 31, 51, 0.08);
+}
+
+
+/* ==========================================================================
+   13. جداول المواءمة متعددة الأعمدة (صف واحد) وجدول المراجع الأفقي وخطة المقررات
+   ========================================================================== */
+
+.aq-align-table-wrap,
+.aq-rev-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--aq-border);
+    border-radius: var(--aq-radius-md);
+    background: #ffffff;
+}
+
+.aq-align-table,
+.aq-rev-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+}
+
+.aq-align-table th,
+.aq-rev-table th {
+    background: var(--aq-navy-900);
+    color: #ffffff;
+    font-family: var(--aq-font-display);
+    font-weight: 700;
+    font-size: 13px;
+    padding: 10px 12px;
+    text-align: right;
+    border-left: 1px solid rgba(255, 255, 255, 0.14);
+    vertical-align: middle;
+}
+
+.aq-align-table th:last-child,
+.aq-rev-table th:last-child {
+    border-left: none;
+}
+
+.aq-align-ref-col {
+    min-width: 230px;
+}
+
+.aq-align-final-col {
+    min-width: 280px;
+    background: var(--aq-navy-800) !important;
+}
+
+.aq-align-act-col {
+    width: 112px;
+    text-align: center !important;
+}
+
+.aq-align-th-title {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+.aq-align-th-sub {
+    font-size: 11px;
+    font-weight: 600;
+    color: #fde68a;
+    margin-top: 2px;
+}
+
+.aq-align-table td {
+    padding: 10px 11px;
+    border-top: 1px solid var(--aq-border);
+    border-left: 1px solid var(--aq-border);
+    vertical-align: top;
+}
+
+.aq-align-table td:last-child {
+    border-left: none;
+}
+
+.aq-align-input-row {
+    background: #f8fafc;
+}
+
+.aq-align-input-row td {
+    border-bottom: 2px solid var(--aq-navy-100);
+}
+
+.aq-col-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.aq-col-search {
+    min-height: 30px !important;
+    padding: 4px 8px !important;
+    font-size: 12px !important;
+}
+
+.aq-col-picker-list {
+    max-height: 195px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-left: 2px;
+}
+
+.aq-all-used-note {
+    font-size: 12px;
+    color: var(--aq-emerald-700);
+    padding: 6px;
+    text-align: center;
+    background: var(--aq-emerald-50);
+    border-radius: 6px;
+}
+
+.aq-align-final-cell {
+    background: rgba(243, 247, 251, 0.45);
+}
+
+.aq-align-final-inputs {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.aq-align-final-inputs .aq-code-input {
+    max-width: 130px;
+}
+
+.aq-align-act-cell {
+    text-align: center;
+    vertical-align: middle !important;
+}
+
+.aq-align-saved-row:hover {
+    background: #fbfdff;
+}
+
+.aq-cell-ref-list {
+    margin: 0;
+    padding-right: 16px;
+    font-size: 12.5px;
+    color: var(--aq-ink-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.aq-cell-dash {
+    color: var(--aq-muted);
+    font-size: 13px;
+}
+
+.aq-row-btn-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.aq-align-drawer-row td {
+    background: var(--aq-surface-alt);
+    padding: 12px 14px;
+}
+
+/* جدول الخطة الدراسية وتوزيع الساعات (المرحلة 5 - تبويب 2) */
+.aq-plan-edit-table td {
+    padding: 8px 9px;
+    vertical-align: middle;
+}
+
+.aq-plan-sm-inp {
+    min-height: 31px !important;
+    padding: 4px 7px !important;
+    font-size: 12.5px !important;
+}
+
+.aq-plan-hours-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(44px, 1fr));
+    gap: 4px;
+}
+
+.aq-plan-hours-grid input {
+    text-align: center;
+    padding-left: 3px !important;
+    padding-right: 3px !important;
+}
+
+/* جدول المراجع الأكاديمي الأفقي (صف واحد لكل بند) */
+.aq-rev-col-item {
+    min-width: 300px;
+    width: 42%;
+}
+
+.aq-rev-col-sel {
+    width: 118px;
+    min-width: 110px;
+    text-align: center !important;
+}
+
+.aq-rev-col-note {
+    min-width: 195px;
+}
+
+.aq-rev-col-act {
+    width: 82px;
+    text-align: center !important;
+}
+
+.aq-rev-table td {
+    padding: 10px 10px;
+    border-top: 1px solid var(--aq-border);
+    border-left: 1px solid var(--aq-border);
+    vertical-align: middle;
+}
+
+.aq-rev-table td:last-child {
+    border-left: none;
+}
+
+.aq-rev-row {
+    background: #ffffff;
+    transition: background-color 0.14s ease;
+}
+
+.aq-rev-row:hover {
+    background: #f8fafc;
+}
+
+.aq-rev-row.is-flagged {
+    background: var(--aq-rose-50);
+}
+
+.aq-rev-row.is-flagged td:first-child {
+    border-right: 3px solid var(--aq-rose-600);
+}
+
+.aq-rev-row.is-evaluated {
+    background: #f2fdf7;
+}
+
+.aq-rev-item-cell {
+    vertical-align: top !important;
+}
+
+.aq-rev-item-title {
+    font-weight: 700;
+    color: var(--aq-navy-900);
+    font-size: 13.5px;
+}
+
+.aq-rev-sel,
+.aq-rev-note-inp {
+    min-height: 33px !important;
+    padding: 4px 7px !important;
+    font-size: 12.5px !important;
+}
+
+.aq-rev-act-cell {
+    text-align: center;
+}
+
+/* ==========================================================================
+   مكوّن رمز المقرر المقسّم (حروف إنجليزية مرنة + جزء رقمي ثابت) + بوابة مدير النظام
+   ========================================================================== */
+.aq-code-split {
+    display: inline-flex;
+    align-items: stretch;
+    border: 1px solid var(--aq-border-strong);
+    border-radius: 7px;
+    overflow: hidden;
+    background: #ffffff;
+    max-width: 156px;
+}
+
+.aq-code-split-sm {
+    max-width: 134px;
+}
+
+.aq-code-prefix-input {
+    width: 70px;
+    border: 0;
+    padding: 5px 8px;
+    font-size: 13px;
+    font-weight: 800;
+    font-family: inherit;
+    color: var(--aq-navy-900);
+    text-transform: uppercase;
+    text-align: center;
+    background: #ffffff;
+    outline: none;
+}
+
+.aq-code-split-sm .aq-code-prefix-input {
+    width: 58px;
+    padding: 4px 6px;
+    font-size: 12.5px;
+}
+
+.aq-code-prefix-input:focus {
+    background: var(--aq-emerald-50);
+}
+
+.aq-code-fixed-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 9px;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    color: var(--aq-navy-700);
+    background: var(--aq-surface-alt);
+    border-left: 1px solid var(--aq-border);
+    user-select: all;
+    min-width: 54px;
+}
+
+.aq-code-split-sm .aq-code-fixed-num {
+    font-size: 12px;
+    padding: 3px 7px;
+    min-width: 46px;
+}
+
+.aq-tree-faculty {
+    border: 1px solid var(--aq-border);
+    border-right: 4px solid var(--aq-navy-800);
+    border-radius: var(--aq-radius-md);
+    background: #ffffff;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+}
+
+.aq-tree-dept {
+    border: 1px solid var(--aq-border);
+    border-right: 3px solid var(--aq-emerald-600);
+    border-radius: var(--aq-radius-sm);
+    background: var(--aq-surface-alt);
+    padding: 12px 14px;
+    margin-top: 10px;
+}
+
+.aq-scope-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: linear-gradient(90deg, #f0f7ff, #f5fbf8);
+    border: 1px solid #cfe0f5;
+    border-radius: var(--aq-radius-sm);
+    padding: 9px 14px;
+    margin-bottom: 14px;
+    font-size: 13px;
+    color: var(--aq-navy-900);
+}
+
+.aq-scope-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: rgba(255, 255, 255, 0.16);
+    color: #e6f2ff;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 11.5px;
+    font-weight: 600;
 }

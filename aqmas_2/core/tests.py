@@ -1,27 +1,30 @@
+from decimal import Decimal
+
 from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.urls import reverse
 
 from academic_structure.models import (
-    AcademicLevel,
     AcademicProgram,
     AcademicUnit,
-    Course,
-    CourseOffering,
-    Domain,
-    ProgramObjective,
-    ProgramPILOs,
-    StudyPlan,
 )
-from program_specs.models import MappingPILOsWithCourse, ProgramSpecification
 from core.models import ApprovalStatus, InstitutionProfile
 from core.services import audit_program_validation_gates
+from program_specs.models import (
+    CoursesLinking,
+    Domain as SpecDomain,
+    LearningOutcomesLinkingMapping,
+    MappingPILOsWithCourse,
+    ObjectivesLinkingMapping,
+    ProgramSpecification,
+    SpecPILOsType,
+)
 
 User = get_user_model()
 
 
 class AdminOnlyArchitectureTests(TestCase):
-    """اختبارات واجهة Django Admin الرسمية الموحدة وبوابات التحقق بين app1 و app2."""
+    """اختبارات واجهة Django Admin الرسمية الموحدة وبوابات التحقق المعزولة داخل program_specs."""
 
     def setUp(self):
         self.univ = AcademicUnit.objects.create(
@@ -61,7 +64,6 @@ class AdminOnlyArchitectureTests(TestCase):
             program_name="بكالوريوس تقنية المعلومات",
             degree_awarded="بكالوريوس العلوم",
             duration_years=4,
-            mission="تخريج كوادر متميزة في تقنية المعلومات.",
         )
         self.spec = ProgramSpecification.objects.create(
             academic_program_id=self.program,
@@ -71,6 +73,7 @@ class AdminOnlyArchitectureTests(TestCase):
             responsible_unit=self.dept.arabic_name,
             study_duration="4 سنوات",
             duration_semesters=8,
+            target_credit_hours=Decimal("3.00"),
             academic_year="2025/2026",
             mission="رسالة البرنامج",
             status=ApprovalStatus.DRAFT,
@@ -78,70 +81,48 @@ class AdminOnlyArchitectureTests(TestCase):
             version_number=1,
         )
 
-        self.po = ProgramObjective.objects.create(
-            academic_program_id=self.program,
-            objective_id="PO1",
-            objective_text="إعداد خريجين مؤهلين لسوق العمل",
+        self.po = ObjectivesLinkingMapping.objects.create(
+            program_specification_id=self.spec,
+            objective_code="PO1",
+            final_objective_version="إعداد خريجين مؤهلين لسوق العمل",
         )
         self.pilos = []
         for code, ptype, txt in [
-            ("A1", ProgramPILOs.PILOsType.A, "يشرح أساسيات الحوسبة وتقنية المعلومات"),
-            ("B1", ProgramPILOs.PILOsType.B, "يحلل المشكلات الحاسوبية بكفاءة"),
-            ("C1", ProgramPILOs.PILOsType.C, "يطوّر الأنظمة والبرمجيات الحديثة"),
-            ("D1", ProgramPILOs.PILOsType.D, "يعمل بفعالية ضمن فرق العمل المهنية"),
+            ("A1", SpecPILOsType.A, "يشرح أساسيات الحوسبة وتقنية المعلومات"),
+            ("B1", SpecPILOsType.B, "يحلل المشكلات الحاسوبية بكفاءة"),
+            ("C1", SpecPILOsType.C, "يطوّر الأنظمة والبرمجيات الحديثة"),
+            ("D1", SpecPILOsType.D, "يعمل بفعالية ضمن فرق العمل المهنية"),
         ]:
-            pilo_obj = ProgramPILOs.objects.create(
-                academic_program_id=self.program,
+            lol = LearningOutcomesLinkingMapping.objects.create(
+                program_specification_id=self.spec,
                 plo_code=code,
                 pilos_type=ptype,
-                pilos_text=txt,
+                final_version=txt,
             )
-            pilo_obj.objectives.add(self.po)
-            self.pilos.append(pilo_obj)
+            self.po.learning_outcomes_linking_id.add(lol)
+            self.pilos.append(lol)
 
-        self.plan = StudyPlan.objects.create(
-            academic_program_id=self.program,
-            study_name="خطة 2025",
-            start_year=2025,
+        self.domain = SpecDomain.objects.create(
             program_specification=self.spec,
-            is_active=True,
-        )
-        self.level1 = AcademicLevel.objects.create(
-            level_code="L1",
-            level_number="1",
-            academic_year_name="السنة الأولى",
-            semester_number="1",
-        )
-        self.domain = Domain.objects.create(
-            academic_program_id=self.program,
             domain_name="أساسيات تقنية المعلومات",
             theme_code="0",
         )
-        self.course = Course.objects.create(
-            course_code="IT101",
-            arabic_name="مدخل إلى تقنية المعلومات",
+        self.course = CoursesLinking.objects.create(
+            program_specification_id=self.spec,
+            course_code="IT1101",
+            final_course_name="مدخل إلى تقنية المعلومات",
             english_name="Intro to IT",
-            credit_hours=3,
             lecture_hours=2,
             practical_hours=2,
             level_number=1,
             semester_number=1,
-            domain=self.domain,
+            domain_id=self.domain,
+            order_in_domain=1,
         )
-        CourseOffering.objects.create(
-            study_plan=self.plan,
-            course=self.course,
-            academic_level=self.level1,
-            semester_number=1,
-            domain=self.domain,
-        )
-        self.plan.refresh_from_db()
-        self.program.refresh_from_db()
-
-        for pilo_obj in self.pilos:
+        for lol in self.pilos:
             MappingPILOsWithCourse.objects.create(
-                course=self.course,
-                pilo=pilo_obj,
+                courses_linking_id=self.course,
+                learning_outcomes_linking_id=lol,
                 level=MappingPILOsWithCourse.Level.ADVANCED,
             )
 
@@ -153,7 +134,7 @@ class AdminOnlyArchitectureTests(TestCase):
     def test_root_redirects_to_official_django_admin_without_permission_tables(self):
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 302)
-        self.assertEqual(resp["Location"], reverse("academic_structure:programs_hub"))
+        self.assertEqual(resp["Location"], reverse("program_specs:dashboard"))
 
         self.client.force_login(self.admin_user)
         admin_resp = self.client.get(reverse("admin:index"))
@@ -166,7 +147,6 @@ class AdminOnlyArchitectureTests(TestCase):
             "13. خريطة المنهج الشاملة",
         ):
             self.assertContains(admin_resp, expected_label)
-        # التأكد من عدم ظهور جداول الصلاحيات والتسلسل الإداري
         self.assertNotContains(admin_resp, "WorkflowAuditLog")
         self.assertNotContains(admin_resp, "WorkflowNotification")
 

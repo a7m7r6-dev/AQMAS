@@ -1,0 +1,38 @@
+{% if note %}
+    {% if note.has_negative_criterion or note.note_text or note.is_resolved %}
+    <div class="aq-note-callout {% if note.is_resolved %}is-resolved{% elif note.has_negative_criterion %}is-negative{% else %}is-info{% endif %}" data-spec-note-card="{{ note.pk }}" data-has-negative="{% if note.has_negative_criterion %}1{% else %}0{% endif %}">
+        <div class="aq-note-callout-head">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <strong style="font-size:12.5px;">ملاحظة المراجع</strong>
+                {% if note.clarity %}
+                <span class="aq-badge {% if note.clarity == 'unclear' %}aq-badge-danger{% else %}aq-badge-success{% endif %}">{{ note.get_clarity_display }}</span>
+                {% endif %}
+                {% if note.appropriateness %}
+                <span class="aq-badge {% if note.appropriateness == 'inappropriate' %}aq-badge-danger{% else %}aq-badge-success{% endif %}">{{ note.get_appropriateness_display }}</span>
+                {% endif %}
+                {% if note.measurability %}
+                <span class="aq-badge {% if note.measurability == 'unrealistic' %}aq-badge-danger{% else %}aq-badge-success{% endif %}">{{ note.get_measurability_display }}</span>
+                {% endif %}
+            </div>
+
+            {% if spec_editable %}
+            <button
+                type="button"
+                class="aq-btn aq-btn-sm {% if note.is_resolved %}aq-btn-outline{% else %}aq-btn-success{% endif %} js-resolve-note-btn"
+                data-api-url="{% url 'program_specs:api_resolve_reviewer_note' spec.pk %}"
+                data-note-id="{{ note.pk }}"
+                data-resolved="{% if note.is_resolved %}1{% else %}0{% endif %}"
+            >
+                {% if note.is_resolved %}تمت المعالجة ✓ (تراجع){% else %}تأكيد المعالجة ✓{% endif %}
+            </button>
+            {% elif note.is_resolved %}
+            <span class="aq-badge aq-badge-success">تمت المعالجة ✓</span>
+            {% endif %}
+        </div>
+
+        {% if note.note_text %}
+        <div class="aq-note-callout-body">{{ note.note_text }}</div>
+        {% endif %}
+    </div>
+    {% endif %}
+{% endif %}

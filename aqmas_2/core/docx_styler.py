@@ -492,10 +492,15 @@ def add_signatures_footer(
     dept_name: str = "",
     faculty_name: str = "",
     qa_center_name: str = "",
+    reviewer_name: str = "",
+    faculty_dean_name: str = "",
+    approver_name: str = "",
+    review_date: str = "",
+    approval_date: str = "",
 ):
     """
-    جدول الاعتمادات والتوقيعات الرباعي الموحد متبوعاً بشريط التذييل الرسمي
-    لبيانات التواصل من الهوية المؤسسية المركزية (SSOT - InstitutionProfile).
+    جدول الاعتمادات والتوقيعات الرباعي الموحد بالأسماء الحقيقية لمن وصّف وراجع واعتمد،
+    متبوعاً بشريط التذييل الرسمي لبيانات التواصل من الهوية المؤسسية المركزية (SSOT).
     """
     from core.models import InstitutionProfile
 
@@ -515,16 +520,27 @@ def add_signatures_footer(
     sig_table = doc.add_table(rows=2, cols=4)
     set_table_rtl(sig_table)
     roles = [
-        "فريق الإعداد والمراجعة",
-        f"رئيس {dept_name or 'القسم الأكاديمي'}",
+        "الموصّف / فريق الإعداد",
+        f"المراجع الأكاديمي\nرئيس {dept_name or 'القسم الأكاديمي'}",
         f"عميد {faculty_name or 'الكلية'}",
-        f"عميد {resolved_qa_center}",
+        f"الاعتماد النهائي\n{resolved_qa_center}",
     ]
+
+    rev_line = (reviewer_name or "").strip() or "—"
+    if review_date:
+        rev_line = f"{rev_line}\n({review_date})"
+
+    app_line = (approver_name or "").strip() or (
+        inst.qa_dean_name.strip() if (inst and (inst.qa_dean_name or "").strip()) else "—"
+    )
+    if approval_date:
+        app_line = f"{app_line}\n({approval_date})"
+
     names = [
-        prepared_by or "لجنة إعداد وتطوير البرنامج",
-        "التوقيع: ...........................",
-        "التوقيع: ...........................",
-        "التوقيع: ...........................",
+        (prepared_by or "").strip() or "—",
+        rev_line,
+        (faculty_dean_name or "").strip() or "—",
+        app_line,
     ]
     for idx, role in enumerate(roles):
         c_top = sig_table.rows[0].cells[idx]
@@ -542,8 +558,8 @@ def add_signatures_footer(
         style_table_cell(
             c_bot,
             fill_hex="FFFFFF",
-            text_color=GRAY_TEXT,
-            bold=False,
+            text_color=PRIMARY_COLOR if names[idx] not in ("—", "") else GRAY_TEXT,
+            bold=names[idx] not in ("—", ""),
             font_size=8.5,
             align=WD_ALIGN_PARAGRAPH.CENTER,
         )

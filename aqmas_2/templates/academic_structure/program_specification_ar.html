@@ -1,124 +1,101 @@
 {% extends 'academic_structure/base_ar.html' %}
 
-{% block banner_title %}{{ program.program_name|default:"Bachelor of Science in Information Technology" }}{% endblock %}
-{% block banner_subtitle %}وثيقة توصيف البرنامج الأكاديمي - درجة البكالوريوس{% endblock %}
-{% block banner_badge %}مجلس الاعتماد الأكاديمي وضمان الجودة (CAQA) - النموذج الوطني المعتمد (T3){% endblock %}
+{% block banner_title %}{{ program.program_name }}{% endblock %}
+{% block banner_subtitle %}وثيقة توصيف البرنامج الأكاديمي - {{ program.degree_awarded|default:"درجة البكالوريوس" }}{% endblock %}
+{% block banner_badge %}{% firstof ssot_council_ar institution.accreditation_council_ar "مجلس الاعتماد الأكاديمي وضمان الجودة (CAQA) - النموذج الوطني المعتمد (T3)" %}{% endblock %}
 
 {% block content %}
 
-<!-- 1. معلومات عامة وتحديد البرنامج -->
+<!-- 1. معلومات عامة وتحديد البرنامج (Label يمين، Value يسار متسقاً مع RTL) -->
 <div class="section-bar">
-    <span class="sec-text">معلومات عامة وتحديد البرنامج الأكاديمي (Program Identification and General Information)</span>
     <span class="num-badge">1</span>
+    <span class="sec-text">معلومات عامة وتحديد البرنامج الأكاديمي (Program Identification and General Information)</span>
 </div>
 
 <table class="data-table">
     <tbody>
         <tr>
-            <td class="val-col font-bold">
-                {{ program.program_name }}{% if program_specification.degree_type %} - {{ program_specification.degree_type }}{% endif %}
-            </td>
             <td class="label-col">عنوان البرنامج والدرجة العلمية الممنوحة</td>
+            <td class="val-col font-bold">
+                {{ program.program_name }}{% if program_specification.degree_type %} — {{ program_specification.degree_type }}{% endif %}
+            </td>
         </tr>
         <tr>
+            <td class="label-col">الكلية / الجهة المسؤولة عن منح الدرجة</td>
             <td class="val-col">
                 {% if program_specification.responsible_unit %}
-                    {{ program_specification.responsible_unit.english_name }}
+                    {{ program_specification.responsible_unit.arabic_name }}
                 {% elif faculty %}
-                    {{ faculty.english_name }}
+                    {{ faculty.arabic_name }}
                 {% else %}
-                    -
+                    —
                 {% endif %}
             </td>
-            <td class="label-col">الكلية / الجهة المسؤولة عن منح الدرجة</td>
         </tr>
         <tr>
-            <td class="val-col">
-                {{ department.english_name|default:"-" }}
-            </td>
             <td class="label-col">القسم الأكاديمي المسؤول عن تنفيذ البرنامج</td>
+            <td class="val-col">{{ department.arabic_name|default:"—" }}</td>
         </tr>
         <tr>
-            <td class="val-col">
-                {{ program_specification.participators|default:"-" }}
-            </td>
             <td class="label-col">الأقسام العلمية المشاركة في تنفيذ البرنامج</td>
+            <td class="val-col">{{ program_specification.participators|default:"—" }}</td>
         </tr>
         <tr>
-            <td class="val-col font-bold" style="color: #1e3a8a;">
-                {{ program_specification.language_of_instruction|default:"English and Arabic" }}
-            </td>
             <td class="label-col">لغة التدريس في البرنامج</td>
+            <td class="val-col font-bold" style="color: #1e3a8a;">{{ program_specification.language_of_instruction|default:"العربية والإنجليزية" }}</td>
         </tr>
         <tr>
-            <td class="val-col">
-                {{ program_specification.beginning_of_study_year|default:"-" }}
-            </td>
             <td class="label-col">سنة بدء تطبيق البرنامج الأكاديمي</td>
+            <td class="val-col">{{ program_specification.beginning_of_study_year|default:"—" }}</td>
         </tr>
         <tr>
-            <td class="val-col font-bold" style="color: #16a34a;">
-                {{ program_specification.attendance_system|default:"Compulsory Attendance" }}
-            </td>
             <td class="label-col">نظام الحضور والانتظام في البرنامج</td>
+            <td class="val-col font-bold" style="color: #16a34a;">{{ program_specification.attendance_system|default:"حضور إلزامي (انتظام)" }}</td>
         </tr>
         <tr>
-            <td class="val-col">
-                {{ program_specification.place_implementation|default:"University Campus" }}
-            </td>
             <td class="label-col">مكان تنفيذ وتقديم البرنامج الأكاديمي</td>
+            <td class="val-col">{{ program_specification.place_implementation|default:"الحرم الجامعي" }}</td>
         </tr>
         <tr>
-            <td class="val-col">
-                {{ program_specification.study_system|default:"Semesters" }}
-            </td>
             <td class="label-col">نظام الدراسة بالبرنامج</td>
+            <td class="val-col">{{ program_specification.study_system|default:"فصلي" }}</td>
         </tr>
         <tr>
-            <td class="val-col">
-                {% if program_specification.durationSemesters %}
-                    {{ program_specification.durationSemesters }} Semesters
-                {% elif program.duration_years %}
-                    {{ program.duration_years }} Years (8 Semesters)
-                {% else %}
-                    4 Years (8 Semesters)
-                {% endif %}
-            </td>
             <td class="label-col">المدة الزمنية المطلوبة للتخرج</td>
-        </tr>
-        <tr>
-            <td class="val-col font-bold" style="color: #1e3a8a; font-size: 14px;">
-                {{ program.total_credit_hours|default:total_structure_hours }} Credit Hours
-            </td>
-            <td class="label-col">إجمالي الساعات المعتمدة المطلوبة لاستكمال متطلبات التخرج</td>
-        </tr>
-        <tr>
             <td class="val-col">
-                {{ program_specification.admission_qualifications|default:"High School Degree" }}
+                {% if program.duration_years %}{{ program.duration_years }} سنوات{% endif %}
+                {% if program_specification.durationSemesters %}({{ program_specification.durationSemesters }} فصول دراسية){% endif %}
             </td>
-            <td class="label-col">شروط ومؤهلات القبول في البرنامج</td>
         </tr>
         <tr>
+            <td class="label-col">إجمالي الساعات المعتمدة المطلوبة لاستكمال متطلبات التخرج</td>
+            <td class="val-col font-bold" style="color: #1e3a8a; font-size: 14px;">{{ program.total_credit_hours|default:total_structure_hours|floatformat:"-2" }} ساعة معتمدة</td>
+        </tr>
+        <tr>
+            <td class="label-col">شروط ومؤهلات القبول في البرنامج</td>
+            <td class="val-col" dir="auto">{{ program_specification.admission_qualifications|default:"شهادة الثانوية العامة أو ما يعادلها" }}</td>
+        </tr>
+        <tr>
+            <td class="label-col">فريق الإعداد والمراجعة</td>
             <td class="val-col font-bold" style="color: #1e3a8a;">
                 {% if program_specification.prepared_by %}
                     {{ program_specification.prepared_by|linebreaksbr }}
                 {% else %}
-                    -
+                    —
                 {% endif %}
             </td>
-            <td class="label-col">فريق الإعداد والمراجعة</td>
         </tr>
         <tr>
+            <td class="label-col">تاريخ آخر اعتماد لمواصفات البرنامج</td>
             <td class="val-col">
                 {% if program_specification.last_date_approval %}
                     {{ program_specification.last_date_approval }}
                 {% elif program.approval_date %}
                     {{ program.approval_date|date:"Y-m-d" }}
                 {% else %}
-                    -
+                    —
                 {% endif %}
             </td>
-            <td class="label-col">تاريخ آخر اعتماد لمواصفات البرنامج</td>
         </tr>
     </tbody>
 </table>
@@ -127,23 +104,23 @@
 
 <!-- 2. مقدمة البرنامج والفرص والوظائف الواعدة -->
 <div class="section-bar">
-    <span class="sec-text">مقدمة البرنامج والفرص والوظائف الواعدة (Introduction and Promising Jobs)</span>
     <span class="num-badge">2</span>
+    <span class="sec-text">مقدمة البرنامج والفرص والوظائف الواعدة (Introduction and Promising Jobs)</span>
 </div>
 
 <div class="info-card">
     <div class="info-card-title">مقدمة البرنامج (Introduction):</div>
-    <div class="info-card-content" style="font-size: 14px;">
+    <div class="info-card-content" style="font-size: 14px;" dir="auto">
         {% if program_specification.introduction %}
             {{ program_specification.introduction|linebreaksbr }}
         {% else %}
-            -
+            —
         {% endif %}
-        <br><br><strong>Key objectives of the program include:</strong><br><br>
+        <br><br><strong>أبرز أهداف البرنامج:</strong><br><br>
         {% for obj in program_objs %}
-            • {{ obj.objective_text }}<br>
+            • <span dir="auto">{{ obj.objective_text }}</span><br>
         {% empty %}
-            -
+            —
         {% endfor %}
     </div>
 </div>
@@ -157,17 +134,21 @@
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 20%;">الترتيب (Order)</th>
-            <th style="width: 27%;">المسمى الوظيفي (Job Role)</th>
-            <th style="width: 53%;">المهام والمسؤوليات والمهارات (Responsibilities & Skills)</th>
+            <th style="width: 12%;">الترتيب</th>
+            <th style="width: 30%;">المسمى الوظيفي</th>
+            <th style="width: 58%;">المهام والمسؤوليات والمهارات</th>
         </tr>
     </thead>
     <tbody>
         {% for job in promising_jobs %}
         <tr>
             <td class="text-center font-bold" style="font-size: 13.5px;">{{ job.job_order }}</td>
-            <td class="font-bold text-center" style="color: #1e3a8a; font-size: 13px;">{{ job.job_title }}</td>
-            <td style="font-size: 13px; line-height: 1.6;">{{ job.job_description }}</td>
+            <td class="font-bold text-center" style="color: #1e3a8a; font-size: 13px;" dir="auto">{{ job.job_title }}</td>
+            <td style="font-size: 13px; line-height: 1.6;" dir="auto">{{ job.job_description|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="3" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد وظائف واعدة مسجلة.</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -177,39 +158,37 @@
 
 <!-- 3. رؤية ورسالة وأهداف الجامعة -->
 <div class="section-bar">
-    <span class="sec-text">رؤية ورسالة وأهداف الجامعة (University Vision, Mission, Values, and Objectives)</span>
     <span class="num-badge">3</span>
+    <span class="sec-text">رؤية ورسالة وأهداف الجامعة (University Vision, Mission, Values, and Objectives)</span>
 </div>
 
 <div class="info-card">
-    <div class="info-card-content" style="font-size: 13.8px;">
-        <p><strong style="color: #1e3a8a;">رؤية الجامعة (University Vision):</strong><br>
-            {{ university.vision }}
-        </p>
-        <p><strong style="color: #1e3a8a;">رسالة الجامعة (University Mission):</strong><br>
-            {{ university.mission }}
-        </p>
+    <div class="info-card-content" style="font-size: 13.8px;" dir="auto">
+        <p><strong style="color: #1e3a8a;">رؤية الجامعة:</strong><br>{{ university.vision|default:"—" }}</p>
+        <p><strong style="color: #1e3a8a;">رسالة الجامعة:</strong><br>{{ university.mission|default:"—" }}</p>
     </div>
 </div>
 
 <div style="text-align: right; margin-top: 14px; margin-bottom: 6px;">
-    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">
-        أهداف الجامعة (University Goals):
-    </span>
+    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">أهداف الجامعة:</span>
 </div>
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 20%;">رمز الهدف (Objective Code)</th>
-            <th style="width: 80%;">نص الهدف (Objective Description)</th>
+            <th style="width: 20%;">رمز الهدف</th>
+            <th style="width: 80%;">نص الهدف</th>
         </tr>
     </thead>
     <tbody>
         {% for uo in univ_objs %}
         <tr>
             <td class="font-bold text-center" style="color: #1e3a8a; font-size: 13.2px;">{{ uo.objective_code }}</td>
-            <td style="font-size: 13.1px;">{{ uo.objective_text }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ uo.objective_text }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد أهداف مسجلة للجامعة.</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -219,39 +198,37 @@
 
 <!-- 4. رؤية ورسالة وأهداف الكلية -->
 <div class="section-bar">
-    <span class="sec-text">رؤية ورسالة وأهداف الكلية (Faculty Vision, Mission, Values, and Objectives)</span>
     <span class="num-badge">4</span>
+    <span class="sec-text">رؤية ورسالة وأهداف الكلية (Faculty Vision, Mission, Values, and Objectives)</span>
 </div>
 
 <div class="info-card">
-    <div class="info-card-content" style="font-size: 13.8px;">
-        <p><strong style="color: #1e3a8a;">رؤية الكلية (Faculty Vision):</strong><br>
-            {{ faculty.vision }}
-        </p>
-        <p><strong style="color: #1e3a8a;">رسالة الكلية (Faculty Mission):</strong><br>
-            {{ faculty.mission }}
-        </p>
+    <div class="info-card-content" style="font-size: 13.8px;" dir="auto">
+        <p><strong style="color: #1e3a8a;">رؤية الكلية:</strong><br>{{ faculty.vision|default:"—" }}</p>
+        <p><strong style="color: #1e3a8a;">رسالة الكلية:</strong><br>{{ faculty.mission|default:"—" }}</p>
     </div>
 </div>
 
 <div style="text-align: right; margin-top: 14px; margin-bottom: 6px;">
-    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">
-        أهداف الكلية (Faculty Objectives):
-    </span>
+    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">أهداف الكلية:</span>
 </div>
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 20%;">رمز الهدف (Objective Code)</th>
-            <th style="width: 80%;">نص الهدف (Objective Description)</th>
+            <th style="width: 20%;">رمز الهدف</th>
+            <th style="width: 80%;">نص الهدف</th>
         </tr>
     </thead>
     <tbody>
         {% for fo in faculty_objs %}
         <tr>
             <td class="font-bold text-center" style="color: #1e3a8a; font-size: 13.2px;">{{ fo.objective_code }}</td>
-            <td style="font-size: 13.1px;">{{ fo.objective_text }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ fo.objective_text }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد أهداف مسجلة للكلية.</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -261,39 +238,37 @@
 
 <!-- 5. رؤية ورسالة وأهداف القسم -->
 <div class="section-bar">
-    <span class="sec-text">رؤية ورسالة وأهداف القسم (Department Vision, Mission, and Objectives)</span>
     <span class="num-badge">5</span>
+    <span class="sec-text">رؤية ورسالة وأهداف القسم (Department Vision, Mission, and Objectives)</span>
 </div>
 
 <div class="info-card">
-    <div class="info-card-content" style="font-size: 13.8px;">
-        <p><strong style="color: #1e3a8a;">رؤية القسم (Department Vision):</strong><br>
-            {{ department.vision }}
-        </p>
-        <p><strong style="color: #1e3a8a;">رسالة القسم (Department Mission):</strong><br>
-            {{ department.mission }}
-        </p>
+    <div class="info-card-content" style="font-size: 13.8px;" dir="auto">
+        <p><strong style="color: #1e3a8a;">رؤية القسم:</strong><br>{{ department.vision|default:"—" }}</p>
+        <p><strong style="color: #1e3a8a;">رسالة القسم:</strong><br>{{ department.mission|default:"—" }}</p>
     </div>
 </div>
 
 <div style="text-align: right; margin-top: 14px; margin-bottom: 6px;">
-    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">
-        أهداف القسم (Department Objectives):
-    </span>
+    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">أهداف القسم:</span>
 </div>
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 20%;">رمز الهدف (Objective Code)</th>
-            <th style="width: 80%;">نص الهدف (Objective Description)</th>
+            <th style="width: 20%;">رمز الهدف</th>
+            <th style="width: 80%;">نص الهدف</th>
         </tr>
     </thead>
     <tbody>
         {% for do in dept_objs %}
         <tr>
             <td class="font-bold text-center" style="color: #1e3a8a; font-size: 13.2px;">{{ do.objective_code }}</td>
-            <td style="font-size: 13.1px;">{{ do.objective_text }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ do.objective_text }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد أهداف مسجلة للقسم.</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -301,38 +276,38 @@
 
 <div class="page-break"></div>
 
-<!-- 6. رؤية وأهداف البرنامج -->
+<!-- 6. رسالة وأهداف البرنامج -->
 <div class="section-bar">
-    <span class="sec-text">رسالة وأهداف البرنامج (Program Mission and Objectives)</span>
     <span class="num-badge">6</span>
+    <span class="sec-text">رسالة وأهداف البرنامج (Program Mission and Objectives)</span>
 </div>
 
 <div class="info-card">
-    <div class="info-card-content" style="font-size: 13.8px;">
-        <p><strong style="color: #1e3a8a;">رسالة البرنامج (Program Mission):</strong><br>
-            {{ program_specification.mission|default:program.mission }}
-        </p>
+    <div class="info-card-content" style="font-size: 13.8px;" dir="auto">
+        <p><strong style="color: #1e3a8a;">رسالة البرنامج:</strong><br>{{ program_specification.mission|default:program.mission|default:"—" }}</p>
     </div>
 </div>
 
 <div style="text-align: right; margin-top: 14px; margin-bottom: 6px;">
-    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">
-        أهداف البرنامج (Program Objectives):
-    </span>
+    <span style="font-size: 14px; font-weight: 700; color: #1e3a8a;">أهداف البرنامج:</span>
 </div>
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 20%;">رمز الهدف (Objective Code)</th>
-            <th style="width: 80%;">نص الهدف (Objective Description)</th>
+            <th style="width: 20%;">رمز الهدف</th>
+            <th style="width: 80%;">نص الهدف</th>
         </tr>
     </thead>
     <tbody>
         {% for po in program_objs %}
         <tr>
             <td class="font-bold text-center" style="color: #1e3a8a; font-size: 13.2px;">{{ po.objective_id }}</td>
-            <td style="font-size: 13.1px;">{{ po.objective_text }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ po.objective_text }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد أهداف مسجلة للبرنامج.</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -340,7 +315,7 @@
 
 <div class="page-break"></div>
 
-<!-- 7. المرجعيات والمعايير الأكاديمية للبرنامج -->
+<!-- 7. المرجعيات والمعايير الأكاديمية للبرنامج (RTL من اليمين لليسار) -->
 <div class="section-bar">
     <span class="num-badge">7</span>
     <span class="sec-text">المرجعيات والمعايير الأكاديمية للبرنامج (Program Academic References)</span>
@@ -349,17 +324,22 @@
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 22%;">الجهة المعتمدة / الموقع الإلكتروني</th>
-            <th style="width: 14%;">نوع المرجعية</th>
-            <th style="width: 12%;">الدولة</th>
-            <th style="width: 14%;">القسم الأكاديمي</th>
-            <th style="width: 14%;">الكلية</th>
             <th style="width: 24%;">اسم الجامعة / المؤسسة المرجعية</th>
+            <th style="width: 14%;">الكلية</th>
+            <th style="width: 14%;">القسم الأكاديمي</th>
+            <th style="width: 12%;">الدولة</th>
+            <th style="width: 14%;">نوع المرجعية</th>
+            <th style="width: 22%;">الجهة المعتمدة / الموقع الإلكتروني</th>
         </tr>
     </thead>
     <tbody>
         {% for ref in reference_program %}
         <tr>
+            <td class="font-bold text-center" style="color: #1e3a8a; font-size: 13.2px;" dir="auto">{{ ref.university_name|default:"—" }}</td>
+            <td class="text-center" style="font-size: 12.5px;" dir="auto">{{ ref.faculty|default:"—" }}</td>
+            <td class="text-center" style="font-size: 12.5px;" dir="auto">{{ ref.department|default:"—" }}</td>
+            <td class="text-center" style="font-size: 12.5px;" dir="auto">{{ ref.country|default:"—" }}</td>
+            <td class="text-center" style="font-size: 12.5px;"><span class="badge badge-info">{{ ref.reference_type|default:ref.program_accrediting_body|title }}</span></td>
             <td class="ltr text-left" style="font-size: 12.5px;">
                 {% if ref.program_accrediting_body %}
                     <div style="font-weight: 600; color: #1e3a8a; margin-bottom: 3px;">{{ ref.program_accrediting_body }}</div>
@@ -367,14 +347,9 @@
                 {% if ref.url %}
                     <a href="{{ ref.url }}" target="_blank" style="color: #2563eb; text-decoration: none; word-break: break-all; font-size: 11.5px;">{{ ref.url }}</a>
                 {% elif not ref.program_accrediting_body %}
-                    -
+                    —
                 {% endif %}
             </td>
-            <td class="text-center" style="font-size: 12.5px;"><span class="badge badge-info">{{ ref.reference_type|default:ref.program_accrediting_body|title }}</span></td>
-            <td class="text-center" style="font-size: 12.5px;">{{ ref.country|default:"-" }}</td>
-            <td class="text-center" style="font-size: 12.5px;">{{ ref.department|default:"-" }}</td>
-            <td class="text-center" style="font-size: 12.5px;">{{ ref.faculty|default:"-" }}</td>
-            <td class="font-bold text-center" style="color: #1e3a8a; font-size: 13.2px;">{{ ref.university_name|default:"-" }}</td>
         </tr>
         {% empty %}
         <tr>
@@ -386,57 +361,121 @@
 
 <div class="page-break"></div>
 
-<!-- 8. مواصفات وخصائص خريج البرنامج -->
+<!-- 8. مواصفات وخصائص خريج البرنامج ومواءمتها مع PILOs -->
 <div class="section-bar">
     <span class="num-badge">8</span>
-    <span class="sec-text">مواصفات وخصائص خريج البرنامج (Graduate Attributes)</span>
+    <span class="sec-text">مواصفات وخصائص خريج البرنامج (Graduate Attributes) ومواءمتها</span>
 </div>
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 25%;">السمة (Attribute)</th>
-            <th style="width: 10%;">الرمز (Code)</th>
-            <th style="width: 65%;">الوصف التفصيلي (Description)</th>
+            <th style="width: 10%;">الرمز</th>
+            <th style="width: 26%;">السمة</th>
+            <th style="width: 64%;">الوصف التفصيلي</th>
         </tr>
     </thead>
     <tbody>
         {% for ga in graduate_attrs %}
         <tr>
-            <td class="font-bold text-right" style="color: #1e3a8a; font-size: 13.2px;">{{ ga.attribute_name }}</td>
             <td class="font-bold text-center" style="font-size: 12px;">{{ ga.attribute_code }}</td>
-            <td style="font-size: 13.1px;">{{ ga.description }}</td>
+            <td class="font-bold text-right" style="color: #1e3a8a; font-size: 13.2px;" dir="auto">{{ ga.attribute_name }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ ga.description|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="3" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد سمات خريج مسجلة.</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
 
+{% if ga_pilo_matrix and pilos %}
+<div style="text-align: right; margin-top: 10px; margin-bottom: 6px;">
+    <span style="font-size: 13.5px; font-weight: 700; color: #1e3a8a;">مصفوفة مواءمة سمات الخريج مع مخرجات التعلم (GA × PILO):</span>
+</div>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th style="width: 10%;">الرمز</th>
+            <th style="width: 30%;">سمة الخريج</th>
+            {% for p in pilos %}
+            <th>{{ p.plo_code }}</th>
+            {% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in ga_pilo_matrix %}
+        <tr>
+            <td class="text-center font-bold">{{ row.attribute_code }}</td>
+            <td dir="auto">{{ row.attribute_name }}</td>
+            {% for f in row.flags %}
+            <td class="text-center">{% if f %}<span class="check-mark">✓</span>{% else %}<span class="cross-mark">—</span>{% endif %}</td>
+            {% endfor %}
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+
 <div class="page-break"></div>
 
-<!-- 9. مخرجات التعلم المقصودة للبرنامج الأكاديمي -->
+<!-- 9. مخرجات التعلم المقصودة للبرنامج ومصفوفة PO × PILO -->
 <div class="section-bar">
     <span class="num-badge">9</span>
-    <span class="sec-text">مخرجات التعلم المقصودة للبرنامج الأكاديمي (Program Intended Learning Outcomes - PILOs)</span>
+    <span class="sec-text">مخرجات التعلم المقصودة للبرنامج الأكاديمي (PILOs) ومواءمتها مع الأهداف</span>
 </div>
 
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 25%;">المجال (PILOs Type)</th>
-            <th style="width: 10%;">الرمز (Code)</th>
-            <th style="width: 65%;">نص مخرج التعلم المستهدف (Description)</th>
+            <th style="width: 10%;">الرمز</th>
+            <th style="width: 26%;">المجال</th>
+            <th style="width: 64%;">نص مخرج التعلم المستهدف</th>
         </tr>
     </thead>
     <tbody>
         {% for pos in pilos %}
         <tr>
-            <td class="font-bold text-right" style="color: #1e3a8a; font-size: 13.2px;">{{ pos.pilos_type }}</td>
             <td class="font-bold text-center" style="font-size: 13.2px;">{{ pos.plo_code }}</td>
-            <td style="font-size: 13.1px;">{{ pos.pilos_text }}</td>
+            <td class="font-bold text-right" style="color: #1e3a8a; font-size: 13.2px;">{{ pos.pilos_type }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ pos.pilos_text }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="3" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد مخرجات تعلم مسجلة.</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
+
+{% if po_pilo_matrix and program_objs %}
+<div style="text-align: right; margin-top: 10px; margin-bottom: 6px;">
+    <span style="font-size: 13.5px; font-weight: 700; color: #1e3a8a;">مصفوفة مواءمة أهداف البرنامج مع مخرجات التعلم (PO × PILO):</span>
+</div>
+<table class="data-table">
+    <thead>
+        <tr>
+            <th style="width: 10%;">المخرج</th>
+            <th style="width: 35%;">نص المخرج</th>
+            {% for po in program_objs %}
+            <th>{{ po.objective_id }}</th>
+            {% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in po_pilo_matrix %}
+        <tr>
+            <td class="text-center font-bold">{{ row.plo_code }}</td>
+            <td dir="auto" style="font-size: 12px;">{{ row.pilos_text }}</td>
+            {% for f in row.flags %}
+            <td class="text-center">{% if f %}<span class="check-mark">✓</span>{% else %}<span class="cross-mark">—</span>{% endif %}</td>
+            {% endfor %}
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
 
 <div class="page-break"></div>
 
@@ -449,21 +488,23 @@
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 30%;">استراتيجية التدريس (Teaching Strategy)</th>
-            <th style="width: 70%;">وصف وكيفية استخدام الاستراتيجية (Description of how it will be used)</th>
+            <th style="width: 30%;">استراتيجية التدريس</th>
+            <th style="width: 70%;">وصف وكيفية استخدام الاستراتيجية</th>
         </tr>
     </thead>
     <tbody>
         {% for ts in teaching_strats %}
         <tr>
-            <td class="font-bold text-right" style="color: #1e3a8a; font-size: 13.2px;">{{ ts.teaching_strategy_name }}</td>
-            <td style="font-size: 13.1px;">{{ ts.teaching_strategy_description }}</td>
+            <td class="font-bold text-right" style="color: #1e3a8a; font-size: 13.2px;" dir="auto">{{ ts.teaching_strategy_name }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ ts.teaching_strategy_description|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد استراتيجيات تدريس مسجلة.</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
-
-<div class="page-break"></div>
 
 <!-- 11. استراتيجيات التقييم -->
 <div class="section-bar">
@@ -474,15 +515,48 @@
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 30%;">استراتيجية التقييم (Assessment Strategy)</th>
-            <th style="width: 70%;">وصف الاستراتيجية والمقررات والنسب المستخدمة (Its description)</th>
+            <th style="width: 30%;">استراتيجية التقييم</th>
+            <th style="width: 70%;">وصف الاستراتيجية وآلية التطبيق</th>
         </tr>
     </thead>
     <tbody>
         {% for ast in assessment_strats %}
         <tr>
-            <td class="font-bold text-right" style="color: #1e3a8a; font-size: 13.2px;">{{ ast.assessment_strategy_name }}</td>
-            <td style="font-size: 13.1px;">{{ ast.assessment_strategy_description }}</td>
+            <td class="font-bold text-right" style="color: #1e3a8a; font-size: 13.2px;" dir="auto">{{ ast.assessment_strategy_name }}</td>
+            <td style="font-size: 13.1px;" dir="auto">{{ ast.assessment_strategy_description|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد استراتيجيات تقييم مسجلة.</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<!-- 12. مصفوفة مواءمة PILO × استراتيجيات التدريس والتقييم -->
+<div class="section-bar">
+    <span class="num-badge">12</span>
+    <span class="sec-text">مصفوفة مواءمة مخرجات التعلم مع استراتيجيات التدريس والتقييم (PILO × Strategies)</span>
+</div>
+
+<table class="data-table">
+    <thead>
+        <tr>
+            <th style="width: 12%;">رمز المخرج</th>
+            <th style="width: 44%;">استراتيجيات التدريس والتعلم</th>
+            <th style="width: 44%;">استراتيجيات وأساليب التقييم</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in pilo_strategy_matrix %}
+        <tr>
+            <td class="text-center font-bold" style="color: #1e3a8a;">{{ row.plo_code }}</td>
+            <td dir="auto">{% if row.teaching_strategies %}{{ row.teaching_strategies|join:"، " }}{% else %}—{% endif %}</td>
+            <td dir="auto">{% if row.assessment_strategies %}{{ row.assessment_strategies|join:"، " }}{% else %}—{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="3" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد مواءمة مسجلة بين المخرجات والاستراتيجيات.</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -499,27 +573,29 @@
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 50%;">عنصر التقييم (Item)</th>
-            <th style="width: 50%;">الدرجة المخصصة (Marks Distribution)</th>
+            <th style="width: 70%;">عنصر التقييم</th>
+            <th style="width: 30%;">الدرجة المخصصة (%)</th>
         </tr>
     </thead>
     <tbody>
         {% for pa in project_assessment %}
         <tr>
-            <td class="font-bold text-right" style="font-size: 13.2px;">{{ pa.item }}</td>
+            <td class="font-bold text-right" style="font-size: 13.2px;" dir="auto">{{ pa.item }}</td>
             <td class="text-center font-bold" style="color: #1e3a8a; font-size: 13.1px;">{{ pa.marks_distribution }}%</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد بنود تقييم لمشروع التخرج.</td>
         </tr>
         {% endfor %}
     </tbody>
     <tfoot>
         <tr>
-            <td class="font-bold text-right" style="font-size: 13.2px;">الإجمالي الكلي (Total):</td>
-            <td class="text-center font-bold" style="font-size: 13.2px;">{{ total_project_marks|default:"100" }}%</td>
+            <td class="font-bold text-right" style="font-size: 13.2px;">الإجمالي الكلي:</td>
+            <td class="text-center font-bold" style="font-size: 13.2px;">{{ total_project_marks|default:"0" }}%</td>
         </tr>
     </tfoot>
 </table>
-
-<div class="page-break"></div>
 
 <!-- 14. مواصفات التدريب -->
 <div class="section-bar">
@@ -530,15 +606,50 @@
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 30%;">بند التقييم (Training Assessment)</th>
-            <th style="width: 70%;">الوصف والمعايير (Description)</th>
+            <th style="width: 30%;">بند التقييم</th>
+            <th style="width: 70%;">الوصف والمعايير</th>
         </tr>
     </thead>
     <tbody>
         {% for ta in training_assessment %}
         <tr>
-            <td class="font-bold text-right" style="color: #1e3a8a; font-size: 13.2px;">{{ ta.training_course_assessment_title }}</td>
-            <td style="font-size: 13.2px;">{{ ta.training_course_assessment_text|linebreaks }}</td>
+            <td class="font-bold text-right" style="color: #1e3a8a; font-size: 13.2px;" dir="auto">{{ ta.training_course_assessment_title }}</td>
+            <td style="font-size: 13.2px;" dir="auto">{{ ta.training_course_assessment_text|linebreaks }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد بنود تقييم للتدريب الميداني.</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<!-- 15. سلم التقديرات ودرجة النجاح المعتمدة -->
+<div class="section-bar">
+    <span class="num-badge">15</span>
+    <span class="sec-text">سلم التقديرات ودرجة النجاح المعتمدة{% if effective_passing_grade is not None %} (درجة النجاح الصغرى: {{ effective_passing_grade|floatformat:"-2" }}%){% endif %}</span>
+</div>
+
+<table class="data-table">
+    <thead>
+        <tr>
+            <th style="width: 25%;">النسبة المئوية (%)</th>
+            <th style="width: 25%;">التقدير بالعربية</th>
+            <th style="width: 25%;">Grade (EN)</th>
+            <th style="width: 25%;">الحالة</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for gs in grading_scales %}
+        <tr>
+            <td class="text-center font-bold" dir="ltr">{{ gs.range_display }}%</td>
+            <td class="text-center font-bold" style="color: #1e3a8a;">{{ gs.grade_ar }}</td>
+            <td class="text-center" dir="ltr">{{ gs.grade_en|default:"—" }}</td>
+            <td class="text-center">{% if gs.is_passing %}<span class="badge badge-success">ناجح (Pass)</span>{% else %}<span class="badge badge-danger">راسب (Fail)</span>{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="4" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد شرائح سلم تقدير مسجلة.</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -549,14 +660,14 @@
 <!-- 16. هيكل البرنامج وتوزيع الساعات المعتمدة -->
 <div class="section-bar">
     <span class="num-badge">16</span>
-    <span class="sec-text">هيكل البرنامج وتوزيع الساعات المعتمدة (Program Structure & Credit Hours)</span>
+    <span class="sec-text">هيكل البرنامج وتوزيع الساعات المعتمدة (Program Structure &amp; Credit Hours)</span>
 </div>
 
 <table class="data-table">
     <thead>
         <tr>
             <th style="width: 8%;">الرقم</th>
-            <th style="width: 38%;">متطلبات التخرج (Requirements)</th>
+            <th style="width: 38%;">متطلبات التخرج</th>
             <th style="width: 18%;">عدد المقررات</th>
             <th style="width: 18%;">الساعات المعتمدة</th>
             <th style="width: 18%;">الوزن النسبي (%)</th>
@@ -568,7 +679,7 @@
             <td class="font-bold text-center">{{ ps.requirement_number }}</td>
             <td class="font-bold text-right" style="font-size: 13.2px;">{{ ps.requirement_title }}</td>
             <td class="text-center font-bold" style="color: #1e3a8a;">{{ ps.number_of_courses }}</td>
-            <td class="text-center font-bold" style="color: #1e3a8a;">{{ ps.credit_hours }}</td>
+            <td class="text-center font-bold" style="color: #1e3a8a;">{{ ps.credit_hours|floatformat:"-2" }}</td>
             <td class="text-center font-bold" style="color: #1e3a8a;">{{ ps.rational_weight }}</td>
         </tr>
         {% endfor %}
@@ -576,10 +687,10 @@
     <tfoot>
         <tr>
             <td class="font-bold text-center"></td>
-            <td class="font-bold text-right" style="font-size: 13.6px;">الإجمالي الكلي (Total):</td>
+            <td class="font-bold text-right" style="font-size: 13.6px;">الإجمالي الكلي:</td>
             <td class="text-center font-bold" style="font-size: 13.6px;">{{ total_structure_courses }}</td>
-            <td class="text-center font-bold" style="font-size: 13.6px;">{{ total_structure_hours }}</td>
-            <td class="text-center font-bold" style="font-size: 13.6px;">100%</td>
+            <td class="text-center font-bold" style="font-size: 13.6px;">{{ total_structure_hours|floatformat:"-2" }}</td>
+            <td class="text-center font-bold" style="font-size: 13.6px;">{% if total_structure_hours %}100%{% else %}0%{% endif %}</td>
         </tr>
     </tfoot>
 </table>
@@ -589,13 +700,16 @@
 <!-- 17. الخطة الدراسية التفصيلية حسب المستويات والفصول -->
 <div class="section-bar">
     <span class="num-badge">17</span>
-    <span class="sec-text">الخطة الدراسية التفصيلية حسب المستويات والفصول (Study Plan - {{ total_structure_courses|default:total_plan_courses }} Courses)</span>
+    <span class="sec-text">الخطة الدراسية التفصيلية حسب المستويات والفصول (Study Plan - {{ total_structure_courses|default:total_plan_courses }} مقرراً)</span>
 </div>
 
 {% for lvl in semesters_data %}
-<div style="text-align: right; margin-top: 14px; margin-bottom: 6px;">
+<div style="text-align: right; margin-top: 14px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center;">
     <span style="font-size: 14.5px; font-weight: 700; color: #1e3a8a;">
-        📌 المستوى {{ lvl.level }} | الفصل الدراسي {{ lvl.level.semester_number }}
+        المستوى {{ lvl.level }} | الفصل الدراسي {{ lvl.level.semester_number }}
+    </span>
+    <span style="font-size: 12.5px; font-weight: 700; color: #047857;">
+        إجمالي ساعات الفصل: {{ lvl.total_credit_hours|floatformat:"-2" }} ساعة معتمدة
     </span>
 </div>
 
@@ -616,37 +730,31 @@
     </thead>
     <tbody>
         {% for c in lvl.courses %}
-            <tr {% if c.is_plan_slot %}style="background-color: #f0fdf4;"{% endif %}>
-                <td class="text-center font-bold" style="font-size: 13px;">{{ lvl.level.level_code }}</td>
-                <td class="text-center font-bold" style="color: #1e3a8a; font-size: 13px;">{{ c.course_code }}</td>
-                <td class="text-right" style="font-size: 13px;">
-                    {{ c.arabic_name }}
-                    {% if c.is_plan_slot %}
-                        <span style="font-size: 11px; color: #047857; font-weight: 700;">(مقرر اختياري في الخطة)</span>
-                    {% endif %}
-                </td>
-                <td class="ltr text-left" style="font-size: 13px;">{{ c.english_name }}</td>
-                <td class="text-center font-bold" style="font-size: 13px;">{{ c.credit_hours }}</td>
-                <td class="text-center" style="font-size: 13px;">{{ c.lecture_hours }}</td>
-                <td class="text-center" style="font-size: 13px;">{{ c.tutorial_hours }}</td>
-                <td class="text-center" style="font-size: 13px;">{{ c.practical_hours }}</td>
-                <td class="text-center" style="font-size: 12px;">
-                    {% if c.course_request %}
-                        <span class="font-bold" style="color: #1e3a8a;">{{ c.course_request.course_code }}</span>
-                        {% if c.course_request.english_name %}<br><span style="font-size: 11px; color: #475569;">{{ c.course_request.english_name }}</span>{% endif %}
-                    {% else %}
-                        —
-                    {% endif %}
-                </td>
-                <td class="text-center" style="font-size: 12px;">
-                    {% if c.pre_request %}
-                        <span class="font-bold" style="color: #1e3a8a;">{{ c.pre_request.course_code }}</span>
-                        {% if c.pre_request.english_name %}<br><span style="font-size: 11px; color: #475569;">{{ c.pre_request.english_name }}</span>{% endif %}
-                    {% else %}
-                        —
-                    {% endif %}
-                </td>
-            </tr>
+        <tr {% if c.is_plan_slot %}style="background-color: #f0fdf4;"{% endif %}>
+            <td class="text-center font-bold" style="font-size: 13px;">{{ lvl.level.level_code }}</td>
+            <td class="text-center font-bold" style="color: #1e3a8a; font-size: 13px;">{{ c.course_code }}</td>
+            <td class="text-right" style="font-size: 13px;">
+                {{ c.arabic_name }}
+                {% if c.is_plan_slot %}
+                    <span style="font-size: 11px; color: #047857; font-weight: 700;">(مقرر اختياري في الخطة)</span>
+                {% endif %}
+            </td>
+            <td class="ltr text-left" style="font-size: 13px;">{{ c.english_name }}</td>
+            <td class="text-center font-bold" style="font-size: 13px;">{{ c.credit_hours|floatformat:"-2" }}</td>
+            <td class="text-center" style="font-size: 13px;">{{ c.lecture_hours }}</td>
+            <td class="text-center" style="font-size: 13px;">{{ c.tutorial_hours }}</td>
+            <td class="text-center" style="font-size: 13px;">{{ c.practical_hours }}</td>
+            <td class="text-center" style="font-size: 12px;">
+                {% if c.course_request %}
+                    <span class="font-bold" style="color: #1e3a8a;">{{ c.course_request.course_code }}</span>
+                {% else %}—{% endif %}
+            </td>
+            <td class="text-center" style="font-size: 12px;">
+                {% if c.pre_request %}
+                    <span class="font-bold" style="color: #1e3a8a;">{{ c.pre_request.course_code }}</span>
+                {% else %}—{% endif %}
+            </td>
+        </tr>
         {% endfor %}
     </tbody>
 </table>
@@ -654,7 +762,7 @@
 
 <div style="text-align: right; margin-top: 14px; margin-bottom: 6px;">
     <span style="font-size: 14.5px; font-weight: 700; color: #1e3a8a;">
-        📌 المقررات الاختيارية في البرنامج (Elective Courses)
+        المقررات الاختيارية في البرنامج ({{ elective_groups|length }} مجموعات):
     </span>
 </div>
 
@@ -678,44 +786,60 @@
             {% for c in grp.courses %}
             <tr style="{% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">
                 {% if forloop.first %}
-                <td class="text-center font-bold" rowspan="{{ grp.count }}" style="vertical-align: middle; font-size: 14px; background-color: #ffffff; border-bottom: 4px solid #000000;">
+                <td class="text-center font-bold" rowspan="{{ grp.count }}" style="vertical-align: middle; font-size: 14px; background-color: #ffffff; {% if not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">
                     {{ grp.level_semester }}
                 </td>
                 {% endif %}
                 <td class="text-center font-bold" style="color: #1e3a8a; font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.course_code }}</td>
                 <td class="text-right" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.arabic_name }}</td>
                 <td class="ltr text-left" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.english_name }}</td>
-                <td class="text-center font-bold" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.credit_hours }}</td>
+                <td class="text-center font-bold" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.credit_hours|floatformat:"-2" }}</td>
                 <td class="text-center" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.lecture_hours }}</td>
                 <td class="text-center" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.tutorial_hours }}</td>
                 <td class="text-center" style="font-size: 13px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">{{ c.practical_hours }}</td>
                 <td class="text-center" style="font-size: 12px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">
-                    {% if c.course_request %}
-                        <span class="font-bold" style="color: #1e3a8a;">{{ c.course_request.course_code }}</span>
-                        {% if c.course_request.english_name %}<br><span style="font-size: 11px; color: #475569;">{{ c.course_request.english_name }}</span>{% endif %}
-                    {% else %}
-                        —
-                    {% endif %}
+                    {% if c.course_request %}<span class="font-bold" style="color: #1e3a8a;">{{ c.course_request.course_code }}</span>{% else %}—{% endif %}
                 </td>
                 <td class="text-center" style="font-size: 12px; {% if forloop.last and not forloop.parentloop.last %}border-bottom: 4px solid #000000;{% endif %}">
-                    {% if c.pre_request %}
-                        <span class="font-bold" style="color: #1e3a8a;">{{ c.pre_request.course_code }}</span>
-                        {% if c.pre_request.english_name %}<br><span style="font-size: 11px; color: #475569;">{{ c.pre_request.english_name }}</span>{% endif %}
-                    {% else %}
-                        —
-                    {% endif %}
+                    {% if c.pre_request %}<span class="font-bold" style="color: #1e3a8a;">{{ c.pre_request.course_code }}</span>{% else %}—{% endif %}
                 </td>
             </tr>
             {% endfor %}
-            {% if not forloop.last %}
-            <!-- خط أسود بارز للتفريق بين اختياري 1 واختياري 2 -->
-            <tr style="height: 4px; padding: 0; margin: 0; background-color: #000000; line-height: 0;">
-                <td colspan="10" style="height: 4px; padding: 0; margin: 0; background-color: #000000; border: none;"></td>
-            </tr>
-            {% endif %}
+        {% empty %}
+        <tr>
+            <td colspan="10" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد مقررات اختيارية مسجلة.</td>
+        </tr>
         {% endfor %}
     </tbody>
 </table>
+
+{% if curriculum_map_rows and pilos %}
+<div style="text-align: right; margin-top: 14px; margin-bottom: 6px;">
+    <span style="font-size: 14.5px; font-weight: 700; color: #1e3a8a;">خارطة المنهاج (المقررات × مخرجات التعلم I / P / M/A):</span>
+</div>
+<table class="data-table" style="font-size: 11px;">
+    <thead>
+        <tr>
+            <th style="width: 10%;">الرمز</th>
+            <th style="width: 28%;">المقرر</th>
+            {% for p in pilos %}
+            <th>{{ p.plo_code }}</th>
+            {% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in curriculum_map_rows %}
+        <tr>
+            <td class="text-center font-bold">{{ row.course_code }}</td>
+            <td dir="auto">{{ row.course_name }}{% if row.is_option %} (خيار اختياري){% endif %}</td>
+            {% for cell in row.cells %}
+            <td class="text-center font-bold">{% if cell %}{{ cell }}{% else %}—{% endif %}</td>
+            {% endfor %}
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
 
 <div class="page-break"></div>
 
@@ -728,15 +852,19 @@
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 40%;">نوع المرفق التعليمي (Facility Type)</th>
-            <th style="width: 60%;">اسم ووصف المرفق (Facility Name)</th>
+            <th style="width: 40%;">نوع المرفق التعليمي</th>
+            <th style="width: 60%;">اسم ووصف المرفق</th>
         </tr>
     </thead>
     <tbody>
         {% for f in facilities %}
         <tr>
-            <td class="font-bold text-center" style="color: #1e3a8a; font-size: 13.2px;">{{ f.facility_type }}</td>
-            <td class="text-right" style="font-size: 13.1px;">{{ f.facility_name }}</td>
+            <td class="font-bold text-center" style="color: #1e3a8a; font-size: 13.2px;" dir="auto">{{ f.facility_type }}</td>
+            <td class="text-right" style="font-size: 13.1px;" dir="auto">{{ f.facility_name }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد مرافق مسجلة.</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -744,7 +872,7 @@
 
 <div class="page-break"></div>
 
-<!-- 19. وتقييم البرنامج -->
+<!-- 19. تقييم البرنامج -->
 <div class="section-bar">
     <span class="num-badge">19</span>
     <span class="sec-text">تقييم وضمان جودة البرنامج الأكاديمي (Program Assessment)</span>
@@ -753,17 +881,21 @@
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 45%;">الفئة المستهدفة في تقييم البرنامج (Type of Sample)</th>
-            <th style="width: 35%;">الأدوات والوسائل المستخدمة (Instruments used)</th>
-            <th style="width: 20%;">حجم العينة (Sample)</th>
+            <th style="width: 45%;">الفئة المستهدفة في تقييم البرنامج</th>
+            <th style="width: 35%;">الأدوات والوسائل المستخدمة</th>
+            <th style="width: 20%;">حجم العينة</th>
         </tr>
     </thead>
     <tbody>
         {% for pa in assessments %}
         <tr>
-            <td class="font-bold text-right" style="color: #1e3a8a; font-size: 13.2px;">{{ pa.assessment_type }}</td>
-            <td class="text-center" style="font-size: 13.1px;">{{ pa.instruments_used }}</td>
+            <td class="font-bold text-right" style="color: #1e3a8a; font-size: 13.2px;" dir="auto">{{ pa.assessment_type }}</td>
+            <td class="text-center" style="font-size: 13.1px;" dir="auto">{{ pa.instruments_used }}</td>
             <td class="text-center font-bold" style="font-size: 13.1px;">{{ pa.sample }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="3" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد بنود تقييم مسجلة.</td>
         </tr>
         {% endfor %}
     </tbody>
@@ -780,15 +912,19 @@
 <table class="data-table">
     <thead>
         <tr>
-            <th style="width: 30%;">عنوان اللائحة / السياسة (Policy Title)</th>
-            <th style="width: 70%;">نص اللائحة والضوابط (Regulations & Rules)</th>
+            <th style="width: 30%;">عنوان اللائحة / السياسة</th>
+            <th style="width: 70%;">نص اللائحة والضوابط</th>
         </tr>
     </thead>
     <tbody>
         {% for pol in policies %}
         <tr>
-            <td class="font-bold text-right" style="color: #1e3a8a; font-size: 13.2px;">{{ pol.policy_title }}</td>
-            <td style="font-size: 13.1px; line-height: 1.6;">{{ pol.policy_text }}</td>
+            <td class="font-bold text-right" style="color: #1e3a8a; font-size: 13.2px;" dir="auto">{{ pol.policy_title }}</td>
+            <td style="font-size: 13.1px; line-height: 1.6;" dir="auto">{{ pol.policy_text }}</td>
+        </tr>
+        {% empty %}
+        <tr>
+            <td colspan="2" class="text-center" style="padding: 10px; color: #6b7280;">لا توجد سياسات مسجلة.</td>
         </tr>
         {% endfor %}
     </tbody>

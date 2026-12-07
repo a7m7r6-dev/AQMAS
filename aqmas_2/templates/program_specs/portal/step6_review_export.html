@@ -1,0 +1,257 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}المرحلة 6: الاعتماد والتصدير — {{ program.program_name }}{% endblock %}
+
+{% block content %}
+<!-- 1. التحقق من معايير الجودة والاعتماد -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>1. التحقق من معايير الجودة والاعتماد</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="مراجعة تلقائية لاستيفاء معايير الجودة الخمسة قبل اعتماد الإصدار وإصدار الوثائق الرسمية.">i</span>
+        </div>
+        <span class="aq-badge {% if audit.summary.is_all_passed %}aq-badge-success{% else %}aq-badge-warning{% endif %}">
+            <bdi dir="ltr">{{ audit.summary.passed_count }}/{{ audit.summary.total_gates }}</bdi> ({{ audit.summary.completion_percent }}%)
+        </span>
+    </div>
+
+    {% for gate in audit.gates %}
+    <div class="aq-gate-row {% if gate.passed %}is-passed{% else %}is-failed{% endif %}">
+        <div style="flex:1; min-width:240px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <strong style="font-size:14.5px; color:var(--aq-navy-900);">{{ gate.title }}</strong>
+                {% if gate.passed %}
+                <span class="aq-badge aq-badge-success">مستوفى ✓</span>
+                {% else %}
+                <span class="aq-badge aq-badge-danger">غير مستوفى ({{ gate.errors|length }})</span>
+                {% endif %}
+            </div>
+            {% if gate.details %}
+            <div style="font-size:13px; color:var(--aq-emerald-700); margin-top:4px;">
+                {{ gate.details|join:" · " }}
+            </div>
+            {% endif %}
+            {% if gate.errors %}
+            <ul style="margin:5px 0 0; padding-right:18px; color:var(--aq-rose-700); font-size:13px; font-weight:600;">
+                {% for err in gate.errors %}<li>{{ err }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+        {% if not gate.passed %}
+        <a href="{% url 'program_specs:wizard_step' spec.pk gate.step %}" class="aq-btn aq-btn-outline aq-btn-sm">
+            استكمال &larr;
+        </a>
+        {% endif %}
+    </div>
+    {% endfor %}
+
+    <!-- مسار الحوكمة والاعتماد -->
+    <div class="aq-gov-timeline">
+        <div class="aq-gov-stage {% if spec.status == 'draft' or spec.status == 'returned_hod' or spec.status == 'returned_qa' or spec.status == 'returned_dean' or spec.status == 'returned' %}is-current{% else %}is-done{% endif %}">
+            <span class="aq-gov-dot">1</span>
+            <span>إعداد الموصّف</span>
+        </div>
+        <span class="aq-gov-arrow">&larr;</span>
+        <div class="aq-gov-stage {% if spec.status == 'submitted_hod' or spec.status == 'under_review' %}is-current{% elif spec.status == 'submitted_qa' or spec.status == 'submitted_dean' or spec.status == 'approved' or spec.status == 'archived' %}is-done{% endif %}">
+            <span class="aq-gov-dot">2</span>
+            <span>المراجعة الأكاديمية</span>
+        </div>
+        <span class="aq-gov-arrow">&larr;</span>
+        <div class="aq-gov-stage {% if spec.status == 'submitted_qa' or spec.status == 'submitted_dean' %}is-current{% elif spec.status == 'approved' or spec.status == 'archived' %}is-done{% endif %}">
+            <span class="aq-gov-dot">3</span>
+            <span>اعتماد ضابط الجودة والترحيل</span>
+        </div>
+    </div>
+
+    <div class="aq-approval-box {% if spec.status == 'approved' %}is-approved{% elif audit.summary.is_all_passed %}is-ready{% endif %}">
+        <div>
+            {% if spec.status == 'approved' %}
+            <strong style="font-size:15px; color:var(--aq-emerald-700);">الإصدار {{ spec.version_number }} معتمد ومُرحَّل تلقائياً إلى الهيكل الأكاديمي ✓</strong>
+            <div style="font-size:13px; color:var(--aq-ink-soft); margin-top:2px;">
+                تاريخ الاعتماد: {{ spec.last_approval_date|date:"Y-m-d"|default:"معتمد" }} — الإصدار المعتمد مقفل لحفظ الأثر التدقيقي؛ لإجراء تحديثات جديدة أنشئ إصداراً مستنسخاً جديداً.
+            </div>
+            {% elif spec.status == 'archived' %}
+            <strong style="font-size:15px; color:var(--aq-navy-900);">الإصدار {{ spec.version_number }} مؤرشف (للقراءة فقط)</strong>
+            <div style="font-size:13px; color:var(--aq-muted); margin-top:2px;">
+                تمت أرشفة هذا الإصدار بعد اعتماد إصدار أحدث للبرنامج، وتتوفر وثائقه للمعاينة والتصدير للأرشفة فقط.
+            </div>
+            {% elif spec.status == 'submitted_hod' or spec.status == 'under_review' %}
+            <strong style="font-size:15px; color:var(--aq-navy-900);">الوثيقة بانتظار المراجعة الأكاديمية</strong>
+            <div style="font-size:13px; color:var(--aq-muted); margin-top:2px;">
+                تم إرسال الإصدار {{ spec.version_number }} للمراجع الأكاديمي، والوثيقة مقفلة حالياً لحين صدور قرار المراجعة.
+            </div>
+            {% elif spec.status == 'submitted_qa' or spec.status == 'submitted_dean' %}
+            <strong style="font-size:15px; color:var(--aq-emerald-700);">تمت المراجعة الأكاديمية — بانتظار اعتماد ضابط الجودة ✓</strong>
+            <div style="font-size:13px; color:var(--aq-muted); margin-top:2px;">
+                الوثيقة محالة لضابط الجودة للاعتماد النهائي وترحيل البيانات إلى الهيكل الأكاديمي.
+            </div>
+            {% elif audit.summary.is_all_passed %}
+                {% if review_summary.open_issues_count > 0 %}
+                <strong style="font-size:15px; color:var(--aq-rose-700);">توجد {{ review_summary.open_issues_count }} ملاحظات مراجعة مفتوحة</strong>
+                <div style="font-size:13px; color:var(--aq-muted); margin-top:2px;">
+                    يرجى مراجعة البنود المُعلَّمة وتأكيد «تأكيد المعالجة ✓» قبل إعادة الإرسال للمراجع الأكاديمي.
+                </div>
+                {% else %}
+                <strong style="font-size:15px; color:var(--aq-navy-900);">جميع معايير الجودة مستوفاة وجاهزة للإرسال للمراجعة</strong>
+                <div style="font-size:13px; color:var(--aq-muted); margin-top:2px;">
+                    عند الإرسال تُقفَل الوثيقة تلقائياً لحين انتهاء المراجع الأكاديمي وإحالتها لضابط الجودة للاعتماد والترحيل.
+                </div>
+                {% endif %}
+            {% else %}
+            <strong style="font-size:15px; color:#8f6820;">استكمل البنود أعلاه لتفعيل الإرسال للمراجع الأكاديمي</strong>
+            {% endif %}
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            {% if spec_editable and audit.summary.is_all_passed %}
+            <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 6 %}" style="margin:0;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="submit_to_reviewer">
+                <button
+                    type="submit"
+                    id="aq-btn-submit-to-reviewer"
+                    class="aq-btn aq-btn-primary"
+                    {% if review_summary.open_issues_count > 0 %}disabled{% endif %}
+                    onclick="return confirm('إرسال وثيقة التوصيف إلى المراجع الأكاديمي؟ ستُقفَل الوثيقة عن التعديل لحين انتهاء المراجعة.');"
+                >
+                    إرسال التوصيف للمراجع الأكاديمي &larr;
+                </button>
+            </form>
+            {% endif %}
+
+            {% if role_prof.can_reviewer and spec.status == 'submitted_hod' or role_prof.can_reviewer and spec.status == 'under_review' %}
+            <a href="{% url 'program_specs:reviewer_spec_detail' spec.pk %}" class="aq-btn aq-btn-gold">
+                فتح شاشة المراجعة &larr;
+            </a>
+            {% endif %}
+
+            {% if spec.status == 'approved' %}
+            <a href="{% url 'academic_structure:program_setup' program.pk %}" class="aq-btn aq-btn-success">
+                عرض السجل الرسمي المعتمد &larr;
+            </a>
+            {% if role_prof.can_specifier %}
+            <form method="post" action="{% url 'program_specs:create_spec_version' program.pk %}" style="margin:0;" onsubmit="return confirm('إنشاء إصدار تحديث جديد مستنسخ من الإصدار المعتمد للحفاظ على سلامة السجل الرسمي؟');">
+                {% csrf_token %}
+                <input type="hidden" name="clone_mode" value="clone">
+                <button type="submit" class="aq-btn aq-btn-primary">
+                    إنشاء إصدار تحديث جديد +
+                </button>
+            </form>
+            {% endif %}
+            {% endif %}
+
+            {% if role_prof.can_qa %}
+                {% if spec.status == 'submitted_qa' or spec.status == 'submitted_dean' or spec.status == 'approved' %}
+                <a href="{% url 'program_specs:qa_spec_detail' spec.pk %}" class="aq-btn aq-btn-outline">
+                    شاشة ضابط الجودة والترحيل &larr;
+                </a>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<!-- 2. تصدير وثيقة توصيف البرنامج -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>2. وثيقة توصيف البرنامج الرسمية</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="معاينة وطباعة وتصدير وثيقة توصيف البرنامج الكاملة من بيانات هذا الإصدار.">i</span>
+        </div>
+        <a href="{% url 'print_program_specification' spec.pk %}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">
+            التقرير الشامل للمواءمات
+        </a>
+    </div>
+
+    <div class="aq-grid-4">
+        <a href="{% url 'program_specs:spec_caqa_ar' spec.pk %}" target="_blank" class="aq-export-tile">
+            <span class="aq-export-tile-title">النسخة العربية</span>
+            <span class="aq-export-tile-sub">معاينة وطباعة</span>
+        </a>
+        <a href="{% url 'program_specs:spec_caqa_en' spec.pk %}" target="_blank" class="aq-export-tile">
+            <span class="aq-export-tile-title">النسخة الإنجليزية</span>
+            <span class="aq-export-tile-sub">معاينة وطباعة</span>
+        </a>
+        <a href="{% url 'program_specs:spec_caqa_ar_pdf' spec.pk %}" target="_blank" class="aq-export-tile">
+            <span class="aq-export-tile-title">ملف PDF</span>
+            <span class="aq-export-tile-sub">تصدير جاهز للطباعة</span>
+        </a>
+        <a href="{% url 'program_specs:spec_export_docx' spec.pk %}" class="aq-export-tile">
+            <span class="aq-export-tile-title">ملف DOCX</span>
+            <span class="aq-export-tile-sub">تصدير قابل للتحرير</span>
+        </a>
+    </div>
+</section>
+
+<!-- 3. التقارير والمرفقات الداعمة -->
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>3. التقارير والنماذج الداعمة ({{ annexes_list|length }})</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="يمكنك معاينة أو تصدير أي تقرير على حدة، أو تحميل الحزمة الرسمية الكاملة.">i</span>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <a href="{% url 'print_program_annexes' spec.pk %}?annex=all" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">معاينة الكل</a>
+            <a href="{% url 'export_program_annexes' spec.pk %}" class="aq-btn aq-btn-primary aq-btn-sm">تصدير موحد (DOCX)</a>
+            <a href="{% url 'export_program_annexes_zip' spec.pk %}" class="aq-btn aq-btn-gold aq-btn-sm">حزمة منفصلة (ZIP)</a>
+        </div>
+    </div>
+
+    <div class="aq-matrix-wrap">
+        <table class="aq-matrix-table">
+            <thead>
+                <tr>
+                    <th style="width:58px;">م</th>
+                    <th style="text-align:right;">عنوان التقرير</th>
+                    <th style="width:95px;">الاتجاه</th>
+                    <th style="width:180px;">الإجراءات</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for anx in annexes_list %}
+                <tr>
+                    <td style="text-align:center;"><span class="aq-code-tag">{{ anx.index_num }}</span></td>
+                    <td>
+                        <div style="font-weight:700; color:var(--aq-navy-900);">{{ anx.title_ar }}</div>
+                        <div style="font-size:12px; color:var(--aq-muted);" dir="ltr">{{ anx.title_en }}</div>
+                    </td>
+                    <td style="text-align:center;">
+                        <span class="aq-badge aq-badge-navy">{% if anx.is_landscape %}أفقي{% else %}عمودي{% endif %}</span>
+                    </td>
+                    <td style="text-align:center;">
+                        <div style="display:inline-flex; gap:6px;">
+                            <a href="{{ anx.preview_url }}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">معاينة</a>
+                            <a href="{{ anx.docx_url }}" class="aq-btn aq-btn-primary aq-btn-sm">DOCX</a>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+{% if audit_logs %}
+<section class="aq-card">
+    <div class="aq-card-head">
+        <h2>سجل الاعتماد والتعديلات</h2>
+    </div>
+    <div class="aq-list-stack">
+        {% for log in audit_logs %}
+        <div class="aq-list-row" style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:13px;">
+            <div>
+                <strong>{{ log.action_label }}</strong>
+                {% if log.notes %}<span style="color:var(--aq-muted);"> — {{ log.notes }}</span>{% endif %}
+            </div>
+            <span style="color:var(--aq-muted);">{{ log.created|date:"Y-m-d H:i" }}</span>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+<div class="aq-step-footer-nav">
+    <a href="{% url 'program_specs:wizard_step' spec.pk 5 %}" class="aq-btn aq-btn-outline">&rarr; المقررات والخطة</a>
+    <a href="{% url 'program_specs:dashboard' %}" class="aq-btn aq-btn-primary">العودة إلى البرامج</a>
+</div>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% if can_review_now %}
+<td class="aq-rev-eval-cell">
+    <select class="aq-select aq-rev-sel js-eval-clarity" aria-label="الوضوح">
+        {% for val, lbl in clarity_choices %}
+        <option value="{{ val }}" {% if item.clarity == val %}selected{% endif %}>{{ lbl }}</option>
+        {% endfor %}
+        <option value="" {% if item.clarity is None %}selected{% endif %}>—</option>
+    </select>
+</td>
+<td class="aq-rev-eval-cell">
+    <select class="aq-select aq-rev-sel js-eval-appropriateness" aria-label="المناسبة">
+        {% for val, lbl in appropriateness_choices %}
+        <option value="{{ val }}" {% if item.appropriateness == val %}selected{% endif %}>{{ lbl }}</option>
+        {% endfor %}
+        <option value="" {% if item.appropriateness is None %}selected{% endif %}>—</option>
+    </select>
+</td>
+<td class="aq-rev-eval-cell">
+    <select class="aq-select aq-rev-sel js-eval-measurability" aria-label="قابلية القياس">
+        {% for val, lbl in measurability_choices %}
+        <option value="{{ val }}" {% if item.measurability == val %}selected{% endif %}>{{ lbl }}</option>
+        {% endfor %}
+        <option value="" {% if item.measurability is None %}selected{% endif %}>—</option>
+    </select>
+</td>
+<td class="aq-rev-note-cell">
+    <input type="text" class="aq-input aq-rev-note-inp js-eval-note" value="{{ item.note_text }}" placeholder="ملاحظة..." aria-label="ملاحظة المراجع">
+</td>
+<td class="aq-rev-act-cell">
+    <button type="button" class="aq-btn aq-btn-primary aq-btn-sm js-save-review-btn">حفظ ✓</button>
+</td>
+{% else %}
+<td class="aq-rev-eval-cell" style="text-align:center;">
+    {% if item.note and item.note.clarity %}
+    <span class="aq-badge {% if item.note.clarity == 'unclear' %}aq-badge-danger{% else %}aq-badge-success{% endif %}">{{ item.note.get_clarity_display }}</span>
+    {% else %}<span class="aq-cell-dash">—</span>{% endif %}
+</td>
+<td class="aq-rev-eval-cell" style="text-align:center;">
+    {% if item.note and item.note.appropriateness %}
+    <span class="aq-badge {% if item.note.appropriateness == 'inappropriate' %}aq-badge-danger{% else %}aq-badge-success{% endif %}">{{ item.note.get_appropriateness_display }}</span>
+    {% else %}<span class="aq-cell-dash">—</span>{% endif %}
+</td>
+<td class="aq-rev-eval-cell" style="text-align:center;">
+    {% if item.note and item.note.measurability %}
+    <span class="aq-badge {% if item.note.measurability == 'unrealistic' %}aq-badge-danger{% else %}aq-badge-success{% endif %}">{{ item.note.get_measurability_display }}</span>
+    {% else %}<span class="aq-cell-dash">—</span>{% endif %}
+</td>
+<td class="aq-rev-note-cell" {% if not show_action_col %}colspan="1"{% endif %}>
+    {% if item.note and item.note.note_text %}
+    <span style="font-size:12.5px; color:var(--aq-ink-soft);">{{ item.note.note_text }}</span>
+    {% else %}
+    <span class="aq-cell-dash">—</span>
+    {% endif %}
+</td>
+{% if show_action_col %}
+<td class="aq-rev-act-cell" style="text-align:center;">
+    {% if item.note and item.note.is_resolved %}
+    <span class="aq-badge aq-badge-success">معالَجة ✓</span>
+    {% else %}
+    <span class="aq-cell-dash">—</span>
+    {% endif %}
+</td>
+{% endif %}
+{% endif %}

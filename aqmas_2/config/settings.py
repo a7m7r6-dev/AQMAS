@@ -96,7 +96,7 @@ MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 LOGIN_URL = "/login/"
-LOGIN_REDIRECT_URL = "/structure/"
+LOGIN_REDIRECT_URL = "/program-specs/"
 LOGOUT_REDIRECT_URL = "/login/"
 
 # التطوير المحلي يعمل عبر HTTP القياسي (http://127.0.0.1:8000/ أو http://localhost:8000/)

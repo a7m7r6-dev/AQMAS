@@ -33,13 +33,45 @@ from academic_structure.models import (
 from academic_structure.services.pdf_generator import render_html_to_pdf
 from academic_structure.services.study_plan_helpers import build_study_plan_context
 from program_specs.models import (
+    GraduateSpecification,
+    MappingPILOsWithCourse,
+    PILOStrategyAlignment,
     ProgramSpecification,
     ProjectAssessmentItem,
     ReferenceProgram,
 )
-from program_specs.views import _build_program_spec_context
+from program_specs.services.alignment_helpers import normalize_coverage_code
+from program_specs.services.workflow_permissions import (
+    can_access_program,
+    get_accessible_programs_qs,
+)
 from core.context_processors import resolve_active_university
-from core.models import InstitutionProfile
+from core.models import ApprovalStatus, InstitutionProfile
+from core.services import resolve_spec_signatories
+
+
+def _get_accessible_program_or_404(user, program_id=None) -> AcademicProgram:
+    """
+    جلب البرنامج الأكاديمي ضمن نطاق صلاحيات المستخدم فقط:
+    - يرفض الوصول لأي برنامج خارج نطاق وحدته الأكاديمية (Http404 لمنع تسريب وجود البرامج).
+    - عند غياب program_id يبحث حصراً ضمن برامج المستخدم المصرح بها.
+    """
+    base_qs = AcademicProgram.objects.select_related(
+        "academic_unit_id",
+        "academic_unit_id__parent_unit_id",
+        "academic_unit_id__parent_unit_id__parent_unit_id",
+    )
+    if program_id:
+        program = get_object_or_404(base_qs, pk=program_id)
+        if not can_access_program(user, program):
+            raise Http404("غير مصرح لك بالوصول إلى هذا البرنامج الأكاديمي.")
+        return program
+
+    accessible_ids = get_accessible_programs_qs(user).values_list("pk", flat=True)
+    program = base_qs.filter(pk__in=accessible_ids).order_by("order", "pk").first()
+    if not program:
+        raise Http404("لا يوجد برنامج أكاديمي متاح ضمن نطاق صلاحيتك.")
+    return program
 
 
 def _load_ssot_context() -> dict:
@@ -442,35 +474,41 @@ def _format_reference_for_caqa(ref: ReferenceProgram, is_arabic: bool) -> Simple
     )
 
 
-def get_bilingual_caqa_context(program_id=None, is_arabic=False, is_pdf=False):
+def get_bilingual_caqa_context(
+    program_id=None, is_arabic=False, is_pdf=False, *, program: AcademicProgram | None = None
+):
     """
-    تجهيز السياق الكامل لقالب توصيف البرنامج المعتمد (CAQA T3) باللغتين العربية والإنجليزية،
-    مع عزل بيانات كل برنامج أكاديمي وخطته الدراسية النشطة وموائماته في app2 بشكل تام.
+    تجهيز السياق الكامل لقالب توصيف البرنامج الرسمي المعتمد (CAQA T3) باللغتين العربية والإنجليزية،
+    مقصوراً على الإصدارات المعتمدة (status=APPROVED) وعزل بيانات كل برنامج وخطته النشطة.
     """
-    if program_id:
-        program = get_object_or_404(
-            AcademicProgram.objects.select_related(
-                "academic_unit_id",
-                "academic_unit_id__parent_unit_id",
-                "academic_unit_id__parent_unit_id__parent_unit_id",
-            ),
-            pk=program_id,
-        )
-    else:
-        program = (
-            AcademicProgram.objects.select_related(
-                "academic_unit_id",
-                "academic_unit_id__parent_unit_id",
-                "academic_unit_id__parent_unit_id__parent_unit_id",
+    if program is None:
+        if program_id:
+            program = get_object_or_404(
+                AcademicProgram.objects.select_related(
+                    "academic_unit_id",
+                    "academic_unit_id__parent_unit_id",
+                    "academic_unit_id__parent_unit_id__parent_unit_id",
+                ),
+                pk=program_id,
             )
-            .order_by("order", "pk")
-            .first()
-        )
-        if not program:
-            raise Http404("لا يوجد برنامج أكاديمي مسجل حالياً.")
+        else:
+            program = (
+                AcademicProgram.objects.select_related(
+                    "academic_unit_id",
+                    "academic_unit_id__parent_unit_id",
+                    "academic_unit_id__parent_unit_id__parent_unit_id",
+                )
+                .order_by("order", "pk")
+                .first()
+            )
+            if not program:
+                raise Http404("لا يوجد برنامج أكاديمي مسجل حالياً.")
 
     spec = (
-        ProgramSpecification.objects.filter(academic_program_id=program)
+        ProgramSpecification.objects.filter(
+            academic_program_id=program,
+            status=ApprovalStatus.APPROVED,
+        )
         .prefetch_related("preparation_team")
         .order_by("-is_active", "-version_number", "-pk")
         .first()
@@ -542,23 +580,37 @@ def get_bilingual_caqa_context(program_id=None, is_arabic=False, is_pdf=False):
         _format_facility_for_caqa(f, is_arabic)
         for f in FacilityRequired.objects.filter(academic_program_id=program).order_by("order", "pk")
     ]
-    assessments = list(
-        ProgramAssessment.objects.filter(academic_program_id=program).order_by("order", "pk")
-    )
+    assessments = [
+        SimpleNamespace(
+            id=a.pk,
+            pk=a.pk,
+            assessment_type=a.assessment_type_ar if is_arabic else a.assessment_type,
+            instruments_used=a.instruments_display,
+            sample=a.sample_ar if is_arabic else (a.sample or "—"),
+        )
+        for a in ProgramAssessment.objects.filter(academic_program_id=program).order_by("order", "pk")
+    ]
 
     # تجهيز محوّل بيانات وثيقة التوصيف (app2.ProgramSpecification)
-    team_names = [str(member) for member in spec.preparation_team.all()] if spec else []
+    team_names = [
+        (member.full_name or str(member)).strip()
+        for member in spec.preparation_team.all()
+    ] if spec else []
     prepared_by_text = ""
     if spec and spec.prepared_by:
         prepared_by_text = spec.prepared_by
     elif team_names:
         prepared_by_text = "\n".join(team_names)
 
-    resp_unit_str = ""
+    resp_unit_str_ar = ""
+    resp_unit_str_en = ""
     if spec and spec.responsible_unit:
-        resp_unit_str = spec.responsible_unit
+        resp_unit_str_ar = spec.responsible_unit
+        resp_unit_str_en = spec.responsible_unit
     elif faculty:
-        resp_unit_str = (faculty.arabic_name if is_arabic else faculty.english_name) or ""
+        resp_unit_str_ar = faculty.arabic_name or faculty.english_name or ""
+        resp_unit_str_en = faculty.english_name or faculty.arabic_name or ""
+    resp_unit_str = resp_unit_str_ar if is_arabic else resp_unit_str_en
 
     study_sys_en = {
         "semester": "Semesters",
@@ -632,7 +684,7 @@ def get_bilingual_caqa_context(program_id=None, is_arabic=False, is_pdf=False):
             SimpleNamespace(item=pi.item_title, marks_distribution=pi.marks_distribution)
             for pi in proj_items
         ]
-        total_project_marks = sum(pi.marks_distribution for pi in proj_items) if proj_items else 100
+        total_project_marks = sum(pi.marks_distribution for pi in proj_items) if proj_items else 0
         training_assessment = _parse_training_assessment_rows(spec.training_assessment, is_arabic)
     else:
         spec_proxy = SimpleNamespace(
@@ -657,8 +709,65 @@ def get_bilingual_caqa_context(program_id=None, is_arabic=False, is_pdf=False):
         )
         reference_programs = []
         project_assessment = []
-        total_project_marks = 100
+        total_project_marks = 0
         training_assessment = []
+
+    if resp_unit_str_ar or resp_unit_str_en:
+        spec_proxy.responsible_unit.arabic_name = resp_unit_str_ar or "-"
+        spec_proxy.responsible_unit.english_name = resp_unit_str_en or "-"
+
+    # مصفوفة PILO × استراتيجيات التدريس والتقييم (القسم 12) + PO × PILO + GA × PILO + خريطة المنهج
+    pilo_objs = list(raw_pilos)
+    psa_by_pilo: dict[int, PILOStrategyAlignment] = {}
+    if spec is not None:
+        for psa in (
+            PILOStrategyAlignment.objects.filter(program_specification=spec)
+            .prefetch_related("teaching_strategies", "assessment_strategies")
+        ):
+            if psa.pilo_id:
+                psa_by_pilo[psa.pilo_id] = psa
+
+    pilo_strategy_matrix = []
+    for p_obj in pilo_objs:
+        psa = psa_by_pilo.get(p_obj.pk)
+        ts_names = [t.teaching_strategy_name for t in psa.teaching_strategies.all()] if psa else []
+        as_names = [a.assessment_strategy_name for a in psa.assessment_strategies.all()] if psa else []
+        pilo_strategy_matrix.append(
+            {
+                "plo_code": p_obj.plo_code,
+                "pilos_text": p_obj.pilos_text,
+                "teaching_strategies": ts_names,
+                "assessment_strategies": as_names,
+            }
+        )
+
+    po_pilo_matrix = []
+    for p_obj in pilo_objs:
+        linked_po_ids = {o.pk for o in p_obj.objectives.all()}
+        po_pilo_matrix.append(
+            {
+                "plo_code": p_obj.plo_code,
+                "pilos_text": p_obj.pilos_text,
+                "flags": [po.pk in linked_po_ids for po in program_objs],
+            }
+        )
+
+    ga_pilo_map: dict[int, set[int]] = {}
+    if spec is not None:
+        for gs in (
+            GraduateSpecification.objects.filter(program_specification_id=spec)
+            .prefetch_related("pilos")
+        ):
+            if gs.graduate_attribute_id:
+                ga_pilo_map[gs.graduate_attribute_id] = {p.pk for p in gs.pilos.all()}
+    ga_pilo_matrix = [
+        {
+            "attribute_code": ga.attribute_code,
+            "attribute_name": ga.attribute_name,
+            "flags": [p_obj.pk in ga_pilo_map.get(ga.pk, set()) for p_obj in pilo_objs],
+        }
+        for ga in graduate_attrs
+    ]
 
     # بناء هيكل البرنامج المعتمد (10 صفوف 1..6) والخطة الدراسية حصراً من الخطة النشطة لهذا البرنامج
     plan_ctx = build_study_plan_context(program, include_empty_req_rows=True)
@@ -740,6 +849,27 @@ def get_bilingual_caqa_context(program_id=None, is_arabic=False, is_pdf=False):
     )
     effective_passing_grade = program.get_effective_passing_grade()
 
+    all_plan_courses_for_cmap = plan_ctx["all_plan_and_option_courses"]
+    cmap_lookup: dict[tuple[int, int], str] = {}
+    if spec is not None and pilo_objs and all_plan_courses_for_cmap:
+        for cm in MappingPILOsWithCourse.objects.filter(
+            learning_outcomes_linking_id__program_specification_id=spec,
+            course_id__in=[c.pk for c in all_plan_courses_for_cmap],
+            pilo_id__in=[p.pk for p in pilo_objs],
+            course__isnull=False,
+            pilo__isnull=False,
+        ):
+            cmap_lookup[(cm.course_id, cm.pilo_id)] = normalize_coverage_code(cm.level)
+    curriculum_map_rows = [
+        {
+            "course_code": c.course_code,
+            "course_name": (c.arabic_name or c.course_name) if is_arabic else (c.english_name or c.course_name),
+            "is_option": c.elective_mode == Course.ElectiveMode.ELECTIVE_OPTION,
+            "cells": [cmap_lookup.get((c.pk, p.pk), "") for p in pilo_objs],
+        }
+        for c in all_plan_courses_for_cmap
+    ]
+
     return {
         **ssot_ctx,
         "ssot_logo_b64": logo_b64,
@@ -760,6 +890,10 @@ def get_bilingual_caqa_context(program_id=None, is_arabic=False, is_pdf=False):
         "pilos": pilos,
         "teaching_strats": teaching_strats,
         "assessment_strats": assessment_strats,
+        "pilo_strategy_matrix": pilo_strategy_matrix,
+        "po_pilo_matrix": po_pilo_matrix,
+        "ga_pilo_matrix": ga_pilo_matrix,
+        "curriculum_map_rows": curriculum_map_rows,
         "policies": policies,
         "grading_scales": grading_scales,
         "effective_passing_grade": effective_passing_grade,
@@ -777,9 +911,10 @@ def get_bilingual_caqa_context(program_id=None, is_arabic=False, is_pdf=False):
         "total_structure_hours": total_structure_hours,
         "semesters_data": semesters_data,
         "elective_groups": elective_groups,
+        "elective_groups_total": plan_ctx["elective_groups_total"],
         "logo_b64": logo_b64,
         "calligraphy_b64": calligraphy_b64,
-        "signature_prepared_by": prepared_by_text,
+        **resolve_spec_signatories(spec=spec, program=program),
         "qa_center_name": qa_center_name,
         "is_arabic_template": is_arabic,
         "is_pdf": is_pdf,
@@ -789,7 +924,10 @@ def get_bilingual_caqa_context(program_id=None, is_arabic=False, is_pdf=False):
 @login_required
 def program_specification_view(request, program_id=None):
     """معاينة وثيقة توصيف البرنامج الأكاديمي (القالب الإنجليزي CAQA T3)."""
-    context = get_bilingual_caqa_context(program_id=program_id, is_arabic=False, is_pdf=False)
+    program = _get_accessible_program_or_404(request.user, program_id)
+    context = get_bilingual_caqa_context(
+        program_id=program.pk, is_arabic=False, is_pdf=False, program=program
+    )
     context["auto_print"] = request.GET.get("print") == "1"
     return render(request, "academic_structure/program_specification.html", context)
 
@@ -797,7 +935,10 @@ def program_specification_view(request, program_id=None):
 @login_required
 def program_specification_ar_view(request, program_id=None):
     """معاينة وثيقة توصيف البرنامج الأكاديمي (القالب العربي CAQA T3)."""
-    context = get_bilingual_caqa_context(program_id=program_id, is_arabic=True, is_pdf=False)
+    program = _get_accessible_program_or_404(request.user, program_id)
+    context = get_bilingual_caqa_context(
+        program_id=program.pk, is_arabic=True, is_pdf=False, program=program
+    )
     context["auto_print"] = request.GET.get("print") == "1"
     return render(request, "academic_structure/program_specification_ar.html", context)
 
@@ -805,7 +946,10 @@ def program_specification_ar_view(request, program_id=None):
 @login_required
 def program_print_view(request, program_id=None):
     """فتح نافذة الطباعة المباشرة للقالب الإنجليزي CAQA T3."""
-    context = get_bilingual_caqa_context(program_id=program_id, is_arabic=False, is_pdf=False)
+    program = _get_accessible_program_or_404(request.user, program_id)
+    context = get_bilingual_caqa_context(
+        program_id=program.pk, is_arabic=False, is_pdf=False, program=program
+    )
     context["auto_print"] = True
     return render(request, "academic_structure/program_specification.html", context)
 
@@ -813,7 +957,10 @@ def program_print_view(request, program_id=None):
 @login_required
 def program_print_ar_view(request, program_id=None):
     """فتح نافذة الطباعة المباشرة للقالب العربي CAQA T3."""
-    context = get_bilingual_caqa_context(program_id=program_id, is_arabic=True, is_pdf=False)
+    program = _get_accessible_program_or_404(request.user, program_id)
+    context = get_bilingual_caqa_context(
+        program_id=program.pk, is_arabic=True, is_pdf=False, program=program
+    )
     context["auto_print"] = True
     return render(request, "academic_structure/program_specification_ar.html", context)
 
@@ -821,12 +968,14 @@ def program_print_ar_view(request, program_id=None):
 @login_required
 def generate_program_pdf_view(request, program_id=None):
     """تصدير وتحميل ملف PDF مباشر لوثيقة توصيف البرنامج (القالب الإنجليزي CAQA T3)."""
-    context = get_bilingual_caqa_context(program_id=program_id, is_arabic=False, is_pdf=True)
+    program = _get_accessible_program_or_404(request.user, program_id)
+    context = get_bilingual_caqa_context(
+        program_id=program.pk, is_arabic=False, is_pdf=True, program=program
+    )
     html_string = render_to_string(
         "academic_structure/program_specification.html", context=context, request=request
     )
     pdf_bytes = render_html_to_pdf(html_string)
-    program = context["program"]
     code = program.program_code or "Program"
     disposition = "inline" if request.GET.get("inline") == "1" else "attachment"
     response = HttpResponse(pdf_bytes, content_type="application/pdf")
@@ -837,12 +986,14 @@ def generate_program_pdf_view(request, program_id=None):
 @login_required
 def generate_program_ar_pdf_view(request, program_id=None):
     """تصدير وتحميل ملف PDF مباشر لوثيقة توصيف البرنامج (القالب العربي CAQA T3)."""
-    context = get_bilingual_caqa_context(program_id=program_id, is_arabic=True, is_pdf=True)
+    program = _get_accessible_program_or_404(request.user, program_id)
+    context = get_bilingual_caqa_context(
+        program_id=program.pk, is_arabic=True, is_pdf=True, program=program
+    )
     html_string = render_to_string(
         "academic_structure/program_specification_ar.html", context=context, request=request
     )
     pdf_bytes = render_html_to_pdf(html_string)
-    program = context["program"]
     code = program.program_code or "Program"
     disposition = "inline" if request.GET.get("inline") == "1" else "attachment"
     response = HttpResponse(pdf_bytes, content_type="application/pdf")
@@ -851,77 +1002,34 @@ def generate_program_ar_pdf_view(request, program_id=None):
 
 
 @login_required
-def print_program_specification(request, spec_id=None):
-    """معاينة وطباعة وثيقة توصيف البرنامج الأكاديمي الكاملة الشاملة لمصفوفات المواءمة (APP2)."""
-    if spec_id:
-        spec = get_object_or_404(
-            ProgramSpecification.objects.select_related("academic_program_id"), pk=spec_id
-        )
-    else:
-        spec = ProgramSpecification.objects.select_related("academic_program_id").first()
-        if not spec:
-            raise Http404("لا يوجد توصيف برنامج متاح للطباعة حالياً.")
-
-    context = _build_program_spec_context(spec)
-    return render(request, "program_specs/program_specification_pdf.html", context)
-
-
-@login_required
-def export_program_specification_docx(request, spec_id=None):
-    """تصدير وتحميل وثيقة توصيف البرنامج الأكاديمي الكاملة بصيغة Word (.docx)."""
-    program = None
-    spec = None
-    if spec_id:
-        spec = get_object_or_404(
-            ProgramSpecification.objects.select_related("academic_program_id"), pk=spec_id
-        )
-        program = spec.academic_program_id
-    else:
-        program = AcademicProgram.objects.first()
-        if program:
-            spec = (
-                ProgramSpecification.objects.filter(academic_program_id=program)
-                .order_by("-is_active", "-pk")
-                .first()
-            )
-
-    from academic_structure.services.program_docx import generate_program_specification_docx
-
-    docx_buffer = generate_program_specification_docx(program.id if program else None)
-    prog_code = program.program_code if program and program.program_code else "Program"
-    version_tag = f"_v{spec.version_number}" if spec else ""
-    file_name = f"Program_Specification_{prog_code}{version_tag}.docx"
-
-    response = HttpResponse(
-        docx_buffer.getvalue(),
-        content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    )
-    response["Content-Disposition"] = f'attachment; filename="{file_name}"'
-    return response
-
-
-@login_required
 def print_academic_program(request, program_id=None):
-    """معاينة وطباعة مخرجات وبيانات البرنامج الأكاديمي (APP1)."""
-    if program_id:
-        program = get_object_or_404(AcademicProgram, pk=program_id)
-    else:
-        program = AcademicProgram.objects.first()
-        if not program:
-            raise Http404("لا يوجد برنامج أكاديمي مسجل حالياً.")
+    """معاينة وطباعة بطاقة ومخرجات وخطة البرنامج الأكاديمي المعتمدة (APP1)."""
+    program = _get_accessible_program_or_404(request.user, program_id)
+    approved_spec = (
+        ProgramSpecification.objects.filter(
+            academic_program_id=program,
+            status=ApprovalStatus.APPROVED,
+        )
+        .order_by("-is_active", "-version_number", "-pk")
+        .first()
+    )
 
     dept = program.academic_unit_id
     faculty = dept.parent_unit_id if dept else None
     univ = (faculty.parent_unit_id if faculty else None) or resolve_active_university()
 
-    univ_objectives = AcademicUnitObjective.objects.filter(academic_unit_id=univ) if univ else []
-    fac_objectives = AcademicUnitObjective.objects.filter(academic_unit_id=faculty) if faculty else []
-    dept_objectives = AcademicUnitObjective.objects.filter(academic_unit_id=dept) if dept else []
+    univ_objectives = AcademicUnitObjective.objects.filter(academic_unit_id=univ).order_by("order", "pk") if univ else []
+    fac_objectives = AcademicUnitObjective.objects.filter(academic_unit_id=faculty).order_by("order", "pk") if faculty else []
+    dept_objectives = AcademicUnitObjective.objects.filter(academic_unit_id=dept).order_by("order", "pk") if dept else []
     prog_objectives = ProgramObjective.objects.filter(academic_program_id=program).order_by(
         "order", "objective_id"
     )
 
-    pilos = ProgramPILOs.objects.filter(academic_program_id=program).order_by("pilos_type", "order")
+    pilos = list(
+        ProgramPILOs.objects.filter(academic_program_id=program)
+        .prefetch_related("objectives")
+        .order_by("pilos_type", "order", "plo_code")
+    )
 
     pilos_alignment_matrix = []
     prog_objs = list(prog_objectives)
@@ -936,18 +1044,90 @@ def print_academic_program(request, program_id=None):
             }
         )
 
-    grad_attributes = GraduateAttribute.objects.filter(academic_program_id=program).order_by(
-        "order", "attribute_code"
+    grad_attributes = list(
+        GraduateAttribute.objects.filter(academic_program_id=program).order_by(
+            "order", "attribute_code"
+        )
     )
-    teaching_strategies = TeachingStrategy.objects.filter(academic_program_id=program).order_by("order")
-    assessment_strategies = AssessmentStrategy.objects.filter(academic_program_id=program).order_by(
-        "order"
+    teaching_strategies = list(
+        TeachingStrategy.objects.filter(academic_program_id=program).order_by("order", "pk")
     )
-    policies = ProgramPolicy.objects.filter(academic_program_id=program).order_by("order")
-    facilities = FacilityRequired.objects.filter(academic_program_id=program).order_by("order")
-    assessments = ProgramAssessment.objects.filter(academic_program_id=program).order_by("order")
+    assessment_strategies = list(
+        AssessmentStrategy.objects.filter(academic_program_id=program).order_by("order", "pk")
+    )
+    policies = list(
+        ProgramPolicy.objects.filter(academic_program_id=program).order_by("order", "pk")
+    )
+    facilities = list(
+        FacilityRequired.objects.filter(academic_program_id=program).order_by("order", "pk")
+    )
+    assessments = list(
+        ProgramAssessment.objects.filter(academic_program_id=program).order_by("order", "pk")
+    )
+    promising_jobs = list(
+        PromisingJob.objects.filter(academic_program_id=program).order_by("job_order", "job_title", "pk")
+    )
+
+    # GA × PILO و PILO × Strategies مقصورة على approved_spec
+    ga_pilo_map: dict[int, set[int]] = {}
+    psa_by_pilo: dict[int, PILOStrategyAlignment] = {}
+    if approved_spec is not None:
+        for gs in (
+            GraduateSpecification.objects.filter(program_specification_id=approved_spec)
+            .prefetch_related("pilos")
+        ):
+            if gs.graduate_attribute_id:
+                ga_pilo_map[gs.graduate_attribute_id] = {p.pk for p in gs.pilos.all()}
+        for psa in (
+            PILOStrategyAlignment.objects.filter(program_specification=approved_spec)
+            .prefetch_related("teaching_strategies", "assessment_strategies")
+        ):
+            if psa.pilo_id:
+                psa_by_pilo[psa.pilo_id] = psa
+
+    ga_pilo_matrix = [
+        {
+            "code": ga.attribute_code,
+            "name": ga.attribute_name,
+            "matches": [p.pk in ga_pilo_map.get(ga.pk, set()) for p in pilos],
+        }
+        for ga in grad_attributes
+    ]
+    pilo_strategy_matrix = [
+        {
+            "plo_code": p.plo_code,
+            "domain": p.domain_name,
+            "teaching": [t.teaching_strategy_name for t in psa_by_pilo[p.pk].teaching_strategies.all()]
+            if p.pk in psa_by_pilo
+            else [],
+            "assessment": [a.assessment_strategy_name for a in psa_by_pilo[p.pk].assessment_strategies.all()]
+            if p.pk in psa_by_pilo
+            else [],
+        }
+        for p in pilos
+    ]
 
     plan_context = build_study_plan_context(program, include_empty_req_rows=True)
+    all_cmap_courses = plan_context["all_plan_and_option_courses"]
+    cmap_lookup: dict[tuple[int, int], str] = {}
+    if approved_spec is not None and pilos and all_cmap_courses:
+        for cm in MappingPILOsWithCourse.objects.filter(
+            learning_outcomes_linking_id__program_specification_id=approved_spec,
+            course_id__in=[c.pk for c in all_cmap_courses],
+            pilo_id__in=[p.pk for p in pilos],
+            course__isnull=False,
+            pilo__isnull=False,
+        ):
+            cmap_lookup[(cm.course_id, cm.pilo_id)] = normalize_coverage_code(cm.level)
+    curriculum_map_rows = [
+        {
+            "course": c,
+            "is_option": c.elective_mode == Course.ElectiveMode.ELECTIVE_OPTION,
+            "cells": [cmap_lookup.get((c.pk, p.pk), "") for p in pilos],
+        }
+        for c in all_cmap_courses
+    ]
+
     ssot_ctx = _load_ssot_context()
     fallback_logo_b64, fallback_callig_b64 = _resolve_header_images_b64()
     logo_b64 = ssot_ctx.get("ssot_logo_b64") or fallback_logo_b64
@@ -957,8 +1137,13 @@ def print_academic_program(request, program_id=None):
         **ssot_ctx,
         "ssot_logo_b64": logo_b64,
         "ssot_calligraphy_b64": calligraphy_b64,
-        "academic_year": ssot_ctx.get("ssot_active_academic_year") or "",
+        "academic_year": (
+            approved_spec.academic_year
+            if approved_spec and approved_spec.academic_year
+            else (ssot_ctx.get("ssot_active_academic_year") or "")
+        ),
         "program": program,
+        "approved_spec": approved_spec,
         "dept": dept,
         "faculty": faculty,
         "univ": univ,
@@ -969,8 +1154,10 @@ def print_academic_program(request, program_id=None):
         "pilos": pilos,
         "pilos_alignment_matrix": pilos_alignment_matrix,
         "grad_attributes": grad_attributes,
+        "ga_pilo_matrix": ga_pilo_matrix,
         "teaching_strategies": teaching_strategies,
         "assessment_strategies": assessment_strategies,
+        "pilo_strategy_matrix": pilo_strategy_matrix,
         "policies": policies,
         "grading_scales": ProgramGradingScale.objects.filter(academic_program_id=program).order_by(
             "-min_score", "order", "pk"
@@ -978,6 +1165,9 @@ def print_academic_program(request, program_id=None):
         "effective_passing_grade": program.get_effective_passing_grade(),
         "facilities": facilities,
         "assessments": assessments,
+        "promising_jobs": promising_jobs,
+        "curriculum_map_rows": curriculum_map_rows,
         **plan_context,
+        **resolve_spec_signatories(spec=approved_spec, program=program),
     }
     return render(request, "academic_structure/program_outcomes_pdf.html", context)

@@ -1,7 +1,23 @@
-from django.db import models
+from decimal import Decimal, ROUND_HALF_UP
+import re
 
-from academic_structure.models import AcademicProgram, ProgramPILOs
+from django.conf import settings
+from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.db.models.signals import post_delete
+
+from academic_structure.models import AcademicProgram
 from core.models import BaseModel, VersionedDocument
+
+
+class SpecPILOsType(models.TextChoices):
+    A = "A", "A - المعرفة والفهم (Knowledge & Understanding)"
+    B = "B", "B - المهارات الذهنية والفكرية (Cognitive/Intellectual Skills)"
+    C = "C", "C - المهارات المهنية والعملية (Practical & Professional Skills)"
+    D = "D", "D - المهارات العامة والقابلة للنقل (General & Transferable Skills)"
 
 
 class ProgramSpecification(VersionedDocument):
@@ -21,11 +37,12 @@ class ProgramSpecification(VersionedDocument):
         COMPLUSORY = "complusory", "حضور إلزامي (انتظام)"
         OPTIONAL = "optional", "اختياري / منتسب"
 
+    # ربط البرنامج الأكاديمي للغلاف والترويسة والترحيل التلقائي إلى academic_structure عند الاعتماد النهائي
     academic_program_id = models.ForeignKey(
         AcademicProgram,
         on_delete=models.PROTECT,
         related_name="program_specification",
-        verbose_name="البرنامج الأكاديمي",
+        verbose_name="البرنامج الأكاديمي (للغلاف والترويسة)",
     )
 
     degree_type = models.CharField(
@@ -33,7 +50,7 @@ class ProgramSpecification(VersionedDocument):
     )
     program_type = models.CharField(
         max_length=60,
-        default="Single / Independent",
+        default="",
         null=True,
         blank=True,
         verbose_name="طبيعة البرنامج (مستقل / مشترك)",
@@ -59,6 +76,23 @@ class ProgramSpecification(VersionedDocument):
     )
     study_duration = models.CharField(
         max_length=80, null=True, blank=True, verbose_name="مدة الدراسة"
+    )
+    target_credit_hours = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+        verbose_name="إجمالي الساعات المعتمدة المستهدفة للتخرج",
+        help_text="اختياري: يُستخدم في البوابة 5 للتحقق من تطابق مجموع ساعات المقررات الموصّفة",
+    )
+    passing_grade = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="درجة النجاح الصغرى (%)",
     )
 
     promising_jobs = models.TextField(
@@ -102,6 +136,11 @@ class ProgramSpecification(VersionedDocument):
     mission = models.TextField(
         null=True, blank=True, verbose_name="رسالة البرنامج"
     )
+    annex1_rich_content = models.TextField(
+        null=True,
+        blank=True,
+        verbose_name="محتوى ملحق (1) المنسّق — معايير المحتوى العلمي لهيئة اعتماد دولية",
+    )
 
     class Meta(VersionedDocument.Meta):
         verbose_name = "وثيقة توصيف البرنامج"
@@ -117,6 +156,27 @@ class ProgramSpecification(VersionedDocument):
                 name="one_active_spec_per_program",
             ),
         ]
+
+    def compute_total_credit_hours(self) -> Decimal:
+        """حساب إجمالي الساعات المعتمدة لمقررات هذا الإصدار (دون تكرار خيارات الاختياري)."""
+        total = Decimal("0.00")
+        for cl in self.derived_courses.exclude(
+            elective_mode=CoursesLinking.ElectiveMode.ELECTIVE_OPTION
+        ):
+            ch = cl.credit_hours if cl.credit_hours is not None else cl.compute_credit_hours()
+            total += Decimal(str(ch or 0))
+        return total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    def get_effective_passing_grade(self) -> float | None:
+        """إرجاع الحد الأدنى للنجاح من حقل الوثيقة أو من سلم تقديرات هذا الإصدار."""
+        if self.passing_grade is not None:
+            return float(self.passing_grade)
+        first_pass = (
+            self.spec_grading_scales.filter(is_passing=True)
+            .order_by("min_score", "pk")
+            .first()
+        )
+        return float(first_pass.min_score) if first_pass else None
 
     def __str__(self):
         return f"{self.academic_program_id} - إصدار v{self.version_number} ({self.get_status_display()})"
@@ -144,6 +204,259 @@ class ProjectAssessmentItem(BaseModel):
         return f"{self.item_title} ({self.marks_distribution})"
 
 
+# ==============================================================================
+# التأسيس القبلي لمكونات التوصيف داخل program_specs (مرتبطة بإصدار الوثيقة)
+# ==============================================================================
+
+
+class SpecTeachingStrategy(BaseModel):
+    """استراتيجية تدريس وتعلم خاصة بإصدار وثيقة التوصيف (تُعرّف قبل المواءمة مع PILOs)."""
+
+    program_specification = models.ForeignKey(
+        ProgramSpecification,
+        on_delete=models.CASCADE,
+        related_name="spec_teaching_strategies",
+        verbose_name="وثيقة توصيف البرنامج",
+    )
+    strategy_name = models.CharField(
+        max_length=150, verbose_name="اسم استراتيجية التدريس"
+    )
+    description = models.TextField(
+        null=True, blank=True, verbose_name="وصف الاستراتيجية"
+    )
+
+    class Meta(BaseModel.Meta):
+        ordering = ["order", "pk"]
+        verbose_name = "طريقة / استراتيجية تدريس (في التوصيف)"
+        verbose_name_plural = "طرق واستراتيجيات التدريس (في التوصيف)"
+
+    @property
+    def teaching_strategy_name(self):
+        return self.strategy_name
+
+    @property
+    def teaching_strategy_description(self):
+        return self.description
+
+    def __str__(self):
+        return self.strategy_name
+
+
+class SpecAssessmentStrategy(BaseModel):
+    """طريقة / استراتيجية تقييم خاصة بإصدار وثيقة التوصيف (تُعرّف قبل المواءمة مع PILOs)."""
+
+    program_specification = models.ForeignKey(
+        ProgramSpecification,
+        on_delete=models.CASCADE,
+        related_name="spec_assessment_strategies",
+        verbose_name="وثيقة توصيف البرنامج",
+    )
+    strategy_name = models.CharField(
+        max_length=150, verbose_name="اسم طريقة / استراتيجية التقييم"
+    )
+    description = models.TextField(
+        null=True, blank=True, verbose_name="وصف الاستراتيجية"
+    )
+
+    class Meta(BaseModel.Meta):
+        ordering = ["order", "pk"]
+        verbose_name = "طريقة / استراتيجية تقييم (في التوصيف)"
+        verbose_name_plural = "طرق واستراتيجيات التقييم (في التوصيف)"
+
+    @property
+    def assessment_strategy_name(self):
+        return self.strategy_name
+
+    @property
+    def assessment_strategy_description(self):
+        return self.description
+
+    def __str__(self):
+        return self.strategy_name
+
+
+class SpecProgramPolicy(BaseModel):
+    """سياسة أو لائحة خاصة بإصدار وثيقة التوصيف (القسم 15 في قالب CAQA)."""
+
+    program_specification = models.ForeignKey(
+        ProgramSpecification,
+        on_delete=models.CASCADE,
+        related_name="spec_policies",
+        verbose_name="وثيقة توصيف البرنامج",
+    )
+    policy_title = models.CharField(max_length=150, verbose_name="عنوان السياسة")
+    policy_text = models.TextField(verbose_name="نص السياسة والضوابط")
+
+    class Meta(BaseModel.Meta):
+        ordering = ["order", "pk"]
+        verbose_name = "سياسة برنامج (في التوصيف)"
+        verbose_name_plural = "سياسات ولوائح البرنامج (في التوصيف)"
+
+    def __str__(self):
+        return self.policy_title
+
+
+class SpecGradingScale(BaseModel):
+    """سلم التقديرات والنجاح الخاص بإصدار وثيقة التوصيف (القسم 16 في قالب CAQA)."""
+
+    program_specification = models.ForeignKey(
+        ProgramSpecification,
+        on_delete=models.CASCADE,
+        related_name="spec_grading_scales",
+        verbose_name="وثيقة توصيف البرنامج",
+    )
+    grade_ar = models.CharField(max_length=80, verbose_name="التقدير بالعربية")
+    grade_en = models.CharField(
+        max_length=80, blank=True, default="", verbose_name="التقدير بالإنجليزية"
+    )
+    min_score = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="من درجة (%)",
+    )
+    max_score = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name="إلى درجة (%)",
+    )
+    is_passing = models.BooleanField(default=True, verbose_name="يُعد نجاحاً (Passing)")
+
+    class Meta(BaseModel.Meta):
+        ordering = ["-min_score", "order", "pk"]
+        verbose_name = "بند سلم التقديرات (في التوصيف)"
+        verbose_name_plural = "سلم التقديرات (في التوصيف)"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["program_specification", "grade_ar"],
+                name="unique_spec_grading_grade_ar",
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        if (
+            self.min_score is not None
+            and self.max_score is not None
+            and self.min_score > self.max_score
+        ):
+            raise ValidationError("الحد الأدنى للدرجة يجب أن يكون أقل من أو يساوي الحد الأعلى.")
+
+    @staticmethod
+    def _fmt_score(val):
+        f = float(val)
+        return str(int(f)) if f.is_integer() else f"{f:g}"
+
+    @property
+    def range_display(self):
+        return f"{self._fmt_score(self.min_score)} – {self._fmt_score(self.max_score)}"
+
+    def __str__(self):
+        return f"{self.grade_ar} ({self.range_display}%)"
+
+
+class SpecFacilityRequired(BaseModel):
+    """المرافق والتجهيزات المطلوبة لإصدار وثيقة التوصيف."""
+
+    class FacilityType(models.TextChoices):
+        CLASSROOM = "قاعة دراسية", "قاعة دراسية"
+        LAB = "معمل", "معمل / مختبر"
+        WORKSHOP = "ورشة عمل", "ورشة عمل"
+        CLINIC = "عيادة", "عيادة / مختبر سريري"
+        LIBRARY = "مكتبة", "مكتبة"
+        TRAINING_CENTER = "مركز تدريب", "مركز تدريب"
+        OTHER = "أخرى", "أخرى"
+
+    program_specification = models.ForeignKey(
+        ProgramSpecification,
+        on_delete=models.CASCADE,
+        related_name="spec_facilities",
+        verbose_name="وثيقة توصيف البرنامج",
+    )
+    facility_name = models.CharField(
+        max_length=150, verbose_name="اسم ومواصفات المرفق"
+    )
+    facility_type = models.CharField(
+        max_length=100,
+        default="",
+        null=True,
+        blank=True,
+        verbose_name="نوع المرفق",
+    )
+
+    class Meta(BaseModel.Meta):
+        ordering = ["order", "pk"]
+        verbose_name = "مرفق وتجهيز (في التوصيف)"
+        verbose_name_plural = "المرافق والتجهيزات المطلوبة (في التوصيف)"
+
+    def get_facility_type_display(self):
+        return self.facility_type or ""
+
+    def __str__(self):
+        return f"{self.facility_type} — {self.facility_name}" if self.facility_type else self.facility_name
+
+
+class SpecProgramAssessment(BaseModel):
+    """خطة تقييم البرنامج الخاصة بإصدار وثيقة التوصيف."""
+
+    class AssessmentType(models.TextChoices):
+        DEAN_AND_PROFESSORS = "العميد وأعضاء هيئة التدريس", "العميد وأعضاء هيئة التدريس"
+        LABOR_MARKET_REPS = "ممثلو سوق العمل", "ممثلو سوق العمل"
+        GRADUATES = "الخريجون", "الخريجون"
+        LAST_LEVEL_STUDENTS = "طلبة المستوى الأخير", "طلبة المستوى الأخير"
+        QA_CENTER_AND_DEPT = "مركز ضمان الجودة والقسم الأكاديمي", "مركز ضمان الجودة والقسم الأكاديمي"
+
+    class SampleType(models.TextChoices):
+        ALL = "الكل", "الكل"
+        RANDOM_SAMPLE = "عينة عشوائية", "عينة عشوائية"
+        REPRESENTATIVE = "عينة ممثلة", "عينة ممثلة"
+
+    program_specification = models.ForeignKey(
+        ProgramSpecification,
+        on_delete=models.CASCADE,
+        related_name="spec_program_assessments",
+        verbose_name="وثيقة توصيف البرنامج",
+    )
+    assessment_type = models.CharField(
+        max_length=150,
+        verbose_name="الجهة المقيمة",
+    )
+    instruments_used = models.TextField(
+        null=True, blank=True, verbose_name="أدوات التقييم المستخدمة"
+    )
+    sample = models.CharField(
+        max_length=100,
+        default="",
+        null=True,
+        blank=True,
+        verbose_name="حجم / نوع العينة",
+    )
+
+    class Meta(BaseModel.Meta):
+        ordering = ["order", "pk"]
+        verbose_name = "بند خطة تقييم البرنامج (في التوصيف)"
+        verbose_name_plural = "خطة تقييم البرنامج (في التوصيف)"
+
+    def get_assessment_type_display(self):
+        return self.assessment_type or ""
+
+    def get_sample_display(self):
+        return self.sample or ""
+
+    @property
+    def instruments_display(self):
+        return self.instruments_used or "—"
+
+    def __str__(self):
+        return f"{self.assessment_type} ({self.sample or '—'})"
+
+
+# ==============================================================================
+# البرامج والهيئات المرجعية المقارنة (الخطوة 3)
+# ==============================================================================
+
+
 class ReferenceProgram(BaseModel):
     class DegreeTypes(models.TextChoices):
         DIPLOMA = "diploma", "دبلوم"
@@ -153,9 +466,9 @@ class ReferenceProgram(BaseModel):
         DOCTORATE = "doctorate", "دكتوراه"
 
     class ReferenceTypes(models.TextChoices):
-        PROGRAMS = "programs", "برامج مقارنة (جامعات)"
-        NARS = "nars", "المعايير الوطنية المرجعية (NARS)"
-        BODIES = "bodies", "الهيئات والمعايير الدولية (ABET / ACM-IEEE)"
+        PROGRAMS = "programs", "برامج جامعية مقارنة"
+        NARS = "nars", "المعايير الأكاديمية الوطنية"
+        BODIES = "bodies", "الهيئات والجمعيات الدولية"
 
     program_specification_id = models.ForeignKey(
         ProgramSpecification,
@@ -168,6 +481,9 @@ class ReferenceProgram(BaseModel):
 
     university_name = models.CharField(
         max_length=150, null=True, blank=True, verbose_name="اسم الجامعة / المرجع"
+    )
+    program_name = models.CharField(
+        max_length=150, null=True, blank=True, verbose_name="اسم البرنامج المماثل"
     )
     faculty = models.CharField(
         max_length=150, null=True, blank=True, verbose_name="الكلية / الجهة"
@@ -258,8 +574,8 @@ class LearningOutcomes(BaseModel):
     )
     pilos_type = models.CharField(
         max_length=40,
-        choices=ProgramPILOs.PILOsType.choices,
-        default=ProgramPILOs.PILOsType.A,
+        choices=SpecPILOsType.choices,
+        default=SpecPILOsType.A,
         verbose_name="مجال المخرج",
     )
 
@@ -273,7 +589,14 @@ class LearningOutcomes(BaseModel):
         return f"{self.reference_program_id} — [{code}] {snippet}"
 
 
+# ==============================================================================
+# صياغات ومواءمات المخرجات والأهداف والسمات داخل program_specs (الخطوة 4)
+# ==============================================================================
+
+
 class LearningOutcomesLinkingMapping(BaseModel):
+    PILOsType = SpecPILOsType
+
     program_specification_id = models.ForeignKey(
         ProgramSpecification,
         null=True,
@@ -282,13 +605,14 @@ class LearningOutcomesLinkingMapping(BaseModel):
         related_name="derived_pilos",
         verbose_name="وثيقة توصيف البرنامج",
     )
+    # رابط تتبع (Traceability FK) يُملأ تلقائياً عند الترحيل المعتمد إلى academic_structure
     program_pilo = models.ForeignKey(
         "academic_structure.ProgramPILOs",
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
         related_name="app2_linkings",
-        verbose_name="مخرج التعلم في البرنامج",
+        verbose_name="مخرج التعلم في البرنامج (إرثي)",
     )
     course_id = models.ManyToManyField(
         LearningOutcomes,
@@ -301,8 +625,8 @@ class LearningOutcomesLinkingMapping(BaseModel):
     )
     pilos_type = models.CharField(
         max_length=40,
-        choices=ProgramPILOs.PILOsType.choices,
-        default=ProgramPILOs.PILOsType.A,
+        choices=SpecPILOsType.choices,
+        default=SpecPILOsType.A,
         verbose_name="المجال المعرفي / المهاري",
     )
     final_version = models.TextField(
@@ -317,6 +641,47 @@ class LearningOutcomesLinkingMapping(BaseModel):
     def reference_outcomes(self):
         return self.course_id
 
+    @property
+    def pilos_text(self):
+        return self.final_version or ""
+
+    @property
+    def domain_code(self):
+        val = (self.pilos_type or "").strip()
+        low = val.lower()
+        if low in ("a", "knowledge and understanding"):
+            return "A"
+        if low in ("b", "cognitive/intellectual skills"):
+            return "B"
+        if low in ("c", "practical and professional skills"):
+            return "C"
+        if low in ("d", "general and transferable skills"):
+            return "D"
+        if self.plo_code:
+            prefix = self.plo_code.strip()[:1].upper()
+            if prefix in ("A", "B", "C", "D"):
+                return prefix
+        return "A"
+
+    @property
+    def domain_name(self):
+        names = {
+            "A": "المعرفة والفهم (Knowledge & Understanding)",
+            "B": "المهارات الذهنية والفكرية (Cognitive/Intellectual Skills)",
+            "C": "المهارات المهنية والعملية (Practical & Professional Skills)",
+            "D": "المهارات العامة والقابلة للنقل (General & Transferable Skills)",
+        }
+        return names.get(self.domain_code, self.pilos_type)
+
+    def save(self, *args, **kwargs):
+        if self.plo_code:
+            prefix = self.plo_code.strip()[:1].upper()
+            if prefix in ("A", "B", "C", "D") and (
+                not self.pilos_type or self.pilos_type in ("A", "B", "C", "D")
+            ):
+                self.pilos_type = prefix
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.plo_code or ''}: {(self.final_version or '')[:60]}"
 
@@ -330,13 +695,14 @@ class ObjectivesLinkingMapping(BaseModel):
         related_name="derived_objectives",
         verbose_name="وثيقة توصيف البرنامج",
     )
+    # رابط تتبع (Traceability FK) يُملأ تلقائياً عند الترحيل المعتمد إلى academic_structure
     program_objective = models.ForeignKey(
         "academic_structure.ProgramObjective",
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
         related_name="app2_linkings",
-        verbose_name="هدف البرنامج",
+        verbose_name="هدف البرنامج (إرثي)",
     )
     learning_outcomes_linking_id = models.ManyToManyField(
         LearningOutcomesLinkingMapping,
@@ -360,12 +726,20 @@ class ObjectivesLinkingMapping(BaseModel):
         verbose_name = "مواءمة هدف البرنامج"
         verbose_name_plural = "مواءمات أهداف البرنامج (POs) مع المراجع"
 
+    @property
+    def objective_id(self):
+        return self.objective_code or f"PO{self.pk or ''}"
+
+    @property
+    def objective_text(self):
+        return self.final_objective_version or ""
+
     def __str__(self):
         return f"{self.objective_code or ''}: {self.final_objective_version[:60]}"
 
 
 class PILOStrategyAlignment(BaseModel):
-    """مواءمة مخرج التعلم (PILO) مع استراتيجيات التدريس والتقييم (القسم 12 في الوثيقة)."""
+    """مواءمة مخرج التعلم (PILO) مع استراتيجيات التدريس والتقييم داخل program_specs (القسم 12)."""
 
     program_specification = models.ForeignKey(
         ProgramSpecification,
@@ -373,13 +747,14 @@ class PILOStrategyAlignment(BaseModel):
         related_name="pilo_strategy_alignments",
         verbose_name="وثيقة توصيف البرنامج",
     )
+    # روابط تتبع (Traceability FKs) تُملأ تلقائياً عند الترحيل المعتمد إلى academic_structure
     pilo = models.ForeignKey(
         "academic_structure.ProgramPILOs",
         null=True,
         blank=True,
         on_delete=models.CASCADE,
         related_name="strategy_alignments",
-        verbose_name="مخرج التعلم المعتمد",
+        verbose_name="مخرج التعلم المعتمد (إرثي)",
     )
     pilo_linking = models.ForeignKey(
         LearningOutcomesLinkingMapping,
@@ -387,19 +762,33 @@ class PILOStrategyAlignment(BaseModel):
         blank=True,
         on_delete=models.CASCADE,
         related_name="strategy_alignments",
-        verbose_name="مواءمة مخرج التعلم في التوصيف",
+        verbose_name="مخرج التعلم في التوصيف",
     )
+    # الاستراتيجيات المعزولة داخل program_specs
+    spec_teaching_strategies = models.ManyToManyField(
+        SpecTeachingStrategy,
+        blank=True,
+        related_name="pilo_alignments",
+        verbose_name="طرق التدريس (في التوصيف)",
+    )
+    spec_assessment_strategies = models.ManyToManyField(
+        SpecAssessmentStrategy,
+        blank=True,
+        related_name="pilo_alignments",
+        verbose_name="طرق التقييم (في التوصيف)",
+    )
+    # روابط تتبع (Traceability M2M) تُحدَّث تلقائياً عند الترحيل المعتمد إلى academic_structure
     teaching_strategies = models.ManyToManyField(
         "academic_structure.TeachingStrategy",
         blank=True,
         related_name="pilo_alignments",
-        verbose_name="استراتيجيات التدريس",
+        verbose_name="استراتيجيات التدريس (إرثي)",
     )
     assessment_strategies = models.ManyToManyField(
         "academic_structure.AssessmentStrategy",
         blank=True,
         related_name="pilo_alignments",
-        verbose_name="استراتيجيات التقييم",
+        verbose_name="استراتيجيات التقييم (إرثي)",
     )
 
     class Meta(BaseModel.Meta):
@@ -421,9 +810,9 @@ class PILOStrategyAlignment(BaseModel):
 
     def __str__(self):
         code = (
-            self.pilo.plo_code
-            if self.pilo_id and self.pilo
-            else (self.pilo_linking.plo_code if self.pilo_linking_id and self.pilo_linking else "PILO")
+            self.pilo_linking.plo_code
+            if self.pilo_linking_id and self.pilo_linking
+            else (self.pilo.plo_code if self.pilo_id and self.pilo else "PILO")
         )
         return f"{self.program_specification} - {code}"
 
@@ -435,27 +824,32 @@ class GraduateSpecification(BaseModel):
         related_name="graduate_specification",
         verbose_name="وثيقة توصيف البرنامج",
     )
+    # رابط تتبع (Traceability FK) يُملأ تلقائياً عند الترحيل المعتمد إلى academic_structure
     graduate_attribute = models.ForeignKey(
         "academic_structure.GraduateAttribute",
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
         related_name="app2_specifications",
-        verbose_name="سمة الخريج في البرنامج",
+        verbose_name="سمة الخريج (إرثي)",
     )
     learning_outcomes_linking_id = models.ManyToManyField(
         LearningOutcomesLinkingMapping,
         blank=True,
         related_name="learning_outcomes_linking",
-        verbose_name="مواءمات المخرجات المشتقة",
+        verbose_name="مخرجات التعلم المرتبطة (PILOs)",
     )
+    # رابط تتبع (Traceability M2M) يُحدَّث تلقائياً عند الترحيل المعتمد إلى academic_structure
     pilos = models.ManyToManyField(
         "academic_structure.ProgramPILOs",
         blank=True,
         related_name="graduate_specifications",
-        verbose_name="مخرجات تعلم البرنامج المرتبطة",
+        verbose_name="مخرجات تعلم البرنامج (إرثي)",
     )
 
+    attribute_code = models.CharField(
+        max_length=20, blank=True, default="", verbose_name="رمز السمة (مثال: GA1)"
+    )
     title = models.CharField(max_length=150, verbose_name="عنوان مواصفة / سمة الخريج")
     description = models.TextField(null=True, blank=True, verbose_name="الوصف التفصيلي")
 
@@ -463,8 +857,17 @@ class GraduateSpecification(BaseModel):
         verbose_name = "مواصفة وسمة خريج"
         verbose_name_plural = "مواصفات وسمات الخريج ومخرجاتها"
 
+    @property
+    def attribute_name(self):
+        return self.title
+
     def __str__(self):
-        return f"{self.title}"
+        return f"{self.attribute_code} - {self.title}" if self.attribute_code else f"{self.title}"
+
+
+# ==============================================================================
+# المقررات المرجعية + المجالات العلمية + المقررات الموصّفة وخريطة المنهج (الخطوة 5)
+# ==============================================================================
 
 
 class Course(BaseModel):
@@ -498,17 +901,81 @@ class Course(BaseModel):
 
 
 class Domain(BaseModel):
-    domain_name = models.CharField(max_length=150, verbose_name="اسم المجال المعرفي المرجعي")
+    """المجال العلمي لإصدار وثيقة التوصيف (0–9، حد أقصى 10 مجالات لكل إصدار، و9 مقررات لكل مجال)."""
+
+    DOMAIN_CODE_CHOICES = [(str(i), str(i)) for i in range(10)]
+
+    program_specification = models.ForeignKey(
+        ProgramSpecification,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="spec_domains",
+        verbose_name="وثيقة توصيف البرنامج",
+    )
+    theme_code = models.CharField(
+        max_length=10,
+        choices=DOMAIN_CODE_CHOICES,
+        default="0",
+        verbose_name="رقم المجال (0-9)",
+    )
+    domain_name = models.CharField(max_length=150, verbose_name="اسم المجال العلمي")
+    order = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(10)],
+        verbose_name="الترتيب (1-10)",
+    )
 
     class Meta(BaseModel.Meta):
-        verbose_name = "مجال معرفي مرجعي"
-        verbose_name_plural = "مجالات المعرفة المرجعية"
+        ordering = ["order", "theme_code", "pk"]
+        verbose_name = "مجال علمي (في التوصيف)"
+        verbose_name_plural = "المجالات العلمية للبرنامج (في التوصيف)"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["program_specification", "theme_code"],
+                condition=models.Q(program_specification__isnull=False),
+                name="unique_spec_domain_code",
+            )
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.program_specification_id:
+            qs = Domain.objects.filter(program_specification_id=self.program_specification_id)
+            if self.pk:
+                qs = qs.exclude(pk=self.pk)
+            if qs.count() >= 10:
+                raise ValidationError(
+                    "لا يمكن إضافة أكثر من 10 مجالات علمية لكل إصدار توصيف (من 0 إلى 9 فقط)."
+                )
 
     def __str__(self):
-        return self.domain_name
+        return f"{self.theme_code} - {self.domain_name}" if self.theme_code else self.domain_name
 
 
 class CoursesLinking(BaseModel):
+    """بطاقة المقرر الدراسي الموصّف والمواءَم مع مقررات الجامعات المرجعية داخل program_specs."""
+
+    class CourseType(models.TextChoices):
+        MANDATORY = "mandatory", "إجباري"
+        ELECTIVE = "elective", "اختياري"
+
+    class CourseSource(models.TextChoices):
+        UNIVERSITY = "university", "جامعة"
+        FACULTY = "faculty", "كلية"
+        DEPARTMENT = "department", "قسم"
+        PROGRAM = "program", "برنامج"
+
+    class CourseNature(models.TextChoices):
+        COURSE = "course", "مقرر"
+        TRAINING = "training", "تدريب"
+        PROJECT = "project", "مشروع"
+
+    class ElectiveMode(models.TextChoices):
+        NOT_ELECTIVE = "not_elective", "ليس اختياري"
+        PLAN_SLOT = "plan_slot", "اختياري يظهر في الخطة الدراسية"
+        ELECTIVE_OPTION = "elective_option", "أحد خيارات المقرر الاختياري"
+
     program_specification_id = models.ForeignKey(
         ProgramSpecification,
         null=True,
@@ -521,17 +988,18 @@ class CoursesLinking(BaseModel):
         Domain,
         null=True,
         blank=True,
-        on_delete=models.PROTECT,
+        on_delete=models.SET_NULL,
         related_name="courses_linking",
-        verbose_name="المجال المعرفي المرجعي",
+        verbose_name="المجال العلمي (اختياري)",
     )
+    # روابط تتبع (Traceability FKs) تُملأ تلقائياً عند الترحيل المعتمد إلى academic_structure
     program_course = models.ForeignKey(
         "academic_structure.Course",
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
         related_name="app2_linkings",
-        verbose_name="مقرر الخطة الدراسية",
+        verbose_name="مقرر الخطة (إرثي)",
     )
     program_domain = models.ForeignKey(
         "academic_structure.Domain",
@@ -539,25 +1007,376 @@ class CoursesLinking(BaseModel):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="app2_course_linkings",
-        verbose_name="مجال المعرفة في البرنامج",
+        verbose_name="مجال البرنامج (إرثي)",
     )
 
     course_id = models.ManyToManyField(
         Course,
         blank=True,
         related_name="courses_linking_course",
-        verbose_name="المقررات المكافئة في المراجع",
+        verbose_name="المقررات المكافئة في الجامعات المرجعية",
     )
     course_code = models.CharField(
         max_length=40, null=True, blank=True, verbose_name="رمز المقرر"
     )
     final_course_name = models.CharField(
-        max_length=150, verbose_name="اسم المقرر المعتمد"
+        max_length=150, verbose_name="اسم المقرر المعتمد (بالعربية)"
+    )
+    english_name = models.CharField(
+        max_length=150, blank=True, default="", verbose_name="اسم المقرر بالإنجليزية"
+    )
+    description = models.TextField(
+        blank=True, default="", verbose_name="وصف المقرر المختصر (ملحق 17)"
+    )
+
+    course_type = models.CharField(
+        max_length=20,
+        choices=CourseType.choices,
+        default=CourseType.MANDATORY,
+        verbose_name="نوع المقرر",
+    )
+    course_source = models.CharField(
+        max_length=20,
+        choices=CourseSource.choices,
+        default=CourseSource.PROGRAM,
+        verbose_name="مصدر المقرر (ملحق 16)",
+    )
+    course_nature = models.CharField(
+        max_length=20,
+        choices=CourseNature.choices,
+        default=CourseNature.COURSE,
+        verbose_name="طبيعة المقرر",
+    )
+    elective_mode = models.CharField(
+        max_length=25,
+        choices=ElectiveMode.choices,
+        default=ElectiveMode.NOT_ELECTIVE,
+        verbose_name="وضع المقرر الاختياري",
+    )
+    parent_elective_course = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="elective_options",
+        verbose_name="المقرر الاختياري الأب في الخطة",
+    )
+
+    lecture_hours = models.PositiveSmallIntegerField(
+        default=0, verbose_name="ساعات النظري (L)"
+    )
+    practical_hours = models.PositiveSmallIntegerField(
+        default=0, verbose_name="ساعات العملي (P)"
+    )
+    tutorial_hours = models.PositiveSmallIntegerField(
+        default=0, verbose_name="ساعات التمارين (T)"
+    )
+    training_hours = models.PositiveSmallIntegerField(
+        default=0, verbose_name="ساعات التدريب"
+    )
+    credit_hours = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        blank=True,
+        validators=[MinValueValidator(0)],
+        verbose_name="الساعات المعتمدة",
+    )
+
+    level_number = models.PositiveSmallIntegerField(
+        default=1,
+        choices=[
+            (1, "1 - المستوى الأول"),
+            (2, "2 - المستوى الثاني"),
+            (3, "3 - المستوى الثالث"),
+            (4, "4 - المستوى الرابع"),
+            (5, "5 - المستوى الخامس"),
+            (6, "6 - المستوى السادس"),
+        ],
+        verbose_name="المستوى الدراسي",
+    )
+    semester_number = models.PositiveSmallIntegerField(
+        default=1,
+        choices=[
+            (1, "1 - الفصل الأول"),
+            (2, "2 - الفصل الثاني"),
+        ],
+        verbose_name="الفصل الدراسي",
+    )
+    order_in_domain = models.PositiveSmallIntegerField(
+        default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(9)],
+        verbose_name="الترتيب داخل المجال (1-9)",
+    )
+
+    pre_request = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="prerequisite_for",
+        verbose_name="المتطلب السابق (Pre-requisite)",
+    )
+    course_request = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="corequisite_for",
+        verbose_name="المتطلب المصاحب (Co-requisite)",
+    )
+
+    course_spec_url = models.CharField(
+        max_length=500,
+        null=True,
+        blank=True,
+        verbose_name="رابط تحميل توصيف المقرر (ملحق 18)",
+    )
+    course_spec_file = models.FileField(
+        upload_to="course_specs_files/",
+        null=True,
+        blank=True,
+        verbose_name="ملف توصيف المقرر (اختياري لملحق 18)",
     )
 
     class Meta(BaseModel.Meta):
-        verbose_name = "مواءمة مقرر دراسي"
-        verbose_name_plural = "مواءمات المقررات الدراسية مع المراجع"
+        ordering = ["level_number", "semester_number", "order", "course_code", "pk"]
+        verbose_name = "مقرر دراسي موصّف ومواءَم"
+        verbose_name_plural = "المقررات الدراسية الموصّفة ومواءمتها مع المراجع"
+
+    @property
+    def arabic_name(self):
+        return self.final_course_name
+
+    @property
+    def course_name(self):
+        return self.english_name or self.final_course_name or self.course_code or ""
+
+    @property
+    def domain(self):
+        return self.domain_id
+
+    @property
+    def is_elective_course(self) -> bool:
+        return self.course_type == self.CourseType.ELECTIVE or self.elective_mode in (
+            self.ElectiveMode.PLAN_SLOT,
+            self.ElectiveMode.ELECTIVE_OPTION,
+        )
+
+    @property
+    def is_plan_elective_slot(self) -> bool:
+        return self.elective_mode == self.ElectiveMode.PLAN_SLOT
+
+    @property
+    def is_elective_option(self) -> bool:
+        return self.elective_mode == self.ElectiveMode.ELECTIVE_OPTION
+
+    def compute_credit_hours(self) -> Decimal:
+        """حساب الساعات المعتمدة تلقائياً: نظري + عملي/2 + تمارين/2 + تدريب/3."""
+        lec = Decimal(self.lecture_hours or 0)
+        prac = Decimal(self.practical_hours or 0) / Decimal(2)
+        tut = Decimal(self.tutorial_hours or 0) / Decimal(2)
+        trn = Decimal(self.training_hours or 0) / Decimal(3)
+        total = lec + prac + tut + trn
+        return total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    @property
+    def credit_hours_display(self) -> str:
+        val = (
+            Decimal(str(self.credit_hours))
+            if self.credit_hours is not None
+            else self.compute_credit_hours()
+        )
+        normalized = val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        text = format(normalized, "f")
+        if "." in text:
+            text = text.rstrip("0").rstrip(".")
+        return text or "0"
+
+    @staticmethod
+    def sanitize_code_prefix(raw_prefix: str) -> str:
+        """تنظيف بادئة رمز المقرر لتقبل حروفاً إنجليزية مرنة (1–6 أحرف كبيرة)."""
+        return re.sub(r"[^A-Za-z]", "", (raw_prefix or "").strip()).upper()[:6]
+
+    def _default_code_prefix(self) -> str:
+        src = (self.english_name or "").strip()
+        clean_letters = [c.upper() for c in src if c.isascii() and c.isalpha()]
+        if len(clean_letters) >= 2:
+            return "".join(clean_letters[:2])
+        if len(clean_letters) == 1:
+            return clean_letters[0] + "X"
+        ar = (self.final_course_name or "").strip()
+        if "إنجليز" in ar or "انجليز" in ar:
+            return "EN"
+        if "عرب" in ar:
+            return "AR"
+        if "رياض" in ar:
+            return "MAT"
+        if "إسلام" in ar or "اسلام" in ar:
+            return "IS"
+        if "إدار" in ar or "ادار" in ar:
+            return "MAN"
+        if "حاسوب" in ar:
+            return "CS"
+        prog_code = ""
+        if self.program_specification_id_id and self.program_specification_id:
+            prog = getattr(self.program_specification_id, "academic_program_id", None)
+            prog_code = getattr(prog, "program_code", "") or ""
+        prog_letters = [c.upper() for c in prog_code if c.isascii() and c.isalpha()]
+        return "".join(prog_letters[:2]) if len(prog_letters) >= 2 else "IT"
+
+    @property
+    def code_prefix(self) -> str:
+        """استخراج الحروف الإنجليزية المرنة من رمز المقرر (مثل IT, MAT, MAN, AR, CS)."""
+        raw = (self.course_code or "").strip()
+        m = re.match(r"^([A-Za-z]{1,6})", raw)
+        if m:
+            return m.group(1).upper()
+        return self._default_code_prefix()
+
+    @property
+    def code_numeric_suffix(self) -> str:
+        """الجزء الرقمي الثابت المحسوب آلياً: [المستوى][الفصل][المجال أو 0 أو E][الترتيب]."""
+        lvl = str(self.level_number or 1)
+        term = str(self.semester_number or 1)
+        if self.is_plan_elective_slot:
+            dom = "E"
+        elif self.domain_id_id and self.domain_id and self.domain_id.theme_code is not None:
+            dom = str(self.domain_id.theme_code)
+        else:
+            dom = "0"
+        ord_num = str(self.order_in_domain or 1)
+        return f"{lvl}{term}{dom}{ord_num}"
+
+    def build_course_code(self, prefix: str | None = None) -> str:
+        """تركيب رمز المقرر النهائي: [حروف إنجليزية مرنة] + [الجزء الرقمي الثابت]."""
+        clean_pref = self.sanitize_code_prefix(prefix) if prefix is not None else ""
+        if not clean_pref:
+            clean_pref = self.code_prefix
+        return f"{clean_pref}{self.code_numeric_suffix}"
+
+    def generate_course_code(self) -> str:
+        """توليد رمز المقرر تلقائياً: [حروف إنجليزية مشتقة][المستوى][الفصل][المجال أو 0 أو E][الترتيب]."""
+        return f"{self._default_code_prefix()}{self.code_numeric_suffix}"
+
+    def clean(self):
+        super().clean()
+        if (
+            (self.lecture_hours or 0)
+            + (self.practical_hours or 0)
+            + (self.tutorial_hours or 0)
+            + (self.training_hours or 0)
+        ) > 0:
+            self.credit_hours = self.compute_credit_hours()
+
+        if self.domain_id_id and self.program_specification_id_id:
+            if self.domain_id.program_specification_id != self.program_specification_id_id:
+                raise ValidationError(
+                    {"domain_id": "المجال العلمي يجب أن ينتمي إلى نفس وثيقة التوصيف."}
+                )
+
+        if self.pre_request_id:
+            if self.pk and self.pre_request_id == self.pk:
+                raise ValidationError(
+                    {"pre_request": "لا يمكن أن يكون المقرر متطلباً سابقاً لنفسه."}
+                )
+            if (
+                self.program_specification_id_id
+                and self.pre_request.program_specification_id_id
+                != self.program_specification_id_id
+            ):
+                raise ValidationError(
+                    {"pre_request": "المتطلب السابق يجب أن ينتمي إلى نفس وثيقة التوصيف."}
+                )
+
+        if self.course_request_id:
+            if self.pk and self.course_request_id == self.pk:
+                raise ValidationError(
+                    {"course_request": "لا يمكن أن يكون المقرر متطلباً مصاحباً لنفسه."}
+                )
+            if (
+                self.program_specification_id_id
+                and self.course_request.program_specification_id_id
+                != self.program_specification_id_id
+            ):
+                raise ValidationError(
+                    {"course_request": "المتطلب المصاحب يجب أن ينتمي إلى نفس وثيقة التوصيف."}
+                )
+
+        if self.elective_mode == self.ElectiveMode.ELECTIVE_OPTION:
+            if not self.parent_elective_course_id:
+                raise ValidationError(
+                    {
+                        "parent_elective_course": "يجب اختيار المقرر الاختياري الأب في الخطة عند تحديد الوضع كأحد خيارات الاختياري."
+                    }
+                )
+            if self.pk and self.parent_elective_course_id == self.pk:
+                raise ValidationError(
+                    {"parent_elective_course": "لا يمكن ربط المقرر الاختياري بنفسه."}
+                )
+            if (
+                self.program_specification_id_id
+                and self.parent_elective_course.program_specification_id_id
+                != self.program_specification_id_id
+            ):
+                raise ValidationError(
+                    {
+                        "parent_elective_course": "المقرر الاختياري الأب يجب أن ينتمي إلى نفس وثيقة التوصيف."
+                    }
+                )
+            if self.parent_elective_course.elective_mode != self.ElectiveMode.PLAN_SLOT:
+                raise ValidationError(
+                    {
+                        "parent_elective_course": "المقرر الأب يجب أن يكون بوضع (اختياري يظهر في الخطة الدراسية)."
+                    }
+                )
+        else:
+            self.parent_elective_course = None
+
+        if (
+            self.domain_id_id
+            and self.elective_mode != self.ElectiveMode.PLAN_SLOT
+            and not getattr(self, "_skip_domain_cap_check", False)
+        ):
+            qs_dom = CoursesLinking.objects.filter(
+                program_specification_id=self.program_specification_id,
+                domain_id=self.domain_id_id,
+            ).exclude(elective_mode=self.ElectiveMode.PLAN_SLOT)
+            if self.pk:
+                qs_dom = qs_dom.exclude(pk=self.pk)
+            if qs_dom.count() >= 9:
+                raise ValidationError(
+                    {
+                        "domain_id": f"وصل المجال العلمي ({self.domain_id}) للحد الأقصى المسموح به (9 مقررات كحد أقصى لكل مجال)."
+                    }
+                )
+
+        if self.order_in_domain and (self.order_in_domain < 1 or self.order_in_domain > 9):
+            raise ValidationError(
+                {"order_in_domain": "الترتيب داخل المجال يجب أن يكون بين 1 و 9 كحد أقصى."}
+            )
+
+    def save(self, *args, **kwargs):
+        if self.elective_mode != self.ElectiveMode.ELECTIVE_OPTION:
+            self.parent_elective_course = None
+        if self.elective_mode in (self.ElectiveMode.PLAN_SLOT, self.ElectiveMode.ELECTIVE_OPTION):
+            self.course_type = self.CourseType.ELECTIVE
+
+        contact_sum = (
+            (self.lecture_hours or 0)
+            + (self.practical_hours or 0)
+            + (self.tutorial_hours or 0)
+            + (self.training_hours or 0)
+        )
+        if contact_sum > 0:
+            self.credit_hours = self.compute_credit_hours()
+        elif self.credit_hours is None:
+            self.credit_hours = Decimal("0.00")
+
+        if not (self.course_code or "").strip():
+            self.course_code = self.generate_course_code()
+
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.course_code or ''} — {self.final_course_name}".strip(" —")
@@ -565,9 +1384,9 @@ class CoursesLinking(BaseModel):
 
 class MappingPILOsWithCourse(BaseModel):
     class Level(models.TextChoices):
-        INTRODUCTORY = "introductory", "I — تمهيدي (Introductory)"
-        INTERMEDIATE = "intermediate", "M — متوسط (Intermediate)"
-        ADVANCED = "advanced", "A — متقدم (Advanced)"
+        INTRODUCTORY = "introductory", "I — مبتدئ (Introductory)"
+        INTERMEDIATE = "intermediate", "P — وظيفي (Practiced / Functional)"
+        ADVANCED = "advanced", "M/A — متقدم (Mastered / Advanced)"
 
     WEIGHTS = {
         Level.INTRODUCTORY: 1,
@@ -584,33 +1403,35 @@ class MappingPILOsWithCourse(BaseModel):
         3: 3,
         "I": 1,
         "M": 2,
-        "A": 3,
         "P": 2,
+        "A": 3,
+        "M/A": 3,
     }
 
     learning_outcomes_linking_id = models.ForeignKey(
         LearningOutcomesLinkingMapping,
         null=True,
         blank=True,
-        on_delete=models.PROTECT,
+        on_delete=models.CASCADE,
         related_name="mapping_learning_outcomes_linking",
-        verbose_name="مواءمة المخرج المرجعي",
+        verbose_name="مخرج التعلم في التوصيف (PILO)",
     )
     courses_linking_id = models.ForeignKey(
         CoursesLinking,
         null=True,
         blank=True,
-        on_delete=models.PROTECT,
+        on_delete=models.CASCADE,
         related_name="courses_linking",
-        verbose_name="مواءمة المقرر المرجعي",
+        verbose_name="المقرر الدراسي في التوصيف",
     )
+    # روابط تتبع (Traceability FKs) تُملأ تلقائياً عند الترحيل المعتمد للتوافق مع course_specs و academic_structure
     course = models.ForeignKey(
         "academic_structure.Course",
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
         related_name="pilo_mappings",
-        verbose_name="المقرر الدراسي",
+        verbose_name="المقرر الدراسي (إرثي)",
     )
     pilo = models.ForeignKey(
         "academic_structure.ProgramPILOs",
@@ -618,14 +1439,14 @@ class MappingPILOsWithCourse(BaseModel):
         blank=True,
         on_delete=models.SET_NULL,
         related_name="course_mappings",
-        verbose_name="مخرج التعلم للبرنامج",
+        verbose_name="مخرج التعلم (إرثي)",
     )
 
     level = models.CharField(
         max_length=20,
         choices=Level.choices,
         default=Level.INTRODUCTORY,
-        verbose_name="مستوى التغطية (I / M / A)",
+        verbose_name="مستوى التغطية (I / P / M/A)",
     )
 
     @property
@@ -645,6 +1466,203 @@ class MappingPILOsWithCourse(BaseModel):
         verbose_name_plural = "خريطة المنهج الشاملة (المقررات × PILOs)"
 
     def __str__(self):
-        c_code = self.course.course_code if self.course else (self.courses_linking_id.course_code if self.courses_linking_id else "")
-        p_code = self.pilo.plo_code if self.pilo else (self.learning_outcomes_linking_id.plo_code if self.learning_outcomes_linking_id else "")
+        c_code = (
+            self.courses_linking_id.course_code
+            if self.courses_linking_id_id and self.courses_linking_id
+            else (self.course.course_code if self.course_id and self.course else "")
+        )
+        p_code = (
+            self.learning_outcomes_linking_id.plo_code
+            if self.learning_outcomes_linking_id_id and self.learning_outcomes_linking_id
+            else (self.pilo.plo_code if self.pilo_id and self.pilo else "")
+        )
         return f"{c_code} × {p_code} ({self.get_level_display()})"
+
+
+# ==============================================================================
+# ملاحظات وتقييم المراجع الأكاديمي على أي سجل في التوصيف (GenericForeignKey)
+# ==============================================================================
+
+
+class ReviewerNote(BaseModel):
+    """
+    كلاس ملاحظات المراجع الأكاديمي على أي سجل داخل وثيقة توصيف البرنامج:
+    - يعتمد على Django ContentTypes (GenericForeignKey) لربط الملاحظة بأي كلاس/مودل (content_type)
+      وأي سجل بداخله (object_id) في المشروع دون الحاجة لتكرار مفاتيح أجنبية.
+    - يتضمن معايير المراجعة الثلاثة: الوضوح، المناسبة، قابلية القياس (القيمة الافتراضية لأول خيار، مع إتاحة null).
+    """
+
+    class ClarityChoice(models.TextChoices):
+        CLEAR = "clear", "واضح"
+        UNCLEAR = "unclear", "غير واضح"
+
+    class AppropriatenessChoice(models.TextChoices):
+        APPROPRIATE = "appropriate", "مناسب"
+        INAPPROPRIATE = "inappropriate", "غير مناسب"
+
+    class MeasurabilityChoice(models.TextChoices):
+        REALISTIC = "realistic", "واقعي"
+        UNREALISTIC = "unrealistic", "غير واقعي"
+
+    program_specification = models.ForeignKey(
+        ProgramSpecification,
+        on_delete=models.CASCADE,
+        related_name="reviewer_notes",
+        verbose_name="وثيقة توصيف البرنامج",
+    )
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="spec_reviewer_notes",
+        verbose_name="حساب المراجع",
+    )
+    reviewer_staff = models.ForeignKey(
+        "core.AcademicStaff",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="spec_reviewer_notes",
+        verbose_name="المراجع الأكاديمي",
+    )
+
+    content_type = models.ForeignKey(
+        ContentType,
+        on_delete=models.CASCADE,
+        verbose_name="المودل / الكلاس",
+    )
+    object_id = models.PositiveIntegerField(verbose_name="معرّف العنصر")
+    content_object = GenericForeignKey("content_type", "object_id")
+
+    clarity = models.CharField(
+        max_length=20,
+        choices=ClarityChoice.choices,
+        default=ClarityChoice.CLEAR,
+        null=True,
+        blank=True,
+        verbose_name="الوضوح",
+    )
+    appropriateness = models.CharField(
+        max_length=20,
+        choices=AppropriatenessChoice.choices,
+        default=AppropriatenessChoice.APPROPRIATE,
+        null=True,
+        blank=True,
+        verbose_name="المناسبة",
+    )
+    measurability = models.CharField(
+        max_length=20,
+        choices=MeasurabilityChoice.choices,
+        default=MeasurabilityChoice.REALISTIC,
+        null=True,
+        blank=True,
+        verbose_name="قابلية القياس",
+    )
+    note_text = models.TextField(blank=True, default="", verbose_name="نص الملاحظة")
+
+    is_resolved = models.BooleanField(default=False, verbose_name="تمت المعالجة")
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="resolved_spec_reviewer_notes",
+        verbose_name="عُولجت بواسطة",
+    )
+    resolved_at = models.DateTimeField(
+        null=True, blank=True, verbose_name="تاريخ المعالجة"
+    )
+
+    class Meta(BaseModel.Meta):
+        ordering = ["-updated", "-pk"]
+        verbose_name = "ملاحظة وتقييم مراجع"
+        verbose_name_plural = "ملاحظات وتقييمات المراجع على التوصيف"
+        constraints = [  # noqa: RUF012
+            models.UniqueConstraint(
+                fields=["program_specification", "content_type", "object_id"],
+                name="unique_reviewer_note_per_spec_record",
+            )
+        ]
+        indexes = [  # noqa: RUF012
+            models.Index(fields=["program_specification", "content_type", "object_id"]),
+        ]
+
+    @property
+    def has_negative_criterion(self) -> bool:
+        return (
+            self.clarity == self.ClarityChoice.UNCLEAR
+            or self.appropriateness == self.AppropriatenessChoice.INAPPROPRIATE
+            or self.measurability == self.MeasurabilityChoice.UNREALISTIC
+        )
+
+    @property
+    def negative_criteria_labels(self) -> list[str]:
+        labels: list[str] = []
+        if self.clarity == self.ClarityChoice.UNCLEAR:
+            labels.append("غير واضح")
+        if self.appropriateness == self.AppropriatenessChoice.INAPPROPRIATE:
+            labels.append("غير مناسب")
+        if self.measurability == self.MeasurabilityChoice.UNREALISTIC:
+            labels.append("غير واقعي")
+        return labels
+
+    @property
+    def has_open_issue(self) -> bool:
+        """يُعد السجل بحاجة لتعديل إذا حمل معياراً سلبياً أو ملاحظة نصية ولم يُغلق بعد."""
+        return (self.has_negative_criterion or bool((self.note_text or "").strip())) and not self.is_resolved
+
+    @property
+    def target_key(self) -> tuple[int, int]:
+        return (self.content_type_id, self.object_id)
+
+    def __str__(self):
+        return (
+            f"{self.program_specification} | "
+            f"{self.content_type.model}#{self.object_id}"
+        )
+
+
+_REVIEWABLE_MODEL_CLASSES = (
+    ProgramSpecification,
+    ProjectAssessmentItem,
+    Domain,
+    SpecTeachingStrategy,
+    SpecAssessmentStrategy,
+    SpecProgramPolicy,
+    SpecGradingScale,
+    SpecFacilityRequired,
+    SpecProgramAssessment,
+    ReferenceProgram,
+    ObjectivesLinkingMapping,
+    LearningOutcomesLinkingMapping,
+    GraduateSpecification,
+    CoursesLinking,
+)
+
+
+def cleanup_reviewer_notes_for_instance(instance, spec=None) -> int:
+    """حذف أي ملاحظات ReviewerNote مرتبطة بسجل محذوف لمنع الملاحظات اليتيمة."""
+    if instance is None or not getattr(instance, "pk", None):
+        return 0
+    try:
+        ct = ContentType.objects.get_for_model(instance.__class__)
+        qs = ReviewerNote.objects.filter(content_type=ct, object_id=instance.pk)
+        if spec is not None:
+            qs = qs.filter(program_specification=spec)
+        deleted_count, _ = qs.delete()
+        return deleted_count
+    except Exception:
+        return 0
+
+
+def _on_reviewable_model_deleted(sender, instance, **kwargs):
+    cleanup_reviewer_notes_for_instance(instance)
+
+
+for _reviewable_cls in _REVIEWABLE_MODEL_CLASSES:
+    post_delete.connect(
+        _on_reviewable_model_deleted,
+        sender=_reviewable_cls,
+        dispatch_uid=f"aqmas_cleanup_reviewer_notes_{_reviewable_cls._meta.model_name}",
+    )

@@ -7,6 +7,8 @@ from django.urls import reverse
 
 from core.models import InstitutionProfile
 
+STATIC_VER = "20261208"
+
 
 def resolve_active_university():
     """استرجاع كائن الجامعة الفعلية من قاعدة البيانات وفق مصدر الحقيقة الواحد (SSOT)."""
@@ -203,6 +205,7 @@ def get_ssot_context() -> dict:
         "aqmas_university_logo_url": uni_logo_url,
         "aqmas_ministry_logo_url": ministry_logo_url,
         # مفاتيح التوافق مع القوالب السابقة
+        "static_ver": STATIC_VER,
         "actor_home_url": admin_home_url,
         "aqmas_university": aqmas_university,
         "aqmas_university_name": ssot_university_ar,
@@ -212,5 +215,59 @@ def get_ssot_context() -> dict:
 
 
 def aqmas_user_context(request=None):
-    """يوفر بيانات الهوية المؤسسية المركزية (SSOT) لجميع قوالب النظام."""
-    return get_ssot_context()
+    """يوفر بيانات الهوية المؤسسية المركزية (SSOT) وملف دور المستخدم وعدادات المراجعة والاعتماد."""
+    ctx = get_ssot_context()
+    user = getattr(request, "user", None) if request is not None else None
+    if user is not None and getattr(user, "is_authenticated", False):
+        try:
+            from core.models import ApprovalStatus, WorkflowNotification
+            from program_specs.services.workflow_permissions import (
+                get_accessible_specs_qs,
+                get_user_role_profile,
+            )
+
+            role_prof = get_user_role_profile(user)
+            ctx["aq_role"] = role_prof
+            ctx["actor_home_url"] = role_prof["home_url"]
+            accessible_specs = get_accessible_specs_qs(user)
+            ctx["aq_pending_review_count"] = (
+                accessible_specs.filter(
+                    status__in=[ApprovalStatus.SUBMITTED_TO_HOD, ApprovalStatus.UNDER_REVIEW]
+                ).count()
+                if role_prof["can_reviewer"]
+                else 0
+            )
+            ctx["aq_pending_qa_count"] = (
+                accessible_specs.filter(
+                    status__in=[
+                        ApprovalStatus.SUBMITTED_TO_QA_OFFICER,
+                        ApprovalStatus.SUBMITTED_TO_QA_DEAN,
+                    ]
+                ).count()
+                if role_prof["can_qa"]
+                else 0
+            )
+            staff_obj = role_prof.get("staff")
+            if staff_obj is not None:
+                unread_qs = WorkflowNotification.objects.filter(
+                    recipient=staff_obj,
+                    is_read=False,
+                ).select_related("sender", "program_spec").order_by("-created", "-pk")
+                ctx["aq_unread_notifications_count"] = unread_qs.count()
+                ctx["aq_unread_notifications"] = list(unread_qs[:5])
+            else:
+                ctx["aq_unread_notifications_count"] = 0
+                ctx["aq_unread_notifications"] = []
+        except Exception:
+            ctx["aq_role"] = None
+            ctx["aq_pending_review_count"] = 0
+            ctx["aq_pending_qa_count"] = 0
+            ctx["aq_unread_notifications_count"] = 0
+            ctx["aq_unread_notifications"] = []
+    else:
+        ctx["aq_role"] = None
+        ctx["aq_pending_review_count"] = 0
+        ctx["aq_pending_qa_count"] = 0
+        ctx["aq_unread_notifications_count"] = 0
+        ctx["aq_unread_notifications"] = []
+    return ctx

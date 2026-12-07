@@ -1,0 +1,123 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}بوابة المراجع الأكاديمي — {{ ssot_university_ar|default:"نظام الجودة والاعتماد" }}{% endblock %}
+
+{% block content %}
+<div class="aq-page-bar">
+    <div class="aq-page-bar-title">
+        <h1>لوحة المراجع الأكاديمي</h1>
+        <div class="aq-stat-strip">
+            <span class="aq-stat-chip is-gold">بانتظار المراجعة: <strong>{{ stats.pending_count }}</strong></span>
+            <span class="aq-stat-chip">السجل السابق: <strong>{{ stats.history_count }}</strong></span>
+        </div>
+    </div>
+    <span class="aq-badge aq-badge-navy">وضع المراجعة (للقراءة فقط)</span>
+</div>
+
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>1. وثائق توصيف البرامج الواردة للمراجعة</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="الوثائق المرسلة من الموصّف بانتظار المراجعة الأكاديمية وتقييم البنود وفق معايير الوضوح والمناسبة وقابلية القياس.">i</span>
+        </div>
+        <span class="aq-badge aq-badge-warning">{{ stats.pending_count }} وثيقة</span>
+    </div>
+
+    {% if pending_cards %}
+    <div class="aq-programs-grid">
+        {% for item in pending_cards %}
+        <article class="aq-prog-card">
+            <div>
+                <div class="aq-prog-card-head">
+                    <div class="aq-prog-card-title">
+                        <span class="aq-code-tag">{{ item.program.program_code }}</span>
+                        <h2>{{ item.program.program_name }}</h2>
+                    </div>
+                    <span class="aq-badge aq-badge-warning">الإصدار {{ item.spec.version_number }} · {{ item.spec.get_status_display }}</span>
+                </div>
+
+                <div class="aq-prog-meta">
+                    {% if item.faculty %}<span>{{ item.faculty.arabic_name }}</span>{% endif %}
+                    {% if item.department %}<span>· {{ item.department.arabic_name }}</span>{% endif %}
+                    <span>· {{ item.courses_count }} مقرر ({{ item.credits|floatformat:"-2" }} س.م)</span>
+                </div>
+
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+                    <span class="aq-badge {% if item.audit.summary.is_all_passed %}aq-badge-success{% else %}aq-badge-warning{% endif %}">
+                        معايير الجودة: {{ item.audit.summary.passed_count }}/5
+                    </span>
+                    <span class="aq-badge aq-badge-navy">
+                        مقيّمة: {{ item.review.total_evaluated }}
+                    </span>
+                    {% if item.review.open_negative_count > 0 %}
+                    <span class="aq-badge aq-badge-danger">
+                        ملاحظات سلبية: {{ item.review.open_negative_count }}
+                    </span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="aq-prog-actions">
+                <a href="{% url 'program_specs:reviewer_spec_detail' item.spec.pk %}" class="aq-btn aq-btn-primary aq-btn-sm aq-btn-block">
+                    بدء المراجعة والتقييم &larr;
+                </a>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="aq-empty-state" style="padding:32px 16px;">
+        لا توجد وثائق توصيف بانتظار المراجعة حالياً.
+    </div>
+    {% endif %}
+</section>
+
+{% if history_cards %}
+<section class="aq-card">
+    <div class="aq-card-head">
+        <h2>2. سجل الوثائق التي تمت مراجعتها أو إرجاعها</h2>
+        <span class="aq-badge aq-badge-navy">{{ stats.history_count }}</span>
+    </div>
+    <div class="aq-matrix-wrap">
+        <table class="aq-matrix-table">
+            <thead>
+                <tr>
+                    <th style="text-align:right;">البرنامج</th>
+                    <th style="width:90px;">الإصدار</th>
+                    <th style="width:170px;">الحالة الحالية</th>
+                    <th style="width:140px;">الملاحظات</th>
+                    <th style="width:130px;">إجراء</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in history_cards %}
+                <tr>
+                    <td>
+                        <span class="aq-code-tag">{{ item.program.program_code }}</span>
+                        <strong style="margin-right:6px;">{{ item.program.program_name }}</strong>
+                    </td>
+                    <td style="text-align:center;">v{{ item.spec.version_number }}</td>
+                    <td style="text-align:center;">
+                        <span class="aq-badge {% if item.spec.status == 'approved' %}aq-badge-success{% elif item.spec.status == 'returned_hod' or item.spec.status == 'returned_qa' or item.spec.status == 'returned_dean' or item.spec.status == 'returned' %}aq-badge-danger{% else %}aq-badge-navy{% endif %}">
+                            {{ item.spec.get_status_display }}
+                        </span>
+                    </td>
+                    <td style="text-align:center;">
+                        <span class="aq-badge aq-badge-navy">{{ item.review.total_evaluated }} تقييم</span>
+                    </td>
+                    <td style="text-align:center;">
+                        <div style="display:flex; gap:5px; justify-content:center; flex-wrap:wrap;">
+                            <a href="{% url 'program_specs:reviewer_spec_detail' item.spec.pk %}" class="aq-btn aq-btn-outline aq-btn-sm">عرض المراجعة</a>
+                            {% if item.spec.status == 'approved' %}
+                            <a href="{% url 'academic_structure:program_setup' item.program.pk %}" class="aq-btn aq-btn-success aq-btn-sm">السجل المعتمد</a>
+                            {% endif %}
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+{% endblock %}

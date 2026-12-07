@@ -6,8 +6,17 @@ from django.contrib.auth import authenticate, login, logout
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 
 from core.context_processors import get_ssot_context
+from program_specs.services.workflow_permissions import get_user_role_profile
+
+
+def _default_home_for_user(user) -> str:
+    try:
+        return get_user_role_profile(user)["home_url"]
+    except Exception:
+        return reverse("program_specs:dashboard")
 
 
 def aqmas_login_view(request):
@@ -21,7 +30,7 @@ def aqmas_login_view(request):
         next_url = ""
 
     if request.user.is_authenticated:
-        return redirect(next_url or reverse("academic_structure:programs_hub"))
+        return redirect(next_url or _default_home_for_user(request.user))
 
     error_message = ""
     username_val = ""
@@ -35,7 +44,7 @@ def aqmas_login_view(request):
             user = authenticate(request, username=username_val, password=password_val)
             if user is not None and user.is_active:
                 login(request, user)
-                return redirect(next_url or reverse("academic_structure:programs_hub"))
+                return redirect(next_url or _default_home_for_user(user))
             error_message = "بيانات الدخول غير صحيحة، يرجى التأكد من اسم المستخدم وكلمة المرور."
 
     context = get_ssot_context()
@@ -49,7 +58,8 @@ def aqmas_login_view(request):
     return render(request, "core/login.html", context)
 
 
+@require_POST
 def aqmas_logout_view(request):
-    """تسجيل الخروج الآمن والعودة لشاشة الدخول الرسمية."""
+    """تسجيل الخروج الآمن عبر POST فقط والعودة لشاشة الدخول الرسمية."""
     logout(request)
     return redirect("aqmas_login")

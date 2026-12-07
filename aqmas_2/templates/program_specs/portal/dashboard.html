@@ -1,133 +1,264 @@
 {% extends "core/base_portal.html" %}
 
-{% block title %}بوابة توصيف البرامج الأكاديمية — {{ ssot_university_ar|default:"AQMAS" }}{% endblock %}
+{% block title %}البرامج الأكاديمية — {{ ssot_university_ar|default:"نظام الجودة والاعتماد" }}{% endblock %}
 
 {% block content %}
-<section class="aq-card" style="background: linear-gradient(135deg, #0f2942, #1b4472); color:#ffffff; border:none;">
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap;">
-        <div style="max-width:760px;">
-            <span class="aq-pill-gold" style="margin-bottom:8px;">{{ ssot_council_ar }}</span>
-            <h1 style="color:#ffffff; font-size:25px; margin-bottom:8px;">بوابة إعداد ومواءمة وثائق توصيف البرامج الأكاديمية</h1>
-            <p style="color:#dbeafe; margin:0; font-size:15.5px;">
-                اختر البرنامج الأكاديمي من القائمة أدناه لمتابعة إعداد وثيقة التوصيف، مقارنة الجامعات المرجعية،
-                تعبئة خريطة المنهج التفاعلية بالنقرة الواحدة، وتصدير الوثيقة والملاحق الـ 19 الرسمية.
-            </p>
-        </div>
-        <div style="display:flex; gap:14px; flex-wrap:wrap;">
-            <div style="background:rgba(255,255,255,0.12); padding:14px 20px; border-radius:12px; text-align:center; min-width:120px;">
-                <div style="font-size:26px; font-weight:800;">{{ stats.programs_count }}</div>
-                <div style="font-size:13px; color:#cbd5e1;">برنامج أكاديمي</div>
-            </div>
-            <div style="background:rgba(255,255,255,0.12); padding:14px 20px; border-radius:12px; text-align:center; min-width:120px;">
-                <div style="font-size:26px; font-weight:800;">{{ stats.specs_count }}</div>
-                <div style="font-size:13px; color:#cbd5e1;">وثيقة توصيف</div>
-            </div>
-            <div style="background:rgba(16,185,129,0.22); border:1px solid rgba(110,231,183,0.4); padding:14px 20px; border-radius:12px; text-align:center; min-width:120px;">
-                <div style="font-size:26px; font-weight:800; color:#a7f3d0;">{{ stats.approved_count }}</div>
-                <div style="font-size:13px; color:#d1fae5;">معتمدة ومُرحّلة</div>
-            </div>
+<div class="aq-page-bar">
+    <div class="aq-page-bar-title">
+        <h1>وثائق توصيف البرامج الأكاديمية</h1>
+        <div class="aq-stat-strip">
+            <span class="aq-stat-chip">البرامج: <strong>{{ stats.programs_count }}</strong></span>
+            <span class="aq-stat-chip">الوثائق: <strong>{{ stats.specs_count }}</strong></span>
+            <span class="aq-stat-chip is-emerald">المعتمدة: <strong>{{ stats.approved_count }}</strong></span>
         </div>
     </div>
-</section>
 
-{% if not program_cards %}
-<section class="aq-card" style="text-align:center; padding:48px 24px;">
-    <h2>لا توجد برامج أكاديمية مسجّلة بعد</h2>
-    <p style="color:var(--aq-muted); max-width:520px; margin:0 auto 20px;">
-        يرجى تأسيس البرنامج الأكاديمي وخطته الدراسية أولاً عبر لوحة الإدارة ثم العودة إلى هنا لبدء معالج التوصيف.
-    </p>
-    {% if request.user.is_staff %}
-    <a href="{% url 'admin:academic_structure_academicprogram_add' %}" class="aq-btn aq-btn-primary">إضافة برنامج أكاديمي جديد</a>
+    {% if aq_role.is_manager %}
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a href="{% url 'system_admin:dashboard' %}?tab=programs" class="aq-btn aq-btn-primary">
+            + برنامج أكاديمي جديد
+        </a>
+        <a href="{% url 'system_admin:dashboard' %}?tab=hierarchy" class="aq-btn aq-btn-outline aq-btn-sm">إدارة الهيكل والإسناد</a>
+    </div>
+    {% endif %}
+</div>
+
+{% if aq_role and not aq_role.is_manager %}
+<div class="aq-scope-banner">
+    <div>
+        <strong>نطاق العمل المخصص لك:</strong>
+        <span>{{ aq_role.scope_label }}</span>
+        <span style="color:var(--aq-muted); margin-right:6px;">— تظهر هنا فقط البرامج الأكاديمية التابعة لوحدتك أو المسندة إليك من مدير النظام.</span>
+    </div>
+</div>
+{% endif %}
+
+{% if program_cards %}
+<div class="aq-programs-grid">
+    {% for item in program_cards %}
+    <article class="aq-prog-card">
+        <div>
+            <div class="aq-prog-card-head">
+                <div class="aq-prog-card-title">
+                    <span class="aq-code-tag">{{ item.program.program_code }}</span>
+                    <h2>{{ item.program.program_name }}</h2>
+                </div>
+                {% if item.primary_spec %}
+                <span class="aq-badge {% if item.primary_spec.status == 'approved' %}aq-badge-success{% elif item.primary_spec.status == 'returned_hod' or item.primary_spec.status == 'returned_qa' or item.primary_spec.status == 'returned_dean' or item.primary_spec.status == 'returned' %}aq-badge-danger{% elif item.primary_spec.status == 'submitted_hod' or item.primary_spec.status == 'submitted_qa' or item.primary_spec.status == 'submitted_dean' or item.primary_spec.status == 'under_review' or item.primary_spec.status == 'archived' %}aq-badge-navy{% else %}aq-badge-warning{% endif %}">
+                    الإصدار {{ item.primary_spec.version_number }} · {{ item.primary_spec.get_status_display }}
+                </span>
+                {% else %}
+                <span class="aq-badge aq-badge-navy">بدون وثيقة</span>
+                {% endif %}
+            </div>
+
+            <div class="aq-prog-meta">
+                {% if item.faculty %}<span>{{ item.faculty.arabic_name }}</span>{% endif %}
+                {% if item.department %}<span>· {{ item.department.arabic_name }}</span>{% endif %}
+                <span>· {{ item.program.degree_awarded }}</span>
+                {% if item.primary_spec %}
+                <span>· {{ item.spec_courses_count }} مقرر ({{ item.spec_credits|floatformat:"-2" }} س.م)</span>
+                {% endif %}
+                {% if item.review_summary and item.review_summary.open_issues_count > 0 %}
+                <span class="aq-badge aq-badge-danger" style="margin-right:4px;">{{ item.review_summary.open_issues_count }} ملاحظة مراجعة</span>
+                {% endif %}
+            </div>
+
+            {% if item.workflow %}
+            <div style="margin-top:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; font-weight:700; color:var(--aq-ink-soft);">
+                    <span>مراحل الإعداد: {{ item.workflow.completed_count }} من 6</span>
+                    <span style="color:{% if item.audit.summary.is_all_passed %}var(--aq-emerald-700){% else %}var(--aq-navy-800){% endif %};">
+                        الجودة {{ item.audit.summary.completion_percent }}%
+                    </span>
+                </div>
+                <div class="aq-stage-bar" tabindex="0" data-tip="مكتمل {{ item.workflow.completed_count }} من 6 مراحل؛ المرحلة النشطة الحالية: {{ item.resume_step }}.">
+                    {% for st in item.workflow.ordered %}
+                    <span class="aq-stage-seg {% if st.done %}is-done{% elif st.num == item.resume_step %}is-current{% endif %}"></span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <div>
+            <div class="aq-prog-actions">
+                {% if item.primary_spec %}
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <a href="{% url 'program_specs:wizard_step' item.primary_spec.pk item.resume_step %}" class="aq-btn aq-btn-primary aq-btn-sm">
+                        متابعة الإعداد &larr;
+                    </a>
+                    {% if item.export_unlocked %}
+                    <a href="{% url 'program_specs:wizard_step' item.primary_spec.pk 6 %}" class="aq-btn aq-btn-outline aq-btn-sm">
+                        الاعتماد والتصدير
+                    </a>
+                    {% endif %}
+                    {% for sp in item.all_specs %}
+                        {% if sp.status == 'approved' %}
+                            {% ifchanged item.program.pk %}
+                            <a href="{% url 'academic_structure:program_setup' item.program.pk %}" class="aq-btn aq-btn-success aq-btn-sm">
+                                السجل الرسمي المعتمد
+                            </a>
+                            {% endifchanged %}
+                        {% endif %}
+                    {% endfor %}
+                </div>
+
+                <details class="aq-menu">
+                    <summary class="aq-btn aq-btn-outline aq-btn-sm">إجراءات ▾</summary>
+                    <div class="aq-menu-panel">
+                        <form method="post" action="{% url 'program_specs:create_spec_version' item.program.pk %}" style="margin:0;" onsubmit="return confirm('إنشاء إصدار جديد مستنسخ من أحدث إصدار؟');">
+                            {% csrf_token %}
+                            <input type="hidden" name="clone_mode" value="clone">
+                            <button type="submit" class="aq-menu-item">استنساخ إلى الإصدار {% if item.next_version_number %}{{ item.next_version_number }}{% else %}{{ item.primary_spec.version_number|add:1 }}{% endif %}</button>
+                        </form>
+                        <form method="post" action="{% url 'program_specs:create_spec_version' item.program.pk %}" style="margin:0;" onsubmit="return confirm('إنشاء إصدار جديد فارغ؟');">
+                            {% csrf_token %}
+                            <input type="hidden" name="clone_mode" value="blank">
+                            <button type="submit" class="aq-menu-item">إصدار جديد فارغ</button>
+                        </form>
+                        {% if item.primary_spec.status == 'draft' %}
+                        <div class="aq-menu-sep"></div>
+                        <form method="post" action="{% url 'program_specs:delete_draft_spec' item.primary_spec.pk %}" style="margin:0;" onsubmit="return confirm('حذف مسودة الإصدار {{ item.primary_spec.version_number }} نهائياً؟');">
+                            {% csrf_token %}
+                            <button type="submit" class="aq-menu-item is-danger">حذف المسودة الحالية</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </details>
+                {% else %}
+                <form method="post" action="{% url 'program_specs:create_spec_version' item.program.pk %}" style="margin:0; width:100%;">
+                    {% csrf_token %}
+                    <input type="hidden" name="clone_mode" value="blank">
+                    <button type="submit" class="aq-btn aq-btn-success aq-btn-sm aq-btn-block">
+                        بدء إعداد وثيقة التوصيف &larr;
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+
+            {% if item.all_specs|length > 1 %}
+            <div class="aq-versions-strip">
+                <span>الإصدارات:</span>
+                {% for sp in item.all_specs %}
+                <a href="{% url 'program_specs:wizard_step' sp.pk 1 %}" class="aq-badge {% if sp.is_active %}aq-badge-success{% else %}aq-badge-navy{% endif %}">
+                    v{{ sp.version_number }}{% if sp.academic_year %} ({{ sp.academic_year }}){% endif %}
+                </a>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </article>
+    {% endfor %}
+</div>
+{% else %}
+<section class="aq-card aq-empty-state" style="padding:48px 24px;">
+    <h2 style="font-size:18px; margin-bottom:8px;">لا توجد برامج أكاديمية ضمن نطاق صلاحيتك حالياً</h2>
+    {% if aq_role.is_manager %}
+    <p style="margin:0 0 18px; color:var(--aq-muted);">ابدأ بتسجيل أول برنامج أكاديمي أو أنشئ الكليات والأقسام والبرامج من بوابة مدير النظام.</p>
+    <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+        <a href="{% url 'system_admin:dashboard' %}?tab=programs" class="aq-btn aq-btn-primary">+ إنشاء برنامج أكاديمي من بوابة الإدارة</a>
+    </div>
+    {% else %}
+    <p style="margin:0; color:var(--aq-muted);">يرجى التواصل مع مدير النظام لإسناد وحدتك الأكاديمية أو البرامج المكلف بتوصيفها.</p>
     {% endif %}
 </section>
 {% endif %}
 
-{% for item in program_cards %}
-<section class="aq-prog-card">
-    <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:20px; flex-wrap:wrap;">
-        <div style="flex:1; min-width:280px;">
-            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
-                <span class="aq-code-tag">{{ item.program.program_code }}</span>
-                <h2 style="margin:0; font-size:21px;">{{ item.program.program_name }}</h2>
-                {% if item.primary_spec %}
-                <span class="aq-badge {% if item.primary_spec.status == 'approved' %}aq-badge-success{% else %}aq-badge-warning{% endif %}">
-                    الإصدار v{{ item.primary_spec.version_number }} — {{ item.primary_spec.get_status_display }}
-                </span>
-                {% else %}
-                <span class="aq-badge aq-badge-navy">لم تبدأ وثيقة التوصيف بعد</span>
-                {% endif %}
+<!-- نافذة تسجيل برنامج أكاديمي جديد -->
+<div id="aq-create-program-modal" class="aq-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="aq-create-prog-title">
+    <div class="aq-modal">
+        <div class="aq-modal-head">
+            <div class="aq-card-title-row">
+                <h2 id="aq-create-prog-title">تسجيل برنامج أكاديمي جديد</h2>
+                <span class="aq-info-tip" tabindex="0" data-tip="يُسجَّل البرنامج تحت الكلية والقسم المختار وتُفتح له مسودة وثيقة توصيف جديدة فارغة.">i</span>
             </div>
-
-            <div class="aq-spec-meta-row" style="margin-bottom:14px;">
-                {% if item.faculty %}<span>الكلية: <strong>{{ item.faculty.arabic_name }}</strong></span>{% endif %}
-                {% if item.department %}<span>القسم: <strong>{{ item.department.arabic_name }}</strong></span>{% endif %}
-                <span>الدرجة الممنوحة: <strong>{{ item.program.degree_awarded }}</strong></span>
-                {% if item.active_plan %}
-                <span>الخطة الفعالة: <strong>{{ item.active_plan.total_credit_hours|floatformat:0 }} ساعة معتمدة</strong></span>
-                {% endif %}
-            </div>
-
-            {% if item.audit %}
-            <div style="max-width:560px; background:var(--aq-surface-alt); padding:12px 16px; border-radius:10px; border:1px solid var(--aq-border);">
-                <div style="display:flex; justify-content:space-between; font-size:13.5px; font-weight:700;">
-                    <span>اكتمال بوابات الجودة الـ 5 للبرنامج:</span>
-                    <span style="color:{% if item.audit.summary.is_all_passed %}var(--aq-emerald-700){% else %}var(--aq-navy-800){% endif %};">
-                        {{ item.audit.summary.passed_count }} / {{ item.audit.summary.total_gates }} ({{ item.audit.summary.completion_percent }}%)
-                    </span>
-                </div>
-                <div class="aq-progress-track">
-                    <div class="aq-progress-fill" style="width: {{ item.audit.summary.completion_percent }}%;"></div>
-                </div>
-            </div>
-            {% endif %}
+            <button type="button" class="aq-modal-close" data-close-modal aria-label="إغلاق">×</button>
         </div>
+        <div class="aq-modal-body">
+            <form method="post" action="{% url 'program_specs:create_program_and_spec' %}">
+                {% csrf_token %}
+                <div class="aq-grid-2">
+                    <div class="aq-field">
+                        <label class="aq-label">
+                            <span>اسم البرنامج <span class="aq-req">*</span></span>
+                        </label>
+                        <input type="text" name="program_name" class="aq-input" placeholder="اسم البرنامج..." required>
+                    </div>
+                    <div class="aq-field">
+                        <label class="aq-label">
+                            <span>رمز البرنامج <span class="aq-req">*</span></span>
+                            <span class="aq-info-tip" tabindex="0" data-tip="رمز تعريفي مختصر فريد للبرنامج بالأحرف الإنجليزية.">i</span>
+                        </label>
+                        <input type="text" name="program_code" class="aq-input" dir="ltr" placeholder="الرمز..." required>
+                    </div>
+                    <div class="aq-field">
+                        <label class="aq-label">الدرجة العلمية</label>
+                        <select name="degree_type" class="aq-select">
+                            {% for val, lbl in degree_choices %}
+                            <option value="{{ val }}">{{ lbl }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="aq-field">
+                        <label class="aq-label">العام الجامعي</label>
+                        <input type="text" name="academic_year" value="{{ default_academic_year }}" class="aq-input" dir="ltr" placeholder="العام الجامعي...">
+                    </div>
+                    <div class="aq-field">
+                        <label class="aq-label">القسم الأكاديمي</label>
+                        <select name="department_id" class="aq-select">
+                            {% for dept in departments %}
+                            <option value="{{ dept.pk }}">{{ dept.arabic_name }}{% if dept.parent_unit_id %} — {{ dept.parent_unit_id.arabic_name }}{% endif %}</option>
+                            {% endfor %}
+                            {% if not departments %}
+                            <option value="">— أدخل قسماً جديداً أدناه —</option>
+                            {% endif %}
+                        </select>
+                    </div>
+                    <div class="aq-field">
+                        <label class="aq-label">
+                            <span>أو قسم جديد</span>
+                            <span class="aq-info-tip" tabindex="0" data-tip="اتركه فارغاً لاستخدام القسم المحدد، أو اكتب اسماً لإنشاء قسم جديد.">i</span>
+                        </label>
+                        <input type="text" name="new_department_name" class="aq-input" placeholder="اسم القسم...">
+                    </div>
+                    <div class="aq-field">
+                        <label class="aq-label">الكلية</label>
+                        <select name="faculty_id" class="aq-select">
+                            {% for fac in faculties %}
+                            <option value="{{ fac.pk }}">{{ fac.arabic_name }}</option>
+                            {% endfor %}
+                            {% if not faculties %}
+                            <option value="">— أدخل كلية جديدة —</option>
+                            {% endif %}
+                        </select>
+                    </div>
+                    <div class="aq-field">
+                        <label class="aq-label">
+                            <span>أو كلية جديدة</span>
+                            <span class="aq-info-tip" tabindex="0" data-tip="اختياري: يُستخدم عند إنشاء قسم جديد ضمن كلية غير مسجلة.">i</span>
+                        </label>
+                        <input type="text" name="new_faculty_name" class="aq-input" placeholder="اسم الكلية...">
+                    </div>
+                    <div class="aq-field">
+                        <label class="aq-label">
+                            <span>الساعات المستهدفة</span>
+                            <span class="aq-info-tip" tabindex="0" data-tip="إجمالي الساعات المعتمدة المطلوبة للتخرج؛ يُستخدم للتحقق من اكتمال الخطة الدراسية.">i</span>
+                        </label>
+                        <input type="number" name="target_credit_hours" step="0.5" min="1" max="300" class="aq-input" placeholder="الساعات...">
+                    </div>
+                    <div class="aq-field">
+                        <label class="aq-label">عدد الفصول الدراسية</label>
+                        <input type="number" name="duration_semesters" min="1" max="20" class="aq-input" placeholder="عدد الفصول...">
+                    </div>
+                </div>
 
-        <div style="display:flex; flex-direction:column; gap:10px; min-width:250px;">
-            {% if item.primary_spec %}
-            <a href="{% url 'program_specs:wizard_step' item.primary_spec.pk 1 %}" class="aq-btn aq-btn-primary aq-btn-lg">
-                فتح المعالج التفاعلي للتوصيف &larr;
-            </a>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <a href="{% url 'academic_structure:program_specification_ar_detail' item.program.pk %}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm" style="flex:1;">
-                    معاينة (CAQA عربي)
-                </a>
-                <a href="{% url 'export_program_specification' item.primary_spec.pk %}" class="aq-btn aq-btn-outline aq-btn-sm" style="flex:1;">
-                    تحميل Word
-                </a>
-                <a href="{% url 'program_specs:wizard_step' item.primary_spec.pk 5 %}" class="aq-btn aq-btn-outline aq-btn-sm" style="flex:1;">
-                    الملاحق (1–19)
-                </a>
-            </div>
-            <form method="post" action="{% url 'program_specs:create_spec_version' item.program.pk %}" onsubmit="return confirm('هل ترغب بإنشاء مسودة إصدار جديد مستقل لهذا البرنامج مع نسخ بيانات الإصدار الحالي؟');">
-                {% csrf_token %}
-                <button type="submit" class="aq-btn aq-btn-outline aq-btn-sm aq-btn-block">
-                    + إنشاء إصدار تحديث جديد (v{{ item.primary_spec.version_number|add:1 }})
-                </button>
+                <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px; padding-top:14px; border-top:1px solid var(--aq-border);">
+                    <button type="button" class="aq-btn aq-btn-outline" data-close-modal>إلغاء</button>
+                    <button type="submit" class="aq-btn aq-btn-primary">إنشاء ومتابعة</button>
+                </div>
             </form>
-            {% else %}
-            <form method="post" action="{% url 'program_specs:create_spec_version' item.program.pk %}">
-                {% csrf_token %}
-                <button type="submit" class="aq-btn aq-btn-success aq-btn-lg aq-btn-block">
-                    + بدء إعداد وثيقة توصيف البرنامج (v1)
-                </button>
-            </form>
-            {% endif %}
         </div>
     </div>
-
-    {% if item.all_specs|length > 1 %}
-    <div style="margin-top:16px; padding-top:14px; border-top:1px dashed var(--aq-border);">
-        <strong style="font-size:13.5px; color:var(--aq-muted);">كافة إصدارات التوصيف لهذا البرنامج:</strong>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;">
-            {% for sp in item.all_specs %}
-            <a href="{% url 'program_specs:wizard_step' sp.pk 1 %}" class="aq-btn aq-btn-outline aq-btn-sm">
-                إصدار v{{ sp.version_number }} ({{ sp.academic_year|default:"—" }}) — {{ sp.get_status_display }}
-                {% if sp.is_active %}<span class="aq-badge aq-badge-success">نشط</span>{% endif %}
-            </a>
-            {% endfor %}
-        </div>
-    </div>
-    {% endif %}
-</section>
-{% endfor %}
+</div>
 {% endblock %}

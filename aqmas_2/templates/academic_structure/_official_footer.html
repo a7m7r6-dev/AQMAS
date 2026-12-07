@@ -3,36 +3,68 @@
 {% firstof ssot_website_url institution.website_url as footer_website %}
 {% firstof ssot_email_domain institution.email_domain as footer_email_domain %}
 {% firstof ssot_council_ar institution.accreditation_council_ar as footer_council %}
+{% firstof ssot_council_en institution.accreditation_council_en as footer_council_en %}
 {% firstof ssot_university_ar institution.university_name_ar aqmas_university_name as footer_univ_ar %}
+{% firstof ssot_university_en institution.university_name_en aqmas_university_name_en as footer_univ_en %}
 {% firstof ssot_active_academic_year institution.active_academic_year as footer_academic_year %}
-{% if footer_address or footer_phone or footer_website or footer_email_domain or footer_council %}
-<div class="official-ssot-footer" style="margin-top: 22px; padding: 10px 16px; background-color: #f8fafc; border: 1px solid #cbd5e1; border-top: 3px solid #1e3a8a; border-radius: 6px; text-align: center; direction: rtl; font-family: 'Segoe UI', 'Cairo', Tahoma, Arial, sans-serif; break-inside: avoid; page-break-inside: avoid;">
-    {% if footer_council or footer_univ_ar %}
-    <div style="font-size: 11px; font-weight: 700; color: #1e3a8a; margin-bottom: {% if footer_address or footer_phone or footer_website or footer_email_domain %}5px{% else %}0{% endif %}; line-height: 1.5;">
-        {% if footer_univ_ar %}<span>{{ footer_univ_ar }}</span>{% endif %}
-        {% if footer_univ_ar and footer_council %}<span style="color: #94a3b8; margin: 0 6px;">—</span>{% endif %}
-        {% if footer_council %}<span>{{ footer_council }}</span>{% endif %}
-        {% if footer_academic_year %}<span style="color: #64748b; font-weight: 600; margin-right: 6px;">({{ footer_academic_year }})</span>{% endif %}
-    </div>
-    {% endif %}
-    {% if footer_address or footer_phone or footer_website or footer_email_domain %}
-    <div style="font-size: 10.8px; font-weight: 600; color: #475569; line-height: 1.6;">
-        {% if footer_address %}
-            <span>العنوان الرسمي: {{ footer_address }}</span>
+{% if footer_address or footer_phone or footer_website or footer_email_domain or footer_council or footer_council_en %}
+<div class="official-ssot-footer" style="margin-top: 22px; padding: 10px 16px; background-color: #f8fafc; border: 1px solid #cbd5e1; border-top: 3px solid #1e3a8a; border-radius: 6px; text-align: center; direction: {% if is_arabic_template|default:True %}rtl{% else %}ltr{% endif %}; font-family: 'Segoe UI', 'Cairo', Tahoma, Arial, sans-serif; break-inside: avoid; page-break-inside: avoid;">
+    {% if is_arabic_template|default:True %}
+        {% if footer_council or footer_univ_ar %}
+        <div style="font-size: 11px; font-weight: 700; color: #1e3a8a; margin-bottom: {% if footer_address or footer_phone or footer_website or footer_email_domain %}5px{% else %}0{% endif %}; line-height: 1.5;">
+            {% if footer_univ_ar %}<span>{{ footer_univ_ar }}</span>{% endif %}
+            {% if footer_univ_ar and footer_council %}<span style="color: #94a3b8; margin: 0 6px;">—</span>{% endif %}
+            {% if footer_council %}<span>{{ footer_council }}</span>{% endif %}
+            {% if footer_academic_year %}<span style="color: #64748b; font-weight: 600; margin-right: 6px;">({{ footer_academic_year }})</span>{% endif %}
+        </div>
         {% endif %}
-        {% if footer_phone %}
-            {% if footer_address %}<span style="color: #94a3b8; margin: 0 8px;">|</span>{% endif %}
-            <span>الهاتف: <span style="direction: ltr; unicode-bidi: embed;">{{ footer_phone }}</span></span>
+        {% if footer_address or footer_phone or footer_website or footer_email_domain %}
+        <div style="font-size: 10.8px; font-weight: 600; color: #475569; line-height: 1.6;">
+            {% if footer_address %}
+                <span>العنوان الرسمي: {{ footer_address }}</span>
+            {% endif %}
+            {% if footer_phone %}
+                {% if footer_address %}<span style="color: #94a3b8; margin: 0 8px;">|</span>{% endif %}
+                <span>الهاتف: <span style="direction: ltr; unicode-bidi: embed;">{{ footer_phone }}</span></span>
+            {% endif %}
+            {% if footer_website %}
+                {% if footer_address or footer_phone %}<span style="color: #94a3b8; margin: 0 8px;">|</span>{% endif %}
+                <span>الموقع الإلكتروني: <span style="direction: ltr; unicode-bidi: embed; color: #1e3a8a;">{{ footer_website }}</span></span>
+            {% endif %}
+            {% if footer_email_domain %}
+                {% if footer_address or footer_phone or footer_website %}<span style="color: #94a3b8; margin: 0 8px;">|</span>{% endif %}
+                <span>النطاق البريدي: <span style="direction: ltr; unicode-bidi: embed;">{{ footer_email_domain }}</span></span>
+            {% endif %}
+        </div>
         {% endif %}
-        {% if footer_website %}
-            {% if footer_address or footer_phone %}<span style="color: #94a3b8; margin: 0 8px;">|</span>{% endif %}
-            <span>الموقع الإلكتروني: <span style="direction: ltr; unicode-bidi: embed; color: #1e3a8a;">{{ footer_website }}</span></span>
+    {% else %}
+        {% if footer_council_en or footer_univ_en %}
+        <div style="font-size: 11px; font-weight: 700; color: #1e3a8a; margin-bottom: {% if footer_address or footer_phone or footer_website or footer_email_domain %}5px{% else %}0{% endif %}; line-height: 1.5;">
+            {% if footer_univ_en %}<span>{{ footer_univ_en }}</span>{% endif %}
+            {% if footer_univ_en and footer_council_en %}<span style="color: #94a3b8; margin: 0 6px;">—</span>{% endif %}
+            {% if footer_council_en %}<span>{{ footer_council_en }}</span>{% endif %}
+            {% if footer_academic_year %}<span style="color: #64748b; font-weight: 600; margin-left: 6px;">({{ footer_academic_year }})</span>{% endif %}
+        </div>
         {% endif %}
-        {% if footer_email_domain %}
-            {% if footer_address or footer_phone or footer_website %}<span style="color: #94a3b8; margin: 0 8px;">|</span>{% endif %}
-            <span>النطاق البريدي: <span style="direction: ltr; unicode-bidi: embed;">{{ footer_email_domain }}</span></span>
+        {% if footer_address or footer_phone or footer_website or footer_email_domain %}
+        <div style="font-size: 10.8px; font-weight: 600; color: #475569; line-height: 1.6;">
+            {% if footer_address %}
+                <span>Address: {{ footer_address }}</span>
+            {% endif %}
+            {% if footer_phone %}
+                {% if footer_address %}<span style="color: #94a3b8; margin: 0 8px;">|</span>{% endif %}
+                <span>Phone: {{ footer_phone }}</span>
+            {% endif %}
+            {% if footer_website %}
+                {% if footer_address or footer_phone %}<span style="color: #94a3b8; margin: 0 8px;">|</span>{% endif %}
+                <span>Website: <span style="color: #1e3a8a;">{{ footer_website }}</span></span>
+            {% endif %}
+            {% if footer_email_domain %}
+                {% if footer_address or footer_phone or footer_website %}<span style="color: #94a3b8; margin: 0 8px;">|</span>{% endif %}
+                <span>Email Domain: {{ footer_email_domain }}</span>
+            {% endif %}
+        </div>
         {% endif %}
-    </div>
     {% endif %}
 </div>
 {% endif %}
