@@ -25,10 +25,12 @@
                     </div>
                 </a>
 
-                {% if spec or portal_stage == 'academic_structure' and program %}
+                {% if spec or portal_stage == 'academic_structure' and program or portal_stage == 'assessments' %}
                 <nav class="aq-breadcrumb" aria-label="مسار التنقل">
                     {% if portal_stage == 'academic_structure' %}
                     <a href="{% url 'academic_structure:programs_hub' %}">السجل الرسمي المعتمد</a>
+                    {% elif portal_stage == 'assessments' %}
+                    <a href="{% url 'assessments:teacher_dashboard' %}">نماذج التقييم</a>
                     {% elif portal_stage == 'reviewer' %}
                     <a href="{% url 'program_specs:reviewer_dashboard' %}">لوحة المراجع</a>
                     {% elif portal_stage == 'qa' %}
@@ -39,6 +41,9 @@
                     {% if program %}
                     <span class="aq-breadcrumb-sep">/</span>
                     <span class="aq-breadcrumb-current">{{ program.program_name }}</span>
+                    {% elif breadcrumb_current %}
+                    <span class="aq-breadcrumb-sep">/</span>
+                    <span class="aq-breadcrumb-current">{{ breadcrumb_current }}</span>
                     {% endif %}
                 </nav>
                 {% endif %}
@@ -70,6 +75,11 @@
                         {% if aq_pending_qa_count %}
                         <span class="aq-top-badge is-gold">{{ aq_pending_qa_count }}</span>
                         {% endif %}
+                    </a>
+                    {% endif %}
+                    {% if aq_role.can_assessments %}
+                    <a href="{% url 'assessments:teacher_dashboard' %}" class="aq-top-link {% if portal_stage == 'assessments' %}is-active{% endif %}">
+                        التقييم والاختبارات
                     </a>
                     {% endif %}
                 {% endif %}

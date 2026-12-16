@@ -1,31 +1,49 @@
 from django.core.validators import MinValueValidator
 from django.db import models
 
-from academic_structure.models import AcademicLevel, AcademicProgram, Course
 from core.models import AcademicStaff, BaseModel
 
 
 class AcademicYear(BaseModel):
-    year_title = models.CharField(max_length=30, unique=True)
+    """العام الدراسي (✓)."""
+
+    year_title = models.CharField(
+        max_length=30,
+        unique=True,
+        verbose_name="العام الدراسي",
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "عام دراسي"
+        verbose_name_plural = "الأعوام الدراسية"
 
     def __str__(self):
         return self.year_title
 
 
 class AcademicTerm(BaseModel):
-    class TermType(models.TextChoices):
-        OPTIONAL = "optional", "Optional"
-        TERM1 = "first", "First"
-        TERM2 = "second", "Second"
+    """الفصل الدراسي (✓)."""
 
-    term_code = models.CharField(max_length=20)
-    term_name = models.CharField(max_length=150)
-    term_type = models.CharField(max_length=20, choices=TermType.choices)
+    class TermType(models.TextChoices):
+        OPTIONAL = "optional", "فصل اختياري / صيفي (Optional)"
+        TERM1 = "first", "الفصل الأول (First)"
+        TERM2 = "second", "الفصل الثاني (Second)"
+
+    term_code = models.CharField(max_length=20, verbose_name="رمز الفصل")
+    term_name = models.CharField(max_length=150, verbose_name="اسم الفصل الدراسي")
+    term_type = models.CharField(
+        max_length=20,
+        choices=TermType.choices,
+        verbose_name="نوع الفصل",
+    )
 
     class Meta(BaseModel.Meta):
+        verbose_name = "فصل دراسي"
+        verbose_name_plural = "الفصول الدراسية"
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
-                fields=["term_code", "term_type"], name="unique_term_per_year"
+                fields=["term_code", "term_type"],
+                name="unique_term_per_year",
             )
         ]
 
@@ -33,177 +51,280 @@ class AcademicTerm(BaseModel):
         return f"{self.term_code} - {self.term_name}"
 
 
-class SingleAssessment(BaseModel):
-    course_id = models.ForeignKey(
-        Course,
-        on_delete=models.PROTECT,
-        related_name="single_assessment_course",
-        verbose_name="المقرر الدراسي المعتمد",
-    )
-    assessment_id = models.ForeignKey(
+class ExamModel(BaseModel):
+    """
+    نموذج الاختبار (48 ✓):
+    - يرتبط بطريقة التقييم الجاهزة من APP3 (ActivitiesAndAssessmentMethod - 37)
+    - يرتبط بالأستاذ (AcademicStaff)، الفصل الدراسي (AcademicTerm)، العام الدراسي (AcademicYear)
+    - يرتبط بالمواضيع الداخلة في التقييم من APP3 (TheoreticalTopic - 34) عبر علاقة ManyToMany
+    - ينسخ إجمالي الدرجة تلقائياً من درجة طريقة التقييم في APP3
+    - يحدد فيه عدد الأسئلة الإجمالي، لتتولى الدالة الآلية تعبئة جدول (تقدير عدد ودرجة الأسئلة)
+    """
+
+    assessment_method = models.ForeignKey(
         "course_specs.ActivitiesAndAssessmentMethod",
         on_delete=models.PROTECT,
-        related_name="single_assessment_assessment",
-        verbose_name="نشاط التقييم في توصيف المقرر",
+        related_name="exam_models",
+        verbose_name="طريقة التقييم (من توصيف المقرر)",
     )
-    academic_term_id = models.ForeignKey(
-        AcademicTerm,
-        on_delete=models.PROTECT,
-        related_name="single_assessment_academic_term",
-    )
-    academic_year_id = models.ForeignKey(
-        AcademicYear,
-        on_delete=models.PROTECT,
-        related_name="single_assessment_academic_year",
-    )
-    academic_program_id = models.ForeignKey(
-        AcademicProgram,
-        on_delete=models.PROTECT,
-        related_name="single_assessment_academic_program",
-    )
-    professor_id = models.ForeignKey(
+    professor = models.ForeignKey(
         AcademicStaff,
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
-        related_name="single_assessment_professor",
+        related_name="exam_models",
         verbose_name="أستاذ المقرر",
     )
-
-    theoretical_topic_id = models.ManyToManyField(
+    academic_term = models.ForeignKey(
+        AcademicTerm,
+        on_delete=models.PROTECT,
+        related_name="exam_models",
+        verbose_name="الفصل الدراسي",
+    )
+    academic_year = models.ForeignKey(
+        AcademicYear,
+        on_delete=models.PROTECT,
+        related_name="exam_models",
+        verbose_name="العام الدراسي",
+    )
+    included_topics = models.ManyToManyField(
         "course_specs.TheoreticalTopic",
         blank=True,
-        related_name="theoretical_topic_mapping_single_assessment",
+        related_name="exam_models",
+        verbose_name="المواضيع الداخلة في التقييم",
     )
 
-    exam_name = models.CharField(max_length=150)
-    exam_type = models.CharField(max_length=50, null=True, blank=True)
-    section_number = models.CharField(
-        max_length=30, null=True, blank=True, verbose_name="رقم الشعبة"
+    exam_title = models.CharField(
+        max_length=200,
+        blank=True,
+        verbose_name="اسم نموذج الاختبار",
+        help_text="يُعبّأ تلقائياً من طريقة التقييم والمقرر إذا تُرك فارغاً",
     )
-    knowledge_and_understanding = models.DecimalField(
-        max_digits=6, decimal_places=2, null=True, blank=True
+    total_marks = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        default=0,
+        validators=[MinValueValidator(0)],
+        verbose_name="إجمالي الدرجة (نسخ)",
+        help_text="تُنسخ تلقائياً من درجة طريقة التقييم المرتبطة في APP3",
     )
-    cognitive_skills = models.DecimalField(
-        max_digits=6, decimal_places=2, null=True, blank=True
+    number_of_questions = models.PositiveIntegerField(
+        default=1,
+        validators=[MinValueValidator(1)],
+        verbose_name="عدد الأسئلة",
     )
-    professional_and_practical_skills = models.DecimalField(
-        max_digits=6, decimal_places=2, null=True, blank=True
-    )
-    general_and_transferable_skills = models.DecimalField(
-        max_digits=6, decimal_places=2, null=True, blank=True
-    )
-    total_of_questions = models.PositiveIntegerField(default=0)
-    total_of_marks = models.DecimalField(
-        max_digits=6, decimal_places=2, null=True, blank=True
-    )
-    total_of_lectures = models.PositiveIntegerField(default=0)
-    number_of_questions = models.PositiveIntegerField(default=0)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "نموذج اختبار"
+        verbose_name_plural = "نماذج الاختبارات (جدول المواصفات)"
+
+    @property
+    def course(self):
+        return self.assessment_method.course_id if self.assessment_method_id else None
+
+    @property
+    def total_lectures(self) -> int:
+        return sum(
+            (t.contact_hours or t.number_of_weeks or 0)
+            for t in self.included_topics.all()
+        )
+
+    @property
+    def has_specifications(self) -> bool:
+        return self.estimations.exists()
+
+    @property
+    def has_questions(self) -> bool:
+        return self.questions.exclude(question_text="").exists()
+
+    def save(self, *args, **kwargs):
+        if self.assessment_method_id:
+            self.total_marks = self.assessment_method.mark
+            if not self.exam_title:
+                course_code = self.assessment_method.course_id.course_code
+                method_name = self.assessment_method.assessment_method_name
+                self.exam_title = f"{method_name} — {course_code}"
+        super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.course_id.course_code} - {self.exam_name}"
+        title = self.exam_title or (
+            self.assessment_method.assessment_method_name
+            if self.assessment_method_id
+            else f"ExamModel #{self.pk}"
+        )
+        return f"{title} ({self.academic_year})"
 
 
-class Question(BaseModel):
-    class BloomLevel(models.TextChoices):
-        REMEMBER = "remember", "تذكر (Remember)"
-        UNDERSTAND = "understand", "فهم (Understand)"
-        APPLY = "apply", "تطبيق (Apply)"
-        ANALYZE = "analyze", "تحليل (Analyze)"
-        EVALUATE = "evaluate", "تقييم (Evaluate)"
-        CREATE = "create", "ابتكار (Create)"
+class QuestionEstimation(BaseModel):
+    """
+    تقدير عدد ودرجة الأسئلة (خلايا جدول مواصفات نموذج الاختبار):
+    تُعبّأ آلياً احتساباً من المعطيات الأخرى بحيث يتم تحديد:
+    - عدد الأسئلة (مدوّراً لأقرب عدد صحيح)
+    - الدرجة (مدوّرة لأقرب عدد صحيح)
+    لكل موضوع داخل في الاختبار ولكل مخرج تعلم من مخرجات المقرر (A1, B1, B2, C1, C2, D1)
+    بأوزان المجالات (A=1, B=2, C=3, D=2).
+    """
 
-    single_assessment_id = models.ForeignKey(
-        SingleAssessment,
+    exam_model = models.ForeignKey(
+        ExamModel,
+        on_delete=models.CASCADE,
+        related_name="estimations",
+        verbose_name="نموذج الاختبار",
+    )
+    topic = models.ForeignKey(
+        "course_specs.TheoreticalTopic",
         on_delete=models.PROTECT,
-        related_name="question_single_assessment",
+        related_name="exam_estimations",
+        verbose_name="الموضوع",
     )
     course_outcome = models.ForeignKey(
         "course_specs.CourseOutcomes",
         on_delete=models.PROTECT,
-        related_name="questions",
+        related_name="exam_estimations",
         verbose_name="مخرج تعلم المقرر (CILO)",
     )
-    theoretical_topic = models.ForeignKey(
-        "course_specs.TheoreticalTopic",
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="questions",
-        verbose_name="الموضوع النظري المرتبط",
+    questions_count = models.DecimalField(
+        max_digits=7,
+        decimal_places=2,
+        default=0,
+        validators=[MinValueValidator(0)],
+        verbose_name="عدد الأسئلة",
     )
-    practical_task = models.ForeignKey(
-        "course_specs.PracticalTask",
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="questions",
-        verbose_name="المهمة العملية المرتبطة",
-    )
-    bloom_level = models.CharField(
-        max_length=20,
-        choices=BloomLevel.choices,
-        default=BloomLevel.UNDERSTAND,
-        verbose_name="مستوى بلوم المعرفي",
-    )
-
-    question_name = models.CharField(max_length=100)
-    question_number = models.PositiveIntegerField(default=1)
-    maximum_mark = models.DecimalField(
-        max_digits=6, decimal_places=2, validators=[MinValueValidator(0)]
+    marks = models.DecimalField(
+        max_digits=7,
+        decimal_places=2,
+        default=0,
+        validators=[MinValueValidator(0)],
+        verbose_name="الدرجة",
     )
 
     class Meta(BaseModel.Meta):
+        verbose_name = "تقدير عدد ودرجة الأسئلة"
+        verbose_name_plural = "جداول تقدير عدد ودرجة الأسئلة"
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
-                fields=["single_assessment_id", "question_number"],
-                name="unique_question_per_assessment",
+                fields=["exam_model", "topic", "course_outcome"],
+                name="unique_estimation_per_exam_topic_cilo",
             )
         ]
 
     def __str__(self):
-        return f"{self.single_assessment_id.exam_name} - Q{self.question_number} ({self.course_outcome.learning_outcome_code})"
+        return (
+            f"{self.exam_model} | موضوع {self.topic.topic_order} × "
+            f"{self.course_outcome.learning_outcome_code}: "
+            f"{self.questions_count} سؤال / {self.marks} درجة"
+        )
 
 
-class Student(BaseModel):
-    university_number = models.CharField(max_length=50, unique=True)
-    student_full_name = models.CharField(max_length=150)
-    student_sequence_number = models.CharField(max_length=50, unique=True)
+class CourseTeachingAssignment(BaseModel):
+    """
+    إسناد أستاذ المقرر لتدريس مقرر في عام دراسي محدد (صلاحية المدير).
+    يُستخدم لتقييد المقررات ونماذج التقييم التي يراها ويُنشئها أستاذ المقرر في APP4.
+    """
 
-    program = models.ForeignKey(
-        AcademicProgram, on_delete=models.PROTECT, related_name="program_student"
-    )
-    academic_level = models.ForeignKey(
-        AcademicLevel,
-        null=True,
-        blank=True,
+    course = models.ForeignKey(
+        "academic_structure.Course",
         on_delete=models.PROTECT,
-        related_name="academic_level_student",
-        verbose_name="المستوى الدراسي (AcademicLevel)",
+        related_name="teaching_assignments",
+        verbose_name="المقرر الدراسي",
     )
-
-    def __str__(self):
-        return f"{self.university_number} - {self.student_full_name}"
-
-
-class QuestionMark(BaseModel):
-    question_id = models.ForeignKey(
-        Question, on_delete=models.PROTECT, related_name="question_mark"
+    professor = models.ForeignKey(
+        AcademicStaff,
+        on_delete=models.PROTECT,
+        related_name="teaching_assignments",
+        verbose_name="أستاذ المقرر",
     )
-    student_id = models.ForeignKey(
-        Student, on_delete=models.PROTECT, related_name="student_mark"
+    academic_year = models.ForeignKey(
+        AcademicYear,
+        on_delete=models.PROTECT,
+        related_name="teaching_assignments",
+        verbose_name="العام الدراسي",
     )
-    question_mark = models.DecimalField(
-        max_digits=6, decimal_places=2, validators=[MinValueValidator(0)]
-    )
+    is_active = models.BooleanField(default=True, verbose_name="إسناد فعّال")
 
     class Meta(BaseModel.Meta):
+        verbose_name = "إسناد مدرس لمقرر"
+        verbose_name_plural = "إسنادات المدرسين للمقررات"
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
-                fields=["question_id", "student_id"],
-                name="unique_question_student_question",
+                fields=["course", "professor", "academic_year"],
+                name="unique_course_professor_year",
             )
         ]
 
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if self.is_active and self.professor_id and self.course_id:
+            self.professor.assigned_courses.add(self.course)
+
     def __str__(self):
-        return f"{self.student_id.university_number} - {self.question_id}: {self.question_mark}"
+        return f"{self.course.course_code} — {self.professor.full_name} ({self.academic_year})"
+
+
+class Question(BaseModel):
+    """
+    كلاس الأسئلة (إعداد الأسئلة في APP4):
+    - يحفظ نص السؤال ودرجته وفق مخطط الدكتور المعتمد.
+    - يرتبط بنموذج الاختبار (ExamModel)، الموضوع (TheoreticalTopic)، ومخرج التعلم (CourseOutcomes).
+    - يظل الوصول لإعداد الأسئلة مقفلاً حتى يتم إعداد مواصفات نموذج التقييم أولاً.
+    """
+
+    exam_model = models.ForeignKey(
+        ExamModel,
+        on_delete=models.CASCADE,
+        related_name="questions",
+        verbose_name="نموذج الاختبار",
+    )
+    estimation = models.ForeignKey(
+        QuestionEstimation,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="questions",
+        verbose_name="خلية جدول المواصفات",
+    )
+    topic = models.ForeignKey(
+        "course_specs.TheoreticalTopic",
+        on_delete=models.PROTECT,
+        related_name="exam_questions",
+        verbose_name="الموضوع",
+    )
+    course_outcome = models.ForeignKey(
+        "course_specs.CourseOutcomes",
+        on_delete=models.PROTECT,
+        related_name="exam_questions",
+        verbose_name="مخرج التعلم (CILO)",
+    )
+    question_number = models.PositiveIntegerField(
+        default=1,
+        verbose_name="رقم السؤال",
+    )
+    question_text = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="نص السؤال",
+    )
+    mark = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        default=0,
+        validators=[MinValueValidator(0)],
+        verbose_name="درجة السؤال",
+    )
+
+    class Meta(BaseModel.Meta):
+        ordering = ["order", "question_number", "pk"]
+        verbose_name = "سؤال اختبار"
+        verbose_name_plural = "الأسئلة (إعداد أسئلة الاختبار)"
+
+    def __str__(self):
+        return (
+            f"س{self.question_number} ({self.exam_model} | "
+            f"موضوع {self.topic.topic_order} - {self.course_outcome.learning_outcome_code}): "
+            f"{self.mark} درجة"
+        )
+
+
+# ملاحظة معمارية:
+# تم تأجيل نموذجي (درجة الطالب QuestionMark، والطالب Student) في هذه المرحلة
+# وفقاً لتصميم الدكتور المعتمد.

@@ -1,0 +1,347 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}نماذج التقييم والاختبارات — {{ ssot_university_ar|default:"نظام الجودة والاعتماد" }}{% endblock %}
+
+{% block extra_head %}
+<style>
+.aq-btn.is-locked-btn {
+    opacity: .56;
+    cursor: pointer;
+    background: #f1f5f9;
+    color: var(--aq-muted);
+    border-color: var(--aq-border);
+}
+.aq-exam-actions-4 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(128px, 1fr));
+    gap: 6px;
+}
+.aq-exam-actions-4 .aq-btn {
+    justify-content: center;
+    text-align: center;
+    white-space: nowrap;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="aq-page-bar">
+    <div class="aq-page-bar-title">
+        <h1>صفحة نماذج التقييم</h1>
+        <div class="aq-stat-strip">
+            <span class="aq-stat-chip">المقررات المسندة: <strong>{{ stats.courses_count }}</strong></span>
+            <span class="aq-stat-chip">نماذج التقييم: <strong>{{ stats.exams_count }}</strong></span>
+            <span class="aq-stat-chip is-emerald">مكتمل المواصفات: <strong>{{ stats.specs_ready_count }}</strong></span>
+            <span class="aq-stat-chip">مكتمل الأسئلة: <strong>{{ stats.questions_ready_count }}</strong></span>
+        </div>
+    </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a href="{% url 'assessments:exam_spec_create' %}" class="aq-btn aq-btn-primary">
+            + إضافة نموذج تقييم
+        </a>
+        {% if aq_role.is_manager %}
+        <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-open-modal="aq-assign-instructor-modal">
+            + إضافة مدرس للمقرر
+        </button>
+        {% endif %}
+    </div>
+</div>
+
+<div class="aq-scope-banner">
+    <div>
+        {% if aq_role.is_manager %}
+        <strong>وضع الإشراف الإداري:</strong>
+        <span>يمكنك إسناد المدرسين للمقررات حسب العام الدراسي، ومتابعة كافة نماذج التقييم ومواصفات الاختبارات.</span>
+        {% else %}
+        <strong>جميع نماذج المدرس في جميع السنوات:</strong>
+        <span>{{ aq_role.scope_label }} — تظهر هنا كافة نماذج التقييم للمقررات المسندة إليك والمنشأة باسمك، ولا يُفتح «إعداد الأسئلة» إلا بعد إتمام «إعداد المواصفات».</span>
+        {% endif %}
+    </div>
+    {% if all_years or all_visible_courses %}
+    <form method="get" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:0;">
+        {% if all_years %}
+        <select name="year" class="aq-select" style="width:auto; min-width:165px; padding:6px 10px;" onchange="this.form.submit()" aria-label="تصفية حسب العام الدراسي">
+            <option value="">كل الأعوام الدراسية</option>
+            {% for yr in all_years %}
+            <option value="{{ yr.pk }}" {% if year_filter == yr.pk %}selected{% endif %}>{{ yr.year_title }}</option>
+            {% endfor %}
+        </select>
+        {% endif %}
+        {% if all_visible_courses %}
+        <select name="course" class="aq-select" style="width:auto; min-width:190px; padding:6px 10px;" onchange="this.form.submit()" aria-label="تصفية حسب المقرر">
+            <option value="">كل المقررات المسندة</option>
+            {% for crs in all_visible_courses %}
+            <option value="{{ crs.pk }}" {% if course_filter == crs.pk %}selected{% endif %}>{{ crs.course_code }} — {{ crs.arabic_name|default:crs.english_name }}</option>
+            {% endfor %}
+        </select>
+        {% endif %}
+        {% if year_filter or course_filter %}
+        <a href="{% url 'assessments:teacher_dashboard' %}" class="aq-btn aq-btn-outline aq-btn-sm">عرض الكل</a>
+        {% endif %}
+    </form>
+    {% endif %}
+</div>
+
+{% if course_cards %}
+<div class="aq-programs-grid" style="grid-template-columns: 1fr;">
+    {% for card in course_cards %}
+    <article class="aq-prog-card">
+        <div>
+            <div class="aq-prog-card-head">
+                <div class="aq-prog-card-title">
+                    <span class="aq-code-tag">{{ card.course.course_code }}</span>
+                    <h2>{{ card.course.arabic_name|default:card.course.english_name }}</h2>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                    {% if card.is_spec_approved %}
+                    <span class="aq-badge aq-badge-success">توصيف المقرر معتمد ✓</span>
+                    {% else %}
+                    <span class="aq-badge aq-badge-warning">بانتظار اعتماد التوصيف</span>
+                    {% endif %}
+                    <span class="aq-badge aq-badge-navy">{{ card.exams_count }} نموذج</span>
+                </div>
+            </div>
+
+            <div class="aq-prog-meta">
+                {% if card.assignments %}
+                <span>الأساتذة المسندون:
+                    {% for asgn in card.assignments %}
+                    <strong>{{ asgn.professor.full_name }}</strong> ({{ asgn.academic_year.year_title }}){% if not forloop.last %} · {% endif %}
+                    {% endfor %}
+                </span>
+                {% else %}
+                <span>لم يُسند أستاذ محدد لهذا المقرر في عام دراسي بعد</span>
+                {% endif %}
+            </div>
+
+            {% if card.exams %}
+            <div class="aq-matrix-wrap" style="margin-top:14px;">
+                <table class="aq-matrix-table">
+                    <thead>
+                        <tr>
+                            <th style="text-align:right;">نموذج التقييم / طريقة التقييم</th>
+                            <th style="width:185px;">العام والفصل الدراسي</th>
+                            <th style="width:130px;">الدرجة والأسئلة</th>
+                            <th style="width:175px;">حالة الجاهزية</th>
+                            <th style="width:280px; text-align:right;">الإجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for exam in card.exams %}
+                        <tr>
+                            <td>
+                                <strong>{{ exam.exam_title|default:exam.assessment_method.assessment_method_name }}</strong>
+                                <div style="font-size:12px; color:var(--aq-muted); margin-top:2px;">
+                                    {{ exam.assessment_method.assessment_method_name }}
+                                    {% if exam.professor %} · أ. {{ exam.professor.full_name }}{% endif %}
+                                </div>
+                            </td>
+                            <td style="text-align:center;">
+                                <span class="aq-badge aq-badge-navy">{{ exam.academic_year.year_title }}</span>
+                                <div style="font-size:12px; color:var(--aq-muted); margin-top:3px;">{{ exam.academic_term.term_name }}</div>
+                            </td>
+                            <td style="text-align:center;">
+                                <strong>{{ exam.total_marks|floatformat:"-2" }}</strong> درجة
+                                <div style="font-size:12px; color:var(--aq-muted);">{{ exam.number_of_questions }} سؤال</div>
+                            </td>
+                            <td>
+                                <div style="font-size:12px; font-weight:700; margin-bottom:4px;">
+                                    {% if exam.has_questions_flag %}
+                                    <span class="aq-badge aq-badge-success">المواصفات والأسئلة جاهزة ✓</span>
+                                    {% elif exam.has_specs_flag %}
+                                    <span class="aq-badge aq-badge-navy">المواصفات جاهزة · بانتظار الأسئلة</span>
+                                    {% else %}
+                                    <span class="aq-badge aq-badge-warning">يتطلب إعداد المواصفات أولاً</span>
+                                    {% endif %}
+                                </div>
+                                <div class="aq-stage-bar" style="margin-top:4px;" tabindex="0" data-tip="المرحلة 1: المواصفات ← المرحلة 2: الأسئلة">
+                                    <span class="aq-stage-seg {% if exam.has_specs_flag %}is-done{% else %}is-current{% endif %}"></span>
+                                    <span class="aq-stage-seg {% if exam.has_questions_flag %}is-done{% elif exam.has_specs_flag %}is-current{% endif %}"></span>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="aq-exam-actions-4">
+                                    <a href="{% url 'assessments:exam_spec_setup' exam.pk %}" class="aq-btn aq-btn-outline aq-btn-sm">
+                                        إعداد المواصفات
+                                    </a>
+
+                                    {% if exam.has_specs_flag %}
+                                    <a href="{% url 'assessments:exam_spec_sheet' exam.pk %}" class="aq-btn aq-btn-primary aq-btn-sm" target="_blank">
+                                        عرض المواصفات
+                                    </a>
+                                    {% else %}
+                                    <a href="{% url 'assessments:exam_spec_sheet' exam.pk %}" class="aq-btn aq-btn-outline aq-btn-sm is-locked-btn" data-tip="ضروري إعداد مواصفات النموذج أولاً.">
+                                        🔒 عرض المواصفات
+                                    </a>
+                                    {% endif %}
+
+                                    {% if exam.has_specs_flag %}
+                                    <a href="{% url 'assessments:exam_questions_setup' exam.pk %}" class="aq-btn aq-btn-success aq-btn-sm">
+                                        إعداد الأسئلة
+                                    </a>
+                                    {% else %}
+                                    <a href="{% url 'assessments:exam_questions_setup' exam.pk %}" class="aq-btn aq-btn-outline aq-btn-sm is-locked-btn" data-tip="ضروري إعداد مواصفات التقييم أولاً قبل إعداد الأسئلة.">
+                                        🔒 إعداد الأسئلة
+                                    </a>
+                                    {% endif %}
+
+                                    {% if exam.has_questions_flag %}
+                                    <a href="{% url 'assessments:exam_model_preview' exam.pk %}" class="aq-btn aq-btn-primary aq-btn-sm" target="_blank">
+                                        عرض النموذج
+                                    </a>
+                                    {% else %}
+                                    <a href="{% url 'assessments:exam_model_preview' exam.pk %}" class="aq-btn aq-btn-outline aq-btn-sm is-locked-btn" data-tip="ضروري إعداد وإدخال الأسئلة أولاً قبل عرض النموذج.">
+                                        🔒 عرض النموذج
+                                    </a>
+                                    {% endif %}
+                                </div>
+                                <form method="post" action="{% url 'assessments:delete_exam_model' exam.pk %}" onsubmit="return confirm('هل أنت متأكد من حذف نموذج التقييم ({{ exam.exam_title|default:exam.assessment_method.assessment_method_name|escapejs }})؟');" style="margin-top:6px; text-align:left;">
+                                    {% csrf_token %}
+                                    <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm" style="padding:3px 10px; font-size:11.5px;">حذف النموذج</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="aq-alert aq-alert-info" style="margin-top:14px;">
+                لا توجد نماذج تقييم مسجلة لهذا المقرر ضمن الفلتر الحالي.
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="aq-prog-actions" style="margin-top:14px; justify-content:flex-end;">
+            <a href="{% url 'assessments:exam_spec_create' %}?course={{ card.course.pk }}" class="aq-btn aq-btn-success aq-btn-sm">
+                + إضافة نموذج تقييم للمقرر &larr;
+            </a>
+        </div>
+    </article>
+    {% endfor %}
+</div>
+{% else %}
+<section class="aq-card aq-empty-state" style="padding:48px 24px;">
+    <h2 style="font-size:18px; margin-bottom:8px;">لا توجد مقررات مسندة أو نماذج تقييم حالياً</h2>
+    {% if aq_role.is_manager %}
+    <p style="margin:0 0 18px; color:var(--aq-muted);">يمكنك إسناد أستاذ لمقرر معتمد في العام الدراسي أو إنشاء نموذج تقييم جديد.</p>
+    <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+        <button type="button" class="aq-btn aq-btn-primary" data-open-modal="aq-assign-instructor-modal">+ إضافة مدرس للمقرر</button>
+    </div>
+    {% else %}
+    <p style="margin:0; color:var(--aq-muted);">يرجى التواصل مع مدير النظام لإسناد المقررات الدراسية إليك في العام الدراسي الحالي.</p>
+    {% endif %}
+</section>
+{% endif %}
+
+<div style="display:flex; justify-content:center; margin-top:18px;">
+    <a href="{% url 'assessments:exam_spec_create' %}" class="aq-btn aq-btn-primary">
+        + إضافة نموذج تقييم
+    </a>
+</div>
+
+{% if aq_role.is_manager %}
+<section class="aq-card" style="margin-top:22px;">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>إضافة وتعيين مدرسي المقررات في الأعوام الدراسية (صلاحية المدير)</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="يحدد المدير هنا مدرس كل مقرر لكل عام دراسي لتظهر له مقرراته ونماذجه تلقائياً في بوابته.">i</span>
+        </div>
+        <button type="button" class="aq-btn aq-btn-primary aq-btn-sm" data-open-modal="aq-assign-instructor-modal">
+            + إضافة مدرس للمقرر
+        </button>
+    </div>
+
+    {% if teaching_assignments %}
+    <div class="aq-matrix-wrap">
+        <table class="aq-matrix-table">
+            <thead>
+                <tr>
+                    <th style="text-align:right;">المقرر الدراسي</th>
+                    <th style="text-align:right;">أستاذ المقرر</th>
+                    <th style="width:140px;">العام الدراسي</th>
+                    <th style="width:120px;">الحالة</th>
+                    <th style="width:130px;">إجراء</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for asgn in teaching_assignments %}
+                <tr>
+                    <td><span class="aq-code-tag">{{ asgn.course.course_code }}</span> <strong>{{ asgn.course.arabic_name|default:asgn.course.english_name }}</strong></td>
+                    <td>{{ asgn.professor.full_name }}</td>
+                    <td style="text-align:center;"><span class="aq-badge aq-badge-navy">{{ asgn.academic_year.year_title }}</span></td>
+                    <td style="text-align:center;">
+                        {% if asgn.is_active %}
+                        <span class="aq-badge aq-badge-success">فعّال ✓</span>
+                        {% else %}
+                        <span class="aq-badge aq-badge-danger">معطّل</span>
+                        {% endif %}
+                    </td>
+                    <td style="text-align:center;">
+                        <form method="post" action="{% url 'assessments:toggle_teaching_assignment' asgn.pk %}" style="margin:0;">
+                            {% csrf_token %}
+                            <button type="submit" class="aq-btn aq-btn-outline aq-btn-sm">
+                                {% if asgn.is_active %}تعطيل{% else %}تفعيل{% endif %}
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="aq-alert aq-alert-info">لم يتم إضافة مدرسين للمقررات بعد. اضغط «+ إضافة مدرس للمقرر» لتعيين أستاذ المقرر في العام الدراسي.</div>
+    {% endif %}
+</section>
+
+<!-- نافذة إضافة مدرس للمقرر في العام الدراسي (صلاحية المدير) -->
+<div id="aq-assign-instructor-modal" class="aq-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="aq-assign-inst-title">
+    <div class="aq-modal">
+        <div class="aq-modal-head">
+            <div class="aq-card-title-row">
+                <h2 id="aq-assign-inst-title">إضافة مدرس للمقرر في العام الدراسي</h2>
+                <span class="aq-info-tip" tabindex="0" data-tip="بعد الحفظ يتمكن المدرس من رؤية المقرر وإعداد مواصفات وأسئلة نماذج التقييم الخاصة به.">i</span>
+            </div>
+            <button type="button" class="aq-modal-close" data-close-modal aria-label="إغلاق">×</button>
+        </div>
+        <div class="aq-modal-body">
+            <form method="post" action="{% url 'assessments:assign_course_instructor' %}">
+                {% csrf_token %}
+                <div class="aq-grid-2">
+                    <div class="aq-field">
+                        <label class="aq-label">المقرر الدراسي <span class="aq-req">*</span></label>
+                        <select name="course_id" class="aq-select" required>
+                            {% for crs in manager_courses %}
+                            <option value="{{ crs.pk }}">{{ crs.course_code }} — {{ crs.arabic_name|default:crs.english_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="aq-field">
+                        <label class="aq-label">أستاذ المقرر <span class="aq-req">*</span></label>
+                        <select name="professor_id" class="aq-select" required>
+                            {% for prof in manager_instructors %}
+                            <option value="{{ prof.pk }}">{{ prof.full_name }} ({{ prof.get_role_display }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="aq-field">
+                        <label class="aq-label">العام الدراسي <span class="aq-req">*</span></label>
+                        <select name="academic_year_id" class="aq-select" required>
+                            {% for yr in all_years %}
+                            <option value="{{ yr.pk }}" {% if default_year_obj and yr.pk == default_year_obj.pk %}selected{% endif %}>{{ yr.year_title }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px; padding-top:14px; border-top:1px solid var(--aq-border);">
+                    <button type="button" class="aq-btn aq-btn-outline" data-close-modal>إلغاء</button>
+                    <button type="submit" class="aq-btn aq-btn-primary">حفظ الإسناد</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

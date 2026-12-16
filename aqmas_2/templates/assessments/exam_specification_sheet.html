@@ -1,0 +1,573 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ورقة مواصفات نموذج الاختبار — {{ exam_model.exam_title }}</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Cairo', Tahoma, Arial, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+            line-height: 1.55;
+            font-size: 11.5px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+
+        .action-bar {
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            background: linear-gradient(135deg, #0f2942, #1e3a8a);
+            color: white;
+            padding: 12px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            box-shadow: 0 4px 15px rgba(15, 41, 66, 0.25);
+            border-bottom: 2px solid #2563eb;
+        }
+
+        .action-bar h1 {
+            font-size: 14.5px;
+            font-weight: 800;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 14px;
+            border-radius: 6px;
+            font-weight: 700;
+            font-size: 12px;
+            cursor: pointer;
+            text-decoration: none;
+            border: none;
+        }
+
+        .btn-calc {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: white;
+        }
+
+        .btn-print {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+        }
+
+        .btn-edit {
+            background: linear-gradient(135deg, #0284c7, #38bdf8);
+            color: white;
+        }
+
+        .btn-portal {
+            background: rgba(255, 255, 255, 0.15);
+            color: white;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .messages-box {
+            max-width: 1180px;
+            margin: 14px auto 0 auto;
+            padding: 0 12px;
+        }
+
+        .msg {
+            padding: 10px 14px;
+            border-radius: 6px;
+            margin-bottom: 8px;
+            font-weight: 600;
+            font-size: 12px;
+        }
+
+        .msg-success {
+            background: #dcfce7;
+            color: #166534;
+            border: 1px solid #86efac;
+        }
+
+        .msg-warning {
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #fde68a;
+        }
+
+        .document-wrapper {
+            max-width: 1180px;
+            margin: 20px auto;
+            background: white;
+            padding: 32px 38px;
+            box-shadow: 0 5px 25px rgba(0, 0, 0, 0.08);
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+        }
+
+        .section-block {
+            margin-bottom: 22px;
+        }
+
+        .section-header-box {
+            background: #1e3a8a;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 12.5px;
+            font-weight: 700;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 12px;
+            font-size: 10.5px;
+        }
+
+        th,
+        td {
+            border: 1px solid #94a3b8;
+            padding: 5px 6px;
+            text-align: right;
+            vertical-align: middle;
+        }
+
+        th {
+            background: #f1f5f9;
+            color: #0f172a;
+            font-weight: 700;
+        }
+
+        .th-dark {
+            background: #0f2942;
+            color: white;
+            font-weight: 700;
+            text-align: center;
+        }
+
+        .th-domain {
+            background: #1e3a8a;
+            color: white;
+            font-weight: 700;
+            text-align: center;
+            font-size: 10.5px;
+        }
+
+        .th-weight {
+            background: #dbeafe;
+            color: #1e3a8a;
+            font-weight: 800;
+            text-align: center;
+            font-size: 10px;
+        }
+
+        .row-questions td {
+            background-color: #ffffff;
+        }
+
+        .row-marks td {
+            background-color: #f8fafc;
+        }
+
+        .summary-row td {
+            background-color: #eff6ff;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .summary-row-dark td {
+            background-color: #0f2942;
+            color: #ffffff;
+            font-weight: 800;
+        }
+
+        .text-center {
+            text-align: center !important;
+        }
+
+        .num-ltr {
+            direction: ltr;
+            unicode-bidi: isolate;
+            font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+        }
+
+        .bold {
+            font-weight: 700;
+        }
+
+        .badge-code {
+            display: inline-block;
+            background: #f1f5f9;
+            color: #0f172a;
+            font-family: Consolas, monospace;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 3px;
+            border: 1px solid #cbd5e1;
+        }
+
+        .badge-weight {
+            display: inline-block;
+            background: #e0f2fe;
+            color: #0369a1;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-weight: 700;
+            font-size: 9.5px;
+        }
+
+        .empty-alert {
+            background: #fffbeb;
+            border: 1px solid #fcd34d;
+            color: #92400e;
+            padding: 16px;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: 600;
+        }
+
+        .signatures-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            margin-top: 24px;
+            margin-bottom: 16px;
+            break-inside: avoid;
+            page-break-inside: avoid;
+            direction: rtl;
+        }
+
+        .signature-box {
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 12px 10px;
+            text-align: center;
+            background-color: #ffffff;
+        }
+
+        .signature-role {
+            font-size: 11.5px;
+            font-weight: 700;
+            color: #1e3a8a;
+            min-height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 24px;
+        }
+
+        .signature-line {
+            height: 1px;
+            background-color: #94a3b8;
+            margin: 0 10px 8px 10px;
+        }
+
+        .signature-name {
+            font-size: 11px;
+            color: #475569;
+            font-weight: 600;
+        }
+
+        @media print {
+            .action-bar,
+            .messages-box {
+                display: none !important;
+            }
+
+            .document-wrapper {
+                max-width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+                box-shadow: none !important;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="action-bar">
+        <h1>جدول مواصفات الاختبار (Table of Specifications) — {{ course.course_code }}</h1>
+        <div class="btn-group">
+            <a href="{% url 'assessments:teacher_dashboard' %}" class="btn btn-portal">
+                &rarr; العودة لنماذج التقييم
+            </a>
+            <a href="{% url 'assessments:exam_spec_setup' exam_model.pk %}" class="btn btn-edit">
+                تعديل المواصفات
+            </a>
+            <a href="{% url 'assessments:recalculate_exam_spec' exam_model.pk %}" class="btn btn-calc">
+                إعادة الاحتساب آلياً
+            </a>
+            <button class="btn btn-print" onclick="window.print()">
+                طباعة ورقة المواصفات (PDF)
+            </button>
+            {% if has_estimations %}
+            <a href="{% url 'assessments:exam_questions_setup' exam_model.pk %}" class="btn btn-calc" style="background: #10b981;">
+                إعداد الأسئلة &larr;
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if messages %}
+    <div class="messages-box">
+        {% for message in messages %}
+        <div class="msg {% if message.tags == 'success' %}msg-success{% else %}msg-warning{% endif %}">
+            {{ message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="document-wrapper">
+        {% include 'academic_structure/_official_header.html' with doc_banner_title=course.english_name doc_banner_subtitle="ورقة مواصفات نموذج الاختبار — جدول مواصفات الاختبار (Table of Specifications)" doc_banner_badge=doc_banner_badge %}
+
+        <!-- البيانات التعريفية لنموذج الاختبار -->
+        <div class="section-block">
+            <table>
+                <tbody>
+                    <tr>
+                        <td class="bold" style="width: 18%;">المقرر الدراسي</td>
+                        <td style="width: 32%;"><span class="badge-code">{{ course.course_code }}</span> — <strong>{{ course.arabic_name }}</strong> ({{ course.english_name }})</td>
+                        <td class="bold" style="width: 18%;">البرنامج والقسم</td>
+                        <td style="width: 32%;">{{ program.program_name|default:"—" }} — {{ dept.arabic_name|default:"—" }}</td>
+                    </tr>
+                    <tr>
+                        <td class="bold">طريقة التقييم (APP3)</td>
+                        <td><strong>{{ exam_model.assessment_method.assessment_method_name }}</strong> (الأسبوع {{ exam_model.assessment_method.week_due }})</td>
+                        <td class="bold">أستاذ المقرر</td>
+                        <td>{{ exam_model.professor.full_name|default:"غير محدد" }}</td>
+                    </tr>
+                    <tr>
+                        <td class="bold">العام الجامعي والفصل</td>
+                        <td>{{ exam_model.academic_year.year_title }} — {{ exam_model.academic_term.term_name }}</td>
+                        <td class="bold">معطيات الاحتساب الآلي</td>
+                        <td>
+                            إجمالي الدرجة: <strong class="num-ltr">{{ exam_total_marks_display }}</strong> |
+                            عدد الأسئلة: <strong class="num-ltr">{{ exam_total_questions_display }}</strong> |
+                            المحاضرات الداخلة: <strong class="num-ltr">{{ total_lectures }}</strong>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- جدول المواصفات بتصميم ملف الإكسل وبمخرجات APP3 الفردية -->
+        <div class="section-block">
+            <div class="section-header-box">
+                <span>1- جدول مواصفات نموذج الاختبار — تقدير عدد ودرجة الأسئلة لكل موضوع ولكل مخرج تعلم</span>
+                <span>المواضيع: {{ topic_rows|length }} | المخرجات: {{ cilo_headers|length }} | الأوزان: A=1, B=2, C=3, D=2</span>
+            </div>
+
+            {% if has_estimations %}
+            <table>
+                <thead>
+                    <tr>
+                        <th rowspan="3" class="th-dark" style="width: 4%;">#</th>
+                        <th rowspan="3" class="th-dark" style="width: 22%;">الموضوعات (Topics)</th>
+                        <th rowspan="3" class="th-dark" style="width: 6%;">المحاضرات</th>
+                        <th rowspan="3" class="th-dark" style="width: 8%;">المؤشر</th>
+                        <th colspan="{{ cilo_headers|length }}" class="th-dark">مخرجات تعلم المقرر (CILOs from APP3)</th>
+                        <th rowspan="3" class="th-dark" style="width: 7%;">مجموع الأسئلة</th>
+                        <th rowspan="3" class="th-dark" style="width: 7%;">مجموع الدرجة</th>
+                        <th rowspan="3" class="th-dark" style="width: 7%;">الوزن النسبي</th>
+                    </tr>
+                    <tr>
+                        {% for h in cilo_headers %}
+                        <th class="th-domain">
+                            {{ h.code }}
+                            <div style="font-size: 9px; font-weight: 400; color: #dbeafe;">
+                                {{ h.domain_short }}
+                            </div>
+                        </th>
+                        {% endfor %}
+                    </tr>
+                    <tr>
+                        {% for h in cilo_headers %}
+                        <th class="th-weight">
+                            الوزن: <span class="num-ltr">{{ h.weight }}</span>
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in topic_rows %}
+                    <tr class="row-questions">
+                        <td rowspan="2" class="text-center bold num-ltr">{{ row.topic.topic_order }}</td>
+                        <td rowspan="2">{{ row.topic.topic_units }}</td>
+                        <td rowspan="2" class="text-center bold num-ltr">{{ row.lectures }}</td>
+                        <td class="text-center bold" style="color: #1e3a8a;">عدد الأسئلة</td>
+                        {% for cell in row.q_cells %}
+                        <td class="text-center num-ltr" style="{% if cell.has_value %}color: #1e3a8a; font-weight: 700;{% else %}color: #94a3b8;{% endif %}">
+                            {{ cell.display }}
+                        </td>
+                        {% endfor %}
+                        <td rowspan="2" class="text-center bold num-ltr" style="background: #f8fafc;">{{ row.total_questions }}</td>
+                        <td rowspan="2" class="text-center bold num-ltr" style="background: #f8fafc;">{{ row.total_marks }}</td>
+                        <td rowspan="2" class="text-center num-ltr" style="background: #f8fafc;">{{ row.relative_weight_pct }}%</td>
+                    </tr>
+                    <tr class="row-marks">
+                        <td class="text-center bold" style="color: #059669;">الدرجة</td>
+                        {% for cell in row.m_cells %}
+                        <td class="text-center num-ltr" style="{% if cell.has_value %}color: #059669; font-weight: 700;{% else %}color: #94a3b8;{% endif %}">
+                            {{ cell.display }}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+
+                    <!-- صفوف الإجماليات المطابقة لملف الإكسل -->
+                    <tr class="summary-row">
+                        <td colspan="2" class="text-center">إجمالي المحاضرات (Total of Lectures)</td>
+                        <td class="text-center num-ltr">{{ total_lectures }}</td>
+                        <td class="text-center">—</td>
+                        <td colspan="{{ cilo_headers|length }}" class="text-center">مجاميع أسئلة ودرجات الاختبار (مدوّرة لأقرب رقم صحيح)</td>
+                        <td class="text-center">—</td>
+                        <td class="text-center">—</td>
+                        <td class="text-center num-ltr">100%</td>
+                    </tr>
+                    <tr class="summary-row">
+                        <td colspan="3" class="text-center">إجمالي الأسئلة (Total of Questions)</td>
+                        <td class="text-center">الأسئلة</td>
+                        {% for h in cilo_headers %}
+                        <td class="text-center num-ltr">{{ h.total_questions }}</td>
+                        {% endfor %}
+                        <td class="text-center num-ltr" style="background: #dbeafe; color: #1e3a8a; font-size: 12px; font-weight: 800;">{{ grand_questions }}</td>
+                        <td class="text-center">—</td>
+                        <td class="text-center">—</td>
+                    </tr>
+                    <tr class="summary-row">
+                        <td colspan="3" class="text-center">إجمالي الدرجة (Total of Marks)</td>
+                        <td class="text-center">الدرجة</td>
+                        {% for h in cilo_headers %}
+                        <td class="text-center num-ltr">{{ h.total_marks }}</td>
+                        {% endfor %}
+                        <td class="text-center">—</td>
+                        <td class="text-center num-ltr" style="background: #dcfce7; color: #166534; font-size: 12px; font-weight: 800;">{{ grand_marks }}</td>
+                        <td class="text-center">—</td>
+                    </tr>
+                    <tr class="summary-row-dark">
+                        <td colspan="4" class="text-center">الأوزان النسبية الفعلية للمخرجات (%)</td>
+                        {% for h in cilo_headers %}
+                        <td class="text-center num-ltr">{{ h.relative_pct }}%</td>
+                        {% endfor %}
+                        <td colspan="3" class="text-center num-ltr">100%</td>
+                    </tr>
+                </tbody>
+            </table>
+            {% else %}
+            <div class="empty-alert">
+                لم يتم احتساب جدول المواصفات بعد. اختر «المواضيع الداخلة في التقييم» في نموذج الاختبار ثم اضغط على زر
+                <strong>«احسب / حدّث جدول المواصفات آلياً»</strong> أعلى الصفحة.
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- ملخص توزيع المجالات السلوكية -->
+        <div class="section-block">
+            <div class="section-header-box">
+                <span>2- ملخص توزيع الأسئلة والدرجات حسب المجالات السلوكية (A=1, B=2, C=3, D=2)</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 45%;">المجال السلوكي لمخرجات التعلم</th>
+                        <th class="text-center" style="width: 12%;">الوزن المعتمد</th>
+                        <th class="text-center" style="width: 15%;">إجمالي الأسئلة</th>
+                        <th class="text-center" style="width: 15%;">إجمالي الدرجة</th>
+                        <th class="text-center" style="width: 13%;">النسبة المئوية</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in domain_summary %}
+                    <tr>
+                        <td class="bold">{{ d.domain_label }}</td>
+                        <td class="text-center"><span class="badge-weight">{{ d.weight }}</span></td>
+                        <td class="text-center bold num-ltr">{{ d.questions_count }}</td>
+                        <td class="text-center bold num-ltr">{{ d.marks }}</td>
+                        <td class="text-center num-ltr">{{ d.percentage }}%</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- دليل مخرجات التعلم المرجعية من APP3 -->
+        {% if course_cilos %}
+        <div class="section-block">
+            <div class="section-header-box">
+                <span>3- دليل مخرجات تعلم المقرر المرجعية في توصيف المقرر (CILOs Reference from APP3)</span>
+                <span>عدد المخرجات: {{ course_cilos|length }}</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 9%;">الرمز</th>
+                        <th class="text-center" style="width: 28%;">المجال والوزن</th>
+                        <th>نص مخرج التعلم (CILO)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in course_cilos %}
+                    <tr>
+                        <td class="text-center"><span class="badge-code">{{ c.learning_outcome_code }}</span></td>
+                        <td class="text-center">{{ c.get_cilo_domain_display }}</td>
+                        <td>{{ c.learning_outcome_text }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+
+        <!-- التواقيع الرسمية -->
+        <div class="signatures-grid">
+            <div class="signature-box">
+                <div class="signature-role">أستاذ المقرر</div>
+                <div class="signature-line"></div>
+                <div class="signature-name">{{ exam_model.professor.full_name|default:"—" }}</div>
+            </div>
+            <div class="signature-box">
+                <div class="signature-role">رئيس {{ dept.arabic_name|default:"القسم الأكاديمي" }}</div>
+                <div class="signature-line"></div>
+                <div class="signature-name">التوقيع والاعتماد</div>
+            </div>
+            <div class="signature-box">
+                <div class="signature-role">عميد {{ faculty.arabic_name|default:"الكلية" }}</div>
+                <div class="signature-line"></div>
+                <div class="signature-name">التوقيع والاعتماد</div>
+            </div>
+            <div class="signature-box">
+                <div class="signature-role">عميد {% firstof ssot_qa_center_ar institution.qa_center_name_ar aqmas_qa_center_name %}</div>
+                <div class="signature-line"></div>
+                <div class="signature-name">التوقيع والاعتماد</div>
+            </div>
+        </div>
+
+        {% include 'academic_structure/_official_footer.html' %}
+    </div>
+</body>
+
+</html>

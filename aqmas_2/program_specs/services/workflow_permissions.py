@@ -69,6 +69,7 @@ def get_user_role_profile(user) -> dict:
             "can_specifier": False,
             "can_reviewer": False,
             "can_qa": False,
+            "can_assessments": False,
             "home_url": reverse("aqmas_login"),
         }
 
@@ -92,10 +93,19 @@ def get_user_role_profile(user) -> dict:
     is_instructor = bool(
         is_approved_staff and staff_role == AcademicStaff.Role.COURSE_INSTRUCTOR
     )
+    has_course_teaching = bool(
+        is_approved_staff
+        and staff is not None
+        and (
+            staff.teaching_assignments.filter(is_active=True).exists()
+            or staff.assigned_courses.exists()
+        )
+    )
 
     can_specifier = is_manager or is_specifier
     can_reviewer = is_manager or is_reviewer
     can_qa = is_manager or is_qa_officer
+    can_assessments = is_manager or is_instructor or has_course_teaching
 
     scope_unit = (
         staff.academic_unit
@@ -133,8 +143,8 @@ def get_user_role_profile(user) -> dict:
     elif is_instructor:
         role_key = "instructor"
         role_label = "أستاذ المقرر"
-        scope_label = scope_unit.arabic_name if scope_unit else "بدون وحدة مسندة"
-        home_url = reverse("academic_structure:programs_hub")
+        scope_label = scope_unit.arabic_name if scope_unit else "المقررات المسندة"
+        home_url = reverse("assessments:teacher_dashboard")
     else:
         role_key = "unassigned"
         role_label = (
@@ -159,6 +169,7 @@ def get_user_role_profile(user) -> dict:
         "can_specifier": can_specifier,
         "can_reviewer": can_reviewer,
         "can_qa": can_qa,
+        "can_assessments": can_assessments,
         "home_url": home_url,
     }
 

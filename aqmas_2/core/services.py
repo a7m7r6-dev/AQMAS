@@ -52,7 +52,7 @@ from course_specs.models import (
     CourseSpecification,
     TargetLevel,
 )
-from assessments.models import Question, QuestionMark, SingleAssessment
+from assessments.models import ExamModel, QuestionEstimation
 from core.models import ApprovalStatus
 
 
@@ -491,37 +491,43 @@ def validate_course_specification(course_spec: CourseSpecification) -> list[str]
     return errors
 
 
-def validate_assessment(assessment: SingleAssessment) -> list[str]:
+def validate_assessment(exam_model: ExamModel) -> list[str]:
     """
-    بوابات التحقق للاختبارات وأسئلتها في app4:
+    بوابات التحقق لنموذج الاختبار وجدول تقدير عدد ودرجة الأسئلة في app4:
     1. أن يكون للمقرر توصيف معتمد في app3.
-    2. مجموع الدرجات العظمى للأسئلة يطابق الدرجة الكلية للاختبار.
-    3. كل سؤال مرتبط بمخرج تعلم مقرر (CILO).
+    2. تحديد المواضيع الداخلة في التقييم.
+    3. احتساب جدول تقدير عدد ودرجة الأسئلة وتطابق المجاميع مع إجمالي الدرجة وعدد الأسئلة.
     """
     errors: list[str] = []
-    course = assessment.course_id
+    course = exam_model.course
+    if not course:
+        errors.append("نموذج الاختبار غير مرتبط بمقرر دراسي صحيح.")
+        return errors
 
     approved_spec_exists = CourseSpecification.objects.filter(
         course_id=course, status=ApprovalStatus.APPROVED
     ).exists()
     if not approved_spec_exists:
         errors.append(
-            f"لا يُسمح برصد اختبارات للمقرر ({course.course_code}) قبل اعتماد وثيقة توصيف المقرر الدراسي."
+            f"لا يُسمح باعتماد نموذج اختبار للمقرر ({course.course_code}) قبل اعتماد وثيقة توصيف المقرر الدراسي."
         )
 
-    questions = list(
-        Question.objects.filter(single_assessment_id=assessment)
-    )
-    if not questions:
-        errors.append("الاختبار لا يحتوي على أي أسئلة مسجلة.")
+    if not exam_model.included_topics.exists():
+        errors.append("لم يتم تحديد المواضيع الداخلة في التقييم لنموذج الاختبار.")
+
+    estimations = list(QuestionEstimation.objects.filter(exam_model=exam_model))
+    if not estimations:
+        errors.append("لم يتم احتساب جدول «تقدير عدد ودرجة الأسئلة» بعد.")
     else:
-        questions_sum = sum((q.maximum_mark for q in questions), Decimal("0"))
-        if (
-            assessment.total_of_marks is not None
-            and questions_sum != assessment.total_of_marks
-        ):
+        marks_sum = sum((e.marks for e in estimations), Decimal("0"))
+        questions_sum = sum((e.questions_count for e in estimations), Decimal("0"))
+        if exam_model.total_marks is not None and abs(marks_sum - exam_model.total_marks) > Decimal("0.05"):
             errors.append(
-                f"مجموع الدرجات العظمى للأسئلة ({questions_sum}) لا يطابق الدرجة الكلية للاختبار ({assessment.total_of_marks})."
+                f"مجموع درجات جدول المواصفات ({marks_sum}) لا يطابق إجمالي درجة الاختبار ({exam_model.total_marks})."
+            )
+        if abs(questions_sum - Decimal(exam_model.number_of_questions)) > Decimal("0.05"):
+            errors.append(
+                f"مجموع عدد الأسئلة في جدول المواصفات ({questions_sum}) لا يطابق عدد الأسئلة المحدد ({exam_model.number_of_questions})."
             )
 
     return errors
@@ -1422,24 +1428,14 @@ def calculate_course_cilos_attainment(
     course: Course, academic_year=None, academic_term=None
 ) -> dict:
     """
-    حساب نسب تحقق مخرجات تعلم المقرر (CILO Attainment) وفق معادلة العتبة المزدوجة:
-      1. S_{i,k} = (مجموع درجات الطالب i في أسئلة المخرج k / مجموع الدرجات العظمى لأسئلة المخرج k) * 100
-      2. يجتاز الطالب المخرج إذا حقق S_{i,k} >= TargetLevel.grade_percentage
-      3. نسبة التحقق Cohort Attainment_k = (عدد الطلاب المجتازين / إجمالي المختبرين N) * 100
-      4. الحكم: متحقق إذا كان Attainment_k >= TargetLevel.student_percentage
-      5. المتوسط العام للدرجات في المخرج Class Average_k = (1/N) * sum(S_{i,k})
+    إرجاع بنية مخرجات تعلم المقرر (CILOs) متوافقة مع التقارير؛
+    حيث إن رصد درجات الطلاب والأسئلة التفصيلية مؤجل في هذه المرحلة وفق التصميم المعتمد.
     """
     cilos = (
         CourseOutcomes.objects.filter(course_id=course)
         .select_related("target_level", "pilo", "mapping_pilos_with_course")
         .order_by("order", "learning_outcome_code")
     )
-
-    assessments_qs = SingleAssessment.objects.filter(course_id=course)
-    if academic_year is not None:
-        assessments_qs = assessments_qs.filter(academic_year_id=academic_year)
-    if academic_term is not None:
-        assessments_qs = assessments_qs.filter(academic_term_id=academic_term)
 
     offering = (
         CourseOffering.objects.filter(course=course)
@@ -1460,123 +1456,37 @@ def calculate_course_cilos_attainment(
         target_grade_pct = (
             float(target.grade_percentage) if target else program_passing_grade
         )
-
-        questions = list(
-            Question.objects.filter(
-                single_assessment_id__in=assessments_qs,
-                course_outcome=cilo,
-            )
-        )
-        max_mark_sum = sum((float(q.maximum_mark) for q in questions), 0.0)
-
-        if not questions or max_mark_sum <= 0:
-            cilo_results.append(
-                {
-                    "cilo_id": cilo.pk,
-                    "code": cilo.learning_outcome_code,
-                    "domain": cilo.get_cilo_domain_display(),
-                    "text": cilo.learning_outcome_text,
-                    "pilo_code": (
-                        cilo.pilo.plo_code
-                        if cilo.pilo
-                        else None
-                    ),
-                    "coverage_level": cilo.link_type,
-                    "questions_count": 0,
-                    "max_marks": 0.0,
-                    "students_count": 0,
-                    "students_evaluated": 0,
-                    "passed_students_count": 0,
-                    "students_passed": 0,
-                    "target_grade_pct": target_grade_pct,
-                    "target_student_pct": target_student_pct,
-                    "class_average_pct": None,
-                    "attainment_pct": None,
-                    "is_attained": None,
-                    "status_label": "لم يُقَس بعد (Not Measured)",
-                }
-            )
-            continue
-
-        marks_qs = (
-            QuestionMark.objects.filter(question_id__in=questions)
-            .values("student_id")
-            .annotate(obtained=Sum("question_mark"))
-        )
-
-        student_percentages = [
-            (float(row["obtained"]) / max_mark_sum) * 100.0 for row in marks_qs
-        ]
-        n_students = len(student_percentages)
-        if target_grade_pct is not None:
-            passed_count = sum(
-                1 for s_pct in student_percentages if s_pct + 1e-9 >= target_grade_pct
-            )
-        else:
-            passed_count = 0
-
-        if n_students > 0 and target_grade_pct is not None:
-            attainment_pct = round((passed_count / n_students) * 100.0, 2)
-            class_avg_pct = round(sum(student_percentages) / n_students, 2)
-            is_attained = attainment_pct + 1e-9 >= target_student_pct
-            status_label = (
-                "متحقق (Attained)"
-                if is_attained
-                else "غير متحقق - يتطلب خطة تحسين (Not Attained)"
-            )
-        elif n_students > 0:
-            attainment_pct = None
-            class_avg_pct = round(sum(student_percentages) / n_students, 2)
-            is_attained = None
-            status_label = "لم تُحدد عتبة نجاح للبرنامج أو المخرج"
-        else:
-            attainment_pct = None
-            class_avg_pct = None
-            is_attained = None
-            status_label = "لا توجد درجات مرصودة"
-
         cilo_results.append(
             {
                 "cilo_id": cilo.pk,
                 "code": cilo.learning_outcome_code,
                 "domain": cilo.get_cilo_domain_display(),
                 "text": cilo.learning_outcome_text,
-                "pilo_code": (
-                    cilo.pilo.plo_code
-                    if cilo.pilo
-                    else None
-                ),
+                "pilo_code": (cilo.pilo.plo_code if cilo.pilo else None),
                 "coverage_level": cilo.link_type,
-                "questions_count": len(questions),
-                "max_marks": round(max_mark_sum, 2),
-                "students_count": n_students,
-                "students_evaluated": n_students,
-                "passed_students_count": passed_count,
-                "students_passed": passed_count,
+                "questions_count": 0,
+                "max_marks": 0.0,
+                "students_count": 0,
+                "students_evaluated": 0,
+                "passed_students_count": 0,
+                "students_passed": 0,
                 "target_grade_pct": target_grade_pct,
                 "target_student_pct": target_student_pct,
-                "class_average_pct": class_avg_pct,
-                "attainment_pct": attainment_pct,
-                "is_attained": is_attained,
-                "attained": is_attained,
-                "status_label": status_label,
+                "class_average_pct": None,
+                "attainment_pct": None,
+                "is_attained": None,
+                "attained": None,
+                "status_label": "مؤجل (بانتظار تفعيل رصد الدرجات)",
             }
         )
-
-    measured = [r for r in cilo_results if r["attainment_pct"] is not None]
-    overall_avg = (
-        round(sum(r["attainment_pct"] for r in measured) / len(measured), 2)
-        if measured
-        else None
-    )
 
     return {
         "course_code": course.course_code,
         "course_name": course.english_name or course.course_name,
         "cilos": cilo_results,
-        "measured_cilos_count": len(measured),
+        "measured_cilos_count": 0,
         "total_cilos_count": len(cilo_results),
-        "overall_course_attainment_pct": overall_avg,
+        "overall_course_attainment_pct": None,
     }
 
 
@@ -1678,196 +1588,16 @@ def calculate_program_pilos_attainment(program, academic_year=None) -> list[dict
     return results
 
 
-def calculate_exam_blueprint(assessment: SingleAssessment) -> dict:
+def calculate_exam_blueprint(exam_model: ExamModel) -> dict:
     """
-    محرك حساب «جدول مواصفات الاختبار (Table of Specifications / Exam Blueprint)»
-    البديل الكامل لملف Specifications Table.xlsx:
-    - يحسب الوزن النسبي لكل موضوع نظري من ساعات الاتصال المعتمدة في توصيف المقرر.
-    - يحسب الدرجات والأسئلة المتوقعة لكل موضوع ولكل مجال (A, B, C, D).
-    - يقارن التوزيع المتوقع بالأسئلة الفعلية المربوطة بالاختبار ومستويات بلوم (Bloom's Taxonomy).
+    تجهيز جدول مواصفات الاختبار (Exam Blueprint / Table of Specifications)
+    بالاستناد إلى محرك الاحتساب في assessments.services.
     """
-    topics = list(
-        assessment.theoretical_topic_id.prefetch_related(
-            "theoretical_topic_mapping_course_outcomes"
-        ).order_by("topic_order")
-    )
-    if not topics:
-        topics = list(
-            assessment.course_id.theoretical_topic.prefetch_related(
-                "theoretical_topic_mapping_course_outcomes"
-            ).order_by("topic_order")
-        )
+    from assessments.services import build_exam_spec_sheet_context
 
-    questions = list(
-        assessment.question_single_assessment.select_related(
-            "course_outcome__pilo", "theoretical_topic", "practical_task"
-        ).order_by("question_number")
-    )
-
-    total_hours = sum((t.contact_hours for t in topics), 0) or 1
-    actual_total_marks = round(sum(float(q.maximum_mark) for q in questions), 2)
-    actual_total_questions = len(questions)
-    target_total_marks = float(assessment.total_of_marks or actual_total_marks or 0)
-    target_total_questions = int(
-        assessment.total_of_questions or assessment.number_of_questions or len(questions) or 1
-    )
-
-    # Domain target marks from SingleAssessment
-    domain_targets = {
-        ProgramPILOs.PILOsType.A: float(assessment.knowledge_and_understanding or 0),
-        ProgramPILOs.PILOsType.B: float(assessment.cognitive_skills or 0),
-        ProgramPILOs.PILOsType.C: float(
-            assessment.professional_and_practical_skills or 0
-        ),
-        ProgramPILOs.PILOsType.D: float(
-            assessment.general_and_transferable_skills or 0
-        ),
-    }
-
-    bloom_choices = list(Question.BloomLevel.choices)
-    bloom_totals = {b_key: {"count": 0, "marks": 0.0, "label": b_label} for b_key, b_label in bloom_choices}
-
-    topic_rows = []
-    for t in topics:
-        rel_weight = (t.contact_hours / total_hours) * 100.0
-        exp_marks = round((rel_weight / 100.0) * target_total_marks, 2)
-        exp_questions = round((rel_weight / 100.0) * target_total_questions, 1)
-
-        linked_cilo_ids = {
-            c.pk for c in t.theoretical_topic_mapping_course_outcomes.all()
-        }
-        t_questions = [
-            q
-            for q in questions
-            if q.theoretical_topic_id == t.pk
-            or (q.theoretical_topic_id is None and q.course_outcome_id in linked_cilo_ids)
-        ]
-        act_marks = round(sum(float(q.maximum_mark) for q in t_questions), 2)
-        act_questions = len(t_questions)
-
-        t_bloom = {b_key: 0 for b_key, _ in bloom_choices}
-        cilo_codes = sorted(
-            c.learning_outcome_code
-            for c in t.theoretical_topic_mapping_course_outcomes.all()
-        )
-        for q in t_questions:
-            if q.bloom_level in t_bloom:
-                t_bloom[q.bloom_level] += 1
-            if q.course_outcome and q.course_outcome.learning_outcome_code not in cilo_codes:
-                cilo_codes.append(q.course_outcome.learning_outcome_code)
-
-        topic_rows.append(
-            {
-                "topic_id": t.pk,
-                "topic_order": t.topic_order,
-                "order": t.topic_order,
-                "topic_title": t.topic_units,
-                "title": t.topic_units,
-                "number_of_weeks": t.number_of_weeks,
-                "weeks": t.number_of_weeks,
-                "contact_hours": t.contact_hours,
-                "relative_weight_pct": round(rel_weight, 2),
-                "expected_marks": exp_marks,
-                "expected_questions": exp_questions,
-                "actual_marks": act_marks,
-                "actual_questions": act_questions,
-                "cilo_codes": cilo_codes,
-                "bloom": t_bloom,
-                "questions": t_questions,
-            }
-        )
-
-    for q in questions:
-        if q.bloom_level in bloom_totals:
-            bloom_totals[q.bloom_level]["count"] += 1
-            bloom_totals[q.bloom_level]["marks"] = round(
-                bloom_totals[q.bloom_level]["marks"] + float(q.maximum_mark), 2
-            )
-
-    bloom_breakdown = []
-    for b_key, b_label in bloom_choices:
-        b_info = bloom_totals[b_key]
-        b_pct = round((b_info["marks"] / actual_total_marks * 100.0), 1) if actual_total_marks > 0 else 0.0
-        bloom_breakdown.append(
-            {
-                "bloom_key": b_key,
-                "bloom_label": b_label,
-                "questions_count": b_info["count"],
-                "marks": b_info["marks"],
-                "percentage": b_pct,
-            }
-        )
-
-    domain_rows = []
-    for d_key, d_label in ProgramPILOs.PILOsType.choices:
-        d_qs = [
-            q
-            for q in questions
-            if q.course_outcome and q.course_outcome.cilo_domain == d_key
-        ]
-        act_m = round(sum(float(q.maximum_mark) for q in d_qs), 2)
-        exp_m = round(domain_targets.get(d_key, 0.0), 2)
-        exp_pct = round((exp_m / target_total_marks * 100.0), 2) if target_total_marks > 0 else 0.0
-        act_pct = round((act_m / (actual_total_marks or target_total_marks) * 100.0), 1) if (actual_total_marks or target_total_marks) > 0 else 0.0
-        domain_rows.append(
-            {
-                "domain_key": d_key,
-                "domain_label": d_label,
-                "expected_marks": exp_m,
-                "expected_pct": exp_pct,
-                "actual_marks": act_m,
-                "marks": act_m,
-                "actual_pct": act_pct,
-                "percentage": act_pct,
-                "actual_questions": len(d_qs),
-                "questions_count": len(d_qs),
-                "is_matched": abs(act_m - exp_m) < 0.01,
-            }
-        )
-
-    question_rows = []
-    for q in questions:
-        cilo = q.course_outcome
-        pilo_code = (
-            cilo.pilo.plo_code
-            if cilo and cilo.pilo
-            else "—"
-        )
-        w_pct = round((float(q.maximum_mark) / actual_total_marks) * 100.0, 1) if actual_total_marks > 0 else 0.0
-        question_rows.append(
-            {
-                "id": q.pk,
-                "number": q.question_number,
-                "name": q.question_name,
-                "cilo_code": cilo.learning_outcome_code if cilo else "—",
-                "domain": cilo.get_cilo_domain_display() if cilo else "—",
-                "pilo_code": pilo_code,
-                "bloom_level": q.get_bloom_level_display(),
-                "max_mark": q.maximum_mark,
-                "weight_pct": w_pct,
-            }
-        )
-
-    return {
-        "assessment": assessment,
-        "course": assessment.course_id,
-        "topics": topic_rows,
-        "domains": domain_rows,
-        "domain_breakdown": domain_rows,
-        "bloom_totals": list(bloom_totals.values()),
-        "bloom_breakdown": bloom_breakdown,
-        "questions": question_rows,
-        "question_objs": questions,
-        "total_hours": total_hours,
-        "total_contact_hours": total_hours,
-        "target_total_marks": round(target_total_marks, 2),
-        "actual_total_marks": actual_total_marks,
-        "total_marks": actual_total_marks,
-        "target_total_questions": target_total_questions,
-        "actual_total_questions": actual_total_questions,
-        "total_questions": actual_total_questions,
-        "validation_errors": validate_assessment(assessment),
-    }
+    ctx = build_exam_spec_sheet_context(exam_model)
+    ctx["validation_errors"] = validate_assessment(exam_model)
+    return ctx
 
 
 # ==============================================================================

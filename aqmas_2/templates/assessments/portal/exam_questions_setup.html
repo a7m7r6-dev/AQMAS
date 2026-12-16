@@ -1,0 +1,200 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}إعداد الأسئلة — {{ exam_model.exam_title|default:course.course_code }}{% endblock %}
+
+{% block extra_head %}
+<style>
+.aq-q-textarea {
+    width: 100%;
+    min-height: 58px;
+    resize: vertical;
+    padding: 8px 10px;
+    border: 1px solid var(--aq-border);
+    border-radius: var(--aq-radius-sm);
+    font-family: inherit;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--aq-ink);
+    background: #fff;
+}
+.aq-q-textarea:focus {
+    outline: none;
+    border-color: var(--aq-navy-700);
+    box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.1);
+}
+.aq-q-mark-input {
+    width: 96px;
+    text-align: center;
+    font-weight: 700;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="aq-page-bar">
+    <div class="aq-page-bar-title">
+        <h1>إعداد أسئلة نموذج التقييم — <span class="aq-code-tag">{{ course.course_code }}</span></h1>
+        <div class="aq-stat-strip">
+            <span class="aq-stat-chip">الأسئلة: <strong id="aq-filled-count">{{ filled_count }}</strong> / <strong>{{ total_questions_count }}</strong></span>
+            <span class="aq-stat-chip">الدرجة الكلية المطلوبة: <strong>{{ expected_total_marks }}</strong></span>
+            <span class="aq-stat-chip is-emerald" id="aq-live-total-chip">المجموع المدخل: <strong id="aq-live-total-marks">{{ total_entered }}</strong></span>
+        </div>
+    </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a href="{% url 'assessments:teacher_dashboard' %}" class="aq-btn aq-btn-outline aq-btn-sm">
+            &rarr; العودة لنماذج التقييم
+        </a>
+        <a href="{% url 'assessments:exam_spec_sheet' exam_model.pk %}" class="aq-btn aq-btn-outline aq-btn-sm" target="_blank">
+            عرض المواصفات
+        </a>
+        {% if has_questions %}
+        <a href="{% url 'assessments:exam_model_preview' exam_model.pk %}" class="aq-btn aq-btn-primary aq-btn-sm" target="_blank">
+            عرض النموذج &larr;
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="aq-scope-banner">
+    <div>
+        <strong>{{ exam_model.exam_title|default:exam_model.assessment_method.assessment_method_name }}</strong>
+        <span>— {{ course.arabic_name|default:course.english_name }} · {{ exam_model.academic_year.year_title }} · {{ exam_model.academic_term.term_name }}</span>
+    </div>
+    <span class="aq-badge aq-badge-navy">مرتّب تلقائياً حسب جدول المواصفات</span>
+</div>
+
+<div id="aq-live-mismatch-alert" class="aq-alert aq-alert-warning" style="{% if total_entered == expected_total_marks %}display:none;{% endif %}">
+    <strong>تنبيه مجموع الدرجات:</strong>
+    المجموع المدخل حالياً (<span id="aq-warn-entered">{{ total_entered }}</span>) يختلف عن الدرجة الكلية للاختبار (<span>{{ expected_total_marks }}</span>) — يمكنك الحفظ مع مراجعة التوزيع.
+</div>
+
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>جدول إعداد الأسئلة</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="تم توليد الصفوف تلقائياً من جدول المواصفات بالترتيب: الموضوع ← المخرج ← السؤال ← الدرجة.">i</span>
+        </div>
+        <span class="aq-badge aq-badge-navy">{{ total_questions_count }} سؤال</span>
+    </div>
+
+    <form method="post" id="aq-questions-form">
+        {% csrf_token %}
+        <div class="aq-matrix-wrap">
+            <table class="aq-matrix-table">
+                <thead>
+                    <tr>
+                        <th style="width:58px;">#</th>
+                        <th style="width:230px; text-align:right;">الموضوع</th>
+                        <th style="width:120px;">المخرج</th>
+                        <th style="text-align:right;">السؤال</th>
+                        <th style="width:125px;">الدرجة</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for q in questions %}
+                    <tr>
+                        <td style="text-align:center;">
+                            <span class="aq-badge aq-badge-navy">س{{ q.question_number }}</span>
+                        </td>
+                        <td>
+                            <strong>الموضوع {{ q.topic.topic_order }}</strong>
+                            <div style="font-size:12px; color:var(--aq-muted); margin-top:2px;">
+                                {{ q.topic.topic_units|truncatechars:65 }}
+                            </div>
+                        </td>
+                        <td style="text-align:center;">
+                            <span class="aq-code-tag">{{ q.course_outcome.learning_outcome_code }}</span>
+                            {% if q.estimation_id %}
+                            <div style="font-size:11px; color:var(--aq-muted); margin-top:3px;" title="مجموع درجات هذه الخلية في المواصفات">
+                                خلية: {{ q.cell_expected_display }} د / {{ q.cell_q_count }} س
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <textarea
+                                name="question_text_{{ q.pk }}"
+                                class="aq-q-textarea js-question-text"
+                                placeholder="اكتب نص السؤال رقم {{ q.question_number }} (الموضوع {{ q.topic.topic_order }} - {{ q.course_outcome.learning_outcome_code }})..."
+                            >{{ q.question_text }}</textarea>
+                        </td>
+                        <td style="text-align:center;">
+                            <input
+                                type="number"
+                                step="0.25"
+                                min="0"
+                                name="question_mark_{{ q.pk }}"
+                                value="{{ q.mark_display }}"
+                                class="aq-input aq-q-mark-input js-question-mark"
+                                aria-label="درجة السؤال {{ q.question_number }}"
+                                required
+                            >
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:18px; padding-top:14px; border-top:1px solid var(--aq-border); flex-wrap:wrap;">
+            <a href="{% url 'assessments:teacher_dashboard' %}" class="aq-btn aq-btn-outline">العودة لنماذج التقييم</a>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                {% if has_questions %}
+                <a href="{% url 'assessments:exam_model_preview' exam_model.pk %}" class="aq-btn aq-btn-primary" target="_blank">
+                    عرض النموذج &larr;
+                </a>
+                {% endif %}
+                <button type="submit" class="aq-btn aq-btn-success">
+                    حفظ الأسئلة ✓
+                </button>
+            </div>
+        </div>
+    </form>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const expectedTotal = parseFloat("{{ expected_total_marks|default:'0' }}") || 0;
+    const markInputs = Array.from(document.querySelectorAll(".js-question-mark"));
+    const textInputs = Array.from(document.querySelectorAll(".js-question-text"));
+    const liveTotalEl = document.getElementById("aq-live-total-marks");
+    const liveChipEl = document.getElementById("aq-live-total-chip");
+    const filledEl = document.getElementById("aq-filled-count");
+    const warnBox = document.getElementById("aq-live-mismatch-alert");
+    const warnEnteredEl = document.getElementById("aq-warn-entered");
+
+    function fmtNum(n) {
+        const rounded = Math.round(n * 100) / 100;
+        return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
+    }
+
+    function recalc() {
+        let sum = 0;
+        markInputs.forEach(function (inp) {
+            const v = parseFloat(inp.value);
+            if (!isNaN(v) && v >= 0) sum += v;
+        });
+        let filled = 0;
+        textInputs.forEach(function (ta) {
+            if (ta.value.trim().length > 0) filled += 1;
+        });
+        const formatted = fmtNum(sum);
+        if (liveTotalEl) liveTotalEl.textContent = formatted;
+        if (warnEnteredEl) warnEnteredEl.textContent = formatted;
+        if (filledEl) filledEl.textContent = String(filled);
+
+        const matches = Math.abs(sum - expectedTotal) < 0.001;
+        if (warnBox) warnBox.style.display = matches ? "none" : "block";
+        if (liveChipEl) {
+            liveChipEl.classList.toggle("is-emerald", matches);
+        }
+    }
+
+    markInputs.forEach(function (inp) { inp.addEventListener("input", recalc); });
+    textInputs.forEach(function (ta) { ta.addEventListener("input", recalc); });
+    recalc();
+})();
+</script>
+{% endblock %}

@@ -1,4 +1,6 @@
+from django import forms
 from django.contrib import admin, messages
+from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.urls import reverse
 from django.utils.html import format_html
 
@@ -17,6 +19,36 @@ from .models import (
     TargetLevel,
     TheoreticalTopic,
 )
+
+
+def _format_cilo_codes(cilos_qs) -> str:
+    codes = sorted(
+        c.learning_outcome_code for c in cilos_qs if getattr(c, "learning_outcome_code", None)
+    )
+    return ", ".join(codes) if codes else "—"
+
+
+def _resolve_course_id(form) -> int | None:
+    if form.instance and form.instance.pk and getattr(form.instance, "course_id_id", None):
+        return form.instance.course_id_id
+    raw = form.data.get("course_id") or form.initial.get("course_id")
+    if raw:
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _validate_same_course(course, items, field_label: str):
+    if not course or not items:
+        return
+    mismatched = [str(obj) for obj in items if getattr(obj, "course_id_id", None) != course.pk]
+    if mismatched:
+        raise forms.ValidationError(
+            f"لا يمكن ربط ({field_label}) من مقرر مختلف عن المقرر ({course.course_code}): "
+            + "، ".join(mismatched)
+        )
 
 
 class CourseOutcomesInline(admin.TabularInline):
@@ -41,9 +73,22 @@ class TheoreticalTopicInline(admin.TabularInline):
     fk_name = "course_specification"
     extra = 0
     show_change_link = True
-    fields = ("topic_order", "topic_units", "number_of_weeks", "contact_hours")
+    fields = (
+        "topic_order",
+        "topic_units",
+        "number_of_weeks",
+        "contact_hours",
+        "aligned_cilos_display",
+    )
+    readonly_fields = ("aligned_cilos_display",)
     verbose_name = "موضوع نظري"
     verbose_name_plural = "2) المواضيع النظرية الأسبوعية"
+
+    @admin.display(description="المخرجات المرتبطة (CILOs)")
+    def aligned_cilos_display(self, obj):
+        if not obj or not obj.pk:
+            return "—"
+        return _format_cilo_codes(obj.theoretical_topic_mapping_course_outcomes.all())
 
 
 class PracticalTaskInline(admin.TabularInline):
@@ -59,9 +104,23 @@ class ActivitiesAssessmentInline(admin.TabularInline):
     model = ActivitiesAndAssessmentMethod
     fk_name = "course_specification"
     extra = 0
-    fields = ("assessment_method_name", "week_due", "mark", "percentage")
+    show_change_link = True
+    fields = (
+        "assessment_method_name",
+        "week_due",
+        "mark",
+        "percentage",
+        "aligned_cilos_display",
+    )
+    readonly_fields = ("aligned_cilos_display",)
     verbose_name = "نشاط تقييم"
     verbose_name_plural = "4) أنشطة وأساليب التقييم وتوزيع الدرجات (مجموع 100 درجة)"
+
+    @admin.display(description="المخرجات المقاسة (CILOs)")
+    def aligned_cilos_display(self, obj):
+        if not obj or not obj.pk:
+            return "—"
+        return _format_cilo_codes(obj.activities_assessment_mapping.all())
 
 
 class LearningResourceInline(admin.TabularInline):
@@ -192,8 +251,40 @@ class TargetLevelInline(admin.TabularInline):
     verbose_name_plural = "المستوى المستهدف لتحقق هذا المخرج (نسبة الطلاب % × عتبة الدرجة %)"
 
 
+class CourseOutcomesAdminForm(forms.ModelForm):
+    class Meta:
+        model = CourseOutcomes
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        course_id = _resolve_course_id(self)
+        if course_id:
+            for fname, qs in (
+                ("theoretical_topic_id", TheoreticalTopic.objects.filter(course_id_id=course_id).order_by("topic_order")),
+                ("activities_assessment_id", ActivitiesAndAssessmentMethod.objects.filter(course_id_id=course_id).order_by("order", "week_due")),
+                ("practical_task_id", PracticalTask.objects.filter(course_id_id=course_id).order_by("task_order")),
+                ("course_specification", CourseSpecification.objects.filter(course_id_id=course_id)),
+            ):
+                if fname in self.fields:
+                    self.fields[fname].queryset = qs
+
+    def clean(self):
+        cleaned = super().clean()
+        course = cleaned.get("course_id")
+        if course:
+            _validate_same_course(course, cleaned.get("theoretical_topic_id"), "المواضيع النظرية")
+            _validate_same_course(course, cleaned.get("activities_assessment_id"), "طرق التقييم")
+            _validate_same_course(course, cleaned.get("practical_task_id"), "المهام العملية")
+            spec = cleaned.get("course_specification")
+            if spec and spec.course_id_id != course.pk:
+                raise forms.ValidationError("وثيقة توصيف المقرر المختارة لا تتبع نفس المقرر.")
+        return cleaned
+
+
 @admin.register(CourseOutcomes)
 class CourseOutcomesAdmin(BaseModelAdmin):
+    form = CourseOutcomesAdminForm
     inlines = [TargetLevelInline]
     list_display = (
         "course_id",
@@ -236,6 +327,81 @@ class TargetLevelAdmin(BaseModelAdmin):
     )
 
 
+class BaseCiloAlignmentAdminForm(forms.ModelForm):
+    """نموذج مشترك لإدارة موائمة العنصر (موضوع نظري أو طريقة تقييم) مع مخرجات تعلم المقرر."""
+
+    cilo_related_name: str = ""
+
+    course_outcomes = forms.ModelMultipleChoiceField(
+        queryset=CourseOutcomes.objects.none(),
+        required=False,
+        label="مخرجات تعلم المقرر (CILOs)",
+        widget=FilteredSelectMultiple("مخرجات تعلم المقرر (CILOs)", is_stacked=False),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        course_id = _resolve_course_id(self)
+        cilo_qs = CourseOutcomes.objects.select_related("course_id").order_by(
+            "course_id__course_code", "cilo_domain", "order", "learning_outcome_code"
+        )
+        if course_id:
+            cilo_qs = cilo_qs.filter(course_id_id=course_id)
+            if "course_specification" in self.fields:
+                self.fields["course_specification"].queryset = CourseSpecification.objects.filter(
+                    course_id_id=course_id
+                )
+        self.fields["course_outcomes"].queryset = cilo_qs
+        if self.instance and self.instance.pk and self.cilo_related_name:
+            self.fields["course_outcomes"].initial = getattr(
+                self.instance, self.cilo_related_name
+            ).values_list("pk", flat=True)
+
+    def clean(self):
+        cleaned = super().clean()
+        course = cleaned.get("course_id")
+        if course:
+            _validate_same_course(course, cleaned.get("course_outcomes"), "مخرجات تعلم المقرر")
+            spec = cleaned.get("course_specification")
+            if spec and spec.course_id_id != course.pk:
+                raise forms.ValidationError("وثيقة توصيف المقرر المختارة لا تتبع نفس المقرر.")
+        return cleaned
+
+
+class TheoreticalTopicAdminForm(BaseCiloAlignmentAdminForm):
+    cilo_related_name = "theoretical_topic_mapping_course_outcomes"
+
+    class Meta:
+        model = TheoreticalTopic
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["course_outcomes"].label = "موائمة مخرجات تعلم المقرر مع الموضوع (CILOs)"
+        self.fields["course_outcomes"].help_text = (
+            "اختر مخرجات التعلم التي يغطيها هذا الموضوع (تُستخدم في حساب جدول مواصفات الاختبار بـ APP4)."
+        )
+
+
+class ActivitiesAndAssessmentMethodAdminForm(BaseCiloAlignmentAdminForm):
+    cilo_related_name = "activities_assessment_mapping"
+
+    class Meta:
+        model = ActivitiesAndAssessmentMethod
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["course_outcomes"].label = "مخرجات تعلم المقرر مع طريقة التقييم (CILOs)"
+        self.fields["course_outcomes"].help_text = (
+            "اختر مخرجات تعلم المقرر التي يقيسها هذا النشاط (تُحدد تلقائياً أعمدة ورقة مواصفات الاختبار في APP4)."
+        )
+        if not (self.instance and self.instance.pk) and "order" in self.fields:
+            self.initial["order"] = None
+            self.fields["order"].initial = None
+            self.fields["order"].widget.attrs.setdefault("placeholder", "اتركه فارغاً للتسلسل التلقائي")
+
+
 class SubTopicInline(admin.TabularInline):
     model = SubTopic
     extra = 1
@@ -246,6 +412,7 @@ class SubTopicInline(admin.TabularInline):
 
 @admin.register(TheoreticalTopic)
 class TheoreticalTopicAdmin(BaseModelAdmin):
+    form = TheoreticalTopicAdminForm
     inlines = [SubTopicInline]
     list_display = (
         "course_id",
@@ -253,9 +420,28 @@ class TheoreticalTopicAdmin(BaseModelAdmin):
         "topic_units",
         "number_of_weeks",
         "contact_hours",
+        "aligned_cilos_display",
     )
     list_filter = ("course_id",)
     search_fields = ("course_id__course_code", "topic_units")
+
+    def get_queryset(self, request):
+        return (
+            super()
+            .get_queryset(request)
+            .prefetch_related("theoretical_topic_mapping_course_outcomes")
+        )
+
+    @admin.display(description="المخرجات المرتبطة (CILOs)")
+    def aligned_cilos_display(self, obj):
+        return _format_cilo_codes(obj.theoretical_topic_mapping_course_outcomes.all())
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if "course_outcomes" in form.cleaned_data:
+            obj.theoretical_topic_mapping_course_outcomes.set(
+                form.cleaned_data["course_outcomes"]
+            )
 
 
 @admin.register(SubTopic)
@@ -280,16 +466,31 @@ class PracticalTaskAdmin(BaseModelAdmin):
 
 @admin.register(ActivitiesAndAssessmentMethod)
 class ActivitiesAndAssessmentMethodAdmin(BaseModelAdmin):
+    form = ActivitiesAndAssessmentMethodAdminForm
+    autocomplete_fields = ("course_id",)
     list_display = (
         "course_id",
         "assessment_method_name",
         "week_due",
         "mark",
         "percentage",
+        "aligned_cilos_display",
     )
     list_editable = ("week_due", "mark", "percentage")
     list_filter = ("course_id",)
-    search_fields = ("course_id__course_code", "assessment_method_name")
+    search_fields = ("course_id__course_code", "course_id__arabic_name", "assessment_method_name")
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related("activities_assessment_mapping")
+
+    @admin.display(description="المخرجات المقاسة (CILOs)")
+    def aligned_cilos_display(self, obj):
+        return _format_cilo_codes(obj.activities_assessment_mapping.all())
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if "course_outcomes" in form.cleaned_data:
+            obj.activities_assessment_mapping.set(form.cleaned_data["course_outcomes"])
 
 
 @admin.register(LearningResource)

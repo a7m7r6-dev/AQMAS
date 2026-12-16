@@ -1,199 +1,74 @@
-from decimal import Decimal
-
 from django import forms
 from django.contrib import admin, messages
+from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils.html import format_html
 
-from assessments.views import import_grading_excel_file
-from core.admin import BaseModelAdmin
-from core.services import validate_assessment
-
-from .models import (
+from assessments.models import (
     AcademicTerm,
     AcademicYear,
+    CourseTeachingAssignment,
+    ExamModel,
     Question,
-    QuestionMark,
-    SingleAssessment,
-    Student,
+    QuestionEstimation,
 )
+from assessments.services import generate_exam_specification
+from core.admin import BaseModelAdmin
+from core.models import ApprovalStatus
+from core.services import validate_assessment
+from course_specs.models import CourseSpecification
 
 
-class SingleAssessmentAdminForm(forms.ModelForm):
-    import_excel_file = forms.FileField(
-        required=False,
-        label="استيراد كشف درجات الطلاب من ملف Excel (.xlsx)",
-        help_text="اختياري: ارفع ملف Excel المصدّر من النظام ثم اضغط حفظ لاستيراد درجات الطلاب آلياً.",
-    )
-
+class ExamModelAdminForm(forms.ModelForm):
     class Meta:
-        model = SingleAssessment
+        model = ExamModel
         exclude = ("created_by", "updated_by")
 
+    def clean(self):
+        cleaned = super().clean()
+        method = cleaned.get("assessment_method")
+        topics = cleaned.get("included_topics")
+        if method:
+            is_approved = CourseSpecification.objects.filter(
+                course_id=method.course_id,
+                status=ApprovalStatus.APPROVED,
+            ).exists()
+            if not is_approved:
+                raise ValidationError(
+                    {
+                        "assessment_method": (
+                            f"لا يُسمح بإنشاء نموذج اختبار للمقرر ({method.course_id.course_code}) "
+                            "قبل اعتماد توصيف المقرر في APP3."
+                        )
+                    }
+                )
+        if method and topics:
+            invalid_topics = [
+                t for t in topics if t.course_id_id != method.course_id_id
+            ]
+            if invalid_topics:
+                raise ValidationError(
+                    {
+                        "included_topics": (
+                            f"جميع المواضيع الداخلة في التقييم يجب أن تتبع المقرر "
+                            f"({method.course_id.course_code}) المرتبط بطريقة التقييم المختارة."
+                        )
+                    }
+                )
+        return cleaned
 
-class QuestionInline(admin.TabularInline):
-    model = Question
-    extra = 1
-    show_change_link = True
-    fields = (
-        "question_number",
-        "question_name",
-        "course_outcome",
-        "bloom_level",
-        "maximum_mark",
-        "theoretical_topic",
-    )
-    verbose_name = "سؤال اختبار"
-    verbose_name_plural = "أسئلة الاختبار وجدول المواصفات"
 
-
-class QuestionMarkInlineForQuestion(admin.TabularInline):
-    model = QuestionMark
-    fk_name = "question_id"
-    extra = 1
-    fields = ("student_id", "question_mark")
-    autocomplete_fields = ("student_id",)
-    verbose_name = "درجة طالب"
-    verbose_name_plural = "درجات الطلاب في هذا السؤال"
-
-
-class QuestionMarkInlineForStudent(admin.TabularInline):
-    model = QuestionMark
-    fk_name = "student_id"
+class QuestionEstimationInline(admin.TabularInline):
+    model = QuestionEstimation
     extra = 0
-    fields = ("question_id", "question_mark")
-    verbose_name = "درجة سؤال"
-    verbose_name_plural = "درجات الطالب التفصيلية في الأسئلة"
+    can_delete = False
+    fields = ("topic", "course_outcome", "questions_count", "marks")
+    readonly_fields = ("topic", "course_outcome", "questions_count", "marks")
+    verbose_name = "خلية تقدير"
+    verbose_name_plural = "جدول تقدير عدد ودرجة الأسئلة (يُعبّأ آلياً من المعطيات)"
 
-
-@admin.register(SingleAssessment)
-class SingleAssessmentAdmin(BaseModelAdmin):
-    form = SingleAssessmentAdminForm
-    inlines = [QuestionInline]
-    list_display = (
-        "exam_name",
-        "course_id",
-        "academic_year_id",
-        "academic_term_id",
-        "professor_id",
-        "total_of_questions",
-        "total_of_marks",
-        "print_and_export_buttons",
-    )
-    search_fields = (
-        "course_id__course_code",
-        "course_id__english_name",
-        "exam_name",
-        "academic_term_id__term_name",
-        "academic_year_id__year_title",
-    )
-    list_filter = (
-        "academic_year_id",
-        "academic_term_id",
-        "academic_program_id",
-        "course_id",
-        "professor_id",
-    )
-    autocomplete_fields = ("course_id", "academic_program_id")
-    filter_horizontal = ("theoretical_topic_id",)
-    actions = ("action_validate_assessment",)
-    fieldsets = (
-        (
-            "البيانات الأساسية للاختبار / أداة التقييم",
-            {
-                "fields": (
-                    "exam_name",
-                    "exam_type",
-                    "section_number",
-                    "academic_program_id",
-                    "course_id",
-                    "assessment_id",
-                    "academic_year_id",
-                    "academic_term_id",
-                    "professor_id",
-                    "total_of_questions",
-                    "total_of_marks",
-                )
-            },
-        ),
-        (
-            "استيراد جماعي لدرجات الطلاب (Excel .xlsx)",
-            {
-                "fields": ("import_excel_file",),
-            },
-        ),
-        (
-            "المواضيع والأوزان الإضافية",
-            {
-                "classes": ("collapse",),
-                "fields": (
-                    "theoretical_topic_id",
-                    "total_of_lectures",
-                    "number_of_questions",
-                    "knowledge_and_understanding",
-                    "cognitive_skills",
-                    "professional_and_practical_skills",
-                    "general_and_transferable_skills",
-                ),
-            },
-        ),
-    )
-
-    def save_related(self, request, form, formsets, change):
-        super().save_related(request, form, formsets, change)
-        obj = form.instance
-        qs = list(Question.objects.filter(single_assessment_id=obj))
-        if qs:
-            total_q = len(qs)
-            total_m = sum((q.maximum_mark for q in qs), Decimal("0"))
-            SingleAssessment.objects.filter(pk=obj.pk).update(
-                total_of_questions=total_q,
-                total_of_marks=total_m,
-            )
-
-        excel_file = form.cleaned_data.get("import_excel_file")
-        if excel_file:
-            try:
-                imported_count = import_grading_excel_file(obj, excel_file)
-                self.message_user(
-                    request,
-                    f"تم استيراد درجات ({imported_count}) طالباً من ملف Excel بنجاح.",
-                    level=messages.SUCCESS,
-                )
-            except Exception as exc:
-                self.message_user(
-                    request,
-                    f"تعذر استيراد ملف الإكسل: {exc}",
-                    level=messages.ERROR,
-                )
-
-    @admin.display(description="المعاينة والتصدير")
-    def print_and_export_buttons(self, obj):
-        excel_url = reverse("export_grading_excel", args=[obj.pk])
-        report_url = reverse("attainment_report_course", args=[obj.course_id_id])
-        return format_html(
-            '<a class="button" href="{}">تصدير كشف Excel</a> '
-            '<a class="button" href="{}" target="_blank">تقرير القياس</a>',
-            excel_url,
-            report_url,
-        )
-
-    @admin.action(description="فحص التحقق من الاختبار وأسئلته (Validation Check)")
-    def action_validate_assessment(self, request, queryset):
-        for asmt in queryset.select_related("course_id"):
-            errors = validate_assessment(asmt)
-            if not errors:
-                self.message_user(
-                    request,
-                    f"[{asmt}]: الاختبار مستوفٍ لكافة المتطلبات.",
-                    level=messages.SUCCESS,
-                )
-            else:
-                self.message_user(
-                    request,
-                    f"[{asmt}]: توجد ({len(errors)}) ملاحظات: {' ؛ '.join(errors)}",
-                    level=messages.WARNING,
-                )
+    def has_add_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(AcademicYear)
@@ -204,69 +79,245 @@ class AcademicYearAdmin(BaseModelAdmin):
 
 @admin.register(AcademicTerm)
 class AcademicTermAdmin(BaseModelAdmin):
-    list_display = ("term_code", "term_name", "term_type")
+    list_display = ("term_code", "term_name", "term_type", "order")
     list_filter = ("term_type",)
     search_fields = ("term_code", "term_name", "term_type")
 
 
+@admin.register(ExamModel)
+class ExamModelAdmin(BaseModelAdmin):
+    form = ExamModelAdminForm
+    inlines = [QuestionEstimationInline]
+    list_display = (
+        "exam_title_display",
+        "course_display",
+        "assessment_method",
+        "professor",
+        "academic_year",
+        "academic_term",
+        "total_marks",
+        "number_of_questions",
+        "estimations_count_display",
+        "spec_sheet_buttons",
+    )
+    list_filter = (
+        "academic_year",
+        "academic_term",
+        "assessment_method__course_id",
+        "professor",
+    )
+    search_fields = (
+        "exam_title",
+        "assessment_method__assessment_method_name",
+        "assessment_method__course_id__course_code",
+        "assessment_method__course_id__arabic_name",
+        "professor__full_name",
+    )
+    readonly_fields = ("total_marks",)
+    filter_horizontal = ("included_topics",)
+    actions = ("action_generate_spec_table", "action_validate_exam_model")
+
+    fieldsets = (
+        (
+            "البيانات المرجعية لنموذج الاختبار (48 ✓)",
+            {
+                "fields": (
+                    "assessment_method",
+                    "exam_title",
+                    "professor",
+                    "academic_year",
+                    "academic_term",
+                )
+            },
+        ),
+        (
+            "المعايير والأوزان الآلية",
+            {
+                "fields": (
+                    "total_marks",
+                    "number_of_questions",
+                    "included_topics",
+                ),
+                "description": (
+                    "تُنسخ إجمالي الدرجة تلقائياً من درجة طريقة التقييم في توصيف المقرر (APP3). "
+                    "وعند حفظ النموذج أو الضغط على زر الاحتساب، يتم توليد جدول «تقدير عدد ودرجة الأسئلة» آلياً."
+                ),
+            },
+        ),
+    )
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        formfield = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name in ("assessment_method", "professor", "included_topics") and formfield:
+            widget = formfield.widget
+            for attr in ("can_add_related", "can_change_related", "can_delete_related", "can_view_related"):
+                if hasattr(widget, attr):
+                    setattr(widget, attr, False)
+        return formfield
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "assessment_method":
+            kwargs["queryset"] = (
+                db_field.remote_field.model.objects.filter(
+                    course_id__course_specifications__status=ApprovalStatus.APPROVED
+                )
+                .select_related("course_id")
+                .distinct()
+                .order_by("course_id__course_code", "week_due", "pk")
+            )
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        field = super().formfield_for_manytomany(db_field, request, **kwargs)
+        if db_field.name == "included_topics":
+            obj_id = request.resolver_match.kwargs.get("object_id") if request.resolver_match else None
+            if obj_id:
+                exam = ExamModel.objects.filter(pk=obj_id).select_related("assessment_method").first()
+                if exam and exam.assessment_method_id:
+                    field.queryset = field.queryset.filter(
+                        course_id=exam.assessment_method.course_id
+                    ).order_by("topic_order")
+            else:
+                field.queryset = field.queryset.select_related("course_id").order_by(
+                    "course_id__course_code", "topic_order"
+                )
+        return field
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        obj = form.instance
+        if obj.included_topics.exists():
+            res = generate_exam_specification(obj)
+            if res["ok"]:
+                self.message_user(
+                    request,
+                    f"تم احتساب جدول «تقدير عدد ودرجة الأسئلة» آلياً ({res['created_count']} خلية) "
+                    f"بإجمالي {res['total_questions']} سؤال و{res['total_marks']} درجة.",
+                    level=messages.SUCCESS,
+                )
+            else:
+                self.message_user(
+                    request,
+                    "تنبيه أثناء احتساب جدول المواصفات: " + " ؛ ".join(res["errors"]),
+                    level=messages.WARNING,
+                )
+
+    @admin.display(description="نموذج الاختبار")
+    def exam_title_display(self, obj):
+        return obj.exam_title or str(obj)
+
+    @admin.display(description="المقرر")
+    def course_display(self, obj):
+        return obj.course.course_code if obj.course else "—"
+
+    @admin.display(description="خلايا التقدير")
+    def estimations_count_display(self, obj):
+        return obj.estimations.count()
+
+    @admin.display(description="ورقة المواصفات والاحتساب")
+    def spec_sheet_buttons(self, obj):
+        calc_url = reverse("assessments:recalculate_exam_spec", args=[obj.pk])
+        sheet_url = reverse("assessments:exam_spec_sheet", args=[obj.pk])
+        return format_html(
+            '<a class="button" href="{}" title="احتساب الجدول آلياً بضغطة زر">احسب المواصفات</a> '
+            '<a class="button" href="{}" target="_blank">ورقة المواصفات</a>',
+            calc_url,
+            sheet_url,
+        )
+
+    @admin.action(description="1. احتساب وتعبئة جدول تقدير عدد ودرجة الأسئلة آلياً")
+    def action_generate_spec_table(self, request, queryset):
+        for exam in queryset:
+            res = generate_exam_specification(exam)
+            if res["ok"]:
+                self.message_user(
+                    request,
+                    f"[{exam}]: تم احتساب {res['created_count']} خلية بنجاح.",
+                    level=messages.SUCCESS,
+                )
+            else:
+                self.message_user(
+                    request,
+                    f"[{exam}]: " + " ؛ ".join(res["errors"]),
+                    level=messages.WARNING,
+                )
+
+    @admin.action(description="2. فحص اكتمال متطلبات نموذج الاختبار (Validation Check)")
+    def action_validate_exam_model(self, request, queryset):
+        for exam in queryset:
+            errors = validate_assessment(exam)
+            if not errors:
+                self.message_user(
+                    request,
+                    f"[{exam}]: نموذج الاختبار مستوفٍ لكافة المتطلبات.",
+                    level=messages.SUCCESS,
+                )
+            else:
+                self.message_user(
+                    request,
+                    f"[{exam}]: توجد ({len(errors)}) ملاحظات: {' ؛ '.join(errors)}",
+                    level=messages.WARNING,
+                )
+
+
+@admin.register(QuestionEstimation)
+class QuestionEstimationAdmin(BaseModelAdmin):
+    list_display = (
+        "exam_model",
+        "topic",
+        "course_outcome",
+        "questions_count",
+        "marks",
+    )
+    list_filter = (
+        "exam_model",
+        "course_outcome__cilo_domain",
+        "course_outcome",
+    )
+    search_fields = (
+        "exam_model__exam_title",
+        "topic__topic_units",
+        "course_outcome__learning_outcome_code",
+    )
+    readonly_fields = (
+        "exam_model",
+        "topic",
+        "course_outcome",
+        "questions_count",
+        "marks",
+    )
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(CourseTeachingAssignment)
+class CourseTeachingAssignmentAdmin(BaseModelAdmin):
+    list_display = ("course", "professor", "academic_year", "is_active")
+    list_editable = ("is_active",)
+    list_filter = ("academic_year", "is_active", "course")
+    search_fields = (
+        "course__course_code",
+        "course__arabic_name",
+        "professor__full_name",
+        "academic_year__year_title",
+    )
+    autocomplete_fields = ("course", "professor")
+
+
 @admin.register(Question)
 class QuestionAdmin(BaseModelAdmin):
-    inlines = [QuestionMarkInlineForQuestion]
     list_display = (
-        "single_assessment_id",
         "question_number",
-        "question_name",
+        "exam_model",
+        "topic",
         "course_outcome",
-        "bloom_level",
-        "maximum_mark",
+        "mark",
     )
-    list_filter = ("bloom_level", "single_assessment_id", "single_assessment_id__course_id")
+    list_filter = ("exam_model", "course_outcome__cilo_domain", "course_outcome")
     search_fields = (
-        "question_name",
+        "exam_model__exam_title",
+        "question_text",
+        "topic__topic_units",
         "course_outcome__learning_outcome_code",
-        "single_assessment_id__exam_name",
     )
-
-
-@admin.register(Student)
-class StudentAdmin(BaseModelAdmin):
-    inlines = [QuestionMarkInlineForStudent]
-    list_display = (
-        "university_number",
-        "student_full_name",
-        "student_sequence_number",
-        "program",
-        "academic_level",
-    )
-    list_filter = ("program", "academic_level")
-    search_fields = (
-        "university_number",
-        "student_full_name",
-        "student_sequence_number",
-    )
-
-
-@admin.register(QuestionMark)
-class QuestionMarkAdmin(BaseModelAdmin):
-    list_display = (
-        "student_id",
-        "question_id",
-        "question_mark",
-        "max_mark_display",
-    )
-    list_editable = ("question_mark",)
-    list_filter = (
-        "question_id__single_assessment_id",
-        "question_id__course_outcome",
-        "student_id__program",
-    )
-    search_fields = (
-        "student_id__university_number",
-        "student_id__student_full_name",
-        "question_id__question_name",
-    )
-    autocomplete_fields = ("student_id",)
-
-    @admin.display(description="الدرجة العظمى للسؤال")
-    def max_mark_display(self, obj):
-        return obj.question_id.maximum_mark if obj.question_id_id else "—"

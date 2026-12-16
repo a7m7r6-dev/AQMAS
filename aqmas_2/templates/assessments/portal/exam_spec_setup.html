@@ -1,0 +1,326 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}إعداد مواصفات نموذج التقييم — {{ ssot_university_ar|default:"نظام الجودة والاعتماد" }}{% endblock %}
+
+{% block extra_head %}
+<style>
+.aq-dual-grid {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 12px;
+    align-items: center;
+}
+.aq-dual-box {
+    border: 1px solid var(--aq-border);
+    border-radius: var(--aq-radius-md);
+    background: #fff;
+    padding: 10px;
+}
+.aq-dual-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+}
+.aq-dual-select {
+    width: 100%;
+    min-height: 220px;
+    border: 1px solid var(--aq-border);
+    border-radius: var(--aq-radius-sm);
+    padding: 6px;
+    font-family: inherit;
+    font-size: 13px;
+    background: var(--aq-surface-alt);
+    color: var(--aq-ink);
+}
+.aq-dual-select option {
+    padding: 6px 8px;
+    border-radius: 4px;
+    margin-bottom: 2px;
+}
+.aq-dual-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+@media (max-width: 820px) {
+    .aq-dual-grid {
+        grid-template-columns: 1fr;
+    }
+    .aq-dual-controls {
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="aq-page-bar">
+    <div class="aq-page-bar-title">
+        <h1>{% if is_edit %}تعديل مواصفات نموذج التقييم{% else %}إعداد مواصفات نموذج التقييم{% endif %}</h1>
+        <div class="aq-stat-strip">
+            {% if active_year_obj %}
+            <span class="aq-stat-chip">العام النشط: <strong>{{ active_year_obj.year_title }}</strong></span>
+            {% endif %}
+            {% if exam_model %}
+            <span class="aq-stat-chip is-emerald">الدرجة الحالية: <strong>{{ exam_model.total_marks|floatformat:"-2" }}</strong></span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a href="{% url 'assessments:teacher_dashboard' %}" class="aq-btn aq-btn-outline aq-btn-sm">
+            &rarr; العودة لصفحة نماذج التقييم
+        </a>
+        {% if is_edit and exam_model.has_specifications %}
+        <a href="{% url 'assessments:exam_spec_sheet' exam_model.pk %}" class="aq-btn aq-btn-primary aq-btn-sm" target="_blank">
+            عرض المواصفات
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>بيانات ومواصفات النموذج</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="اختر العام الدراسي (يُختار العام النشط تلقائياً ويمكن تعديله)، طريقة التقييم، الفصل، المواضيع الداخلة في التقييم، وعدد الأسئلة.">i</span>
+        </div>
+        <span class="aq-badge aq-badge-navy">مصدر البيانات: APP3 المعتمد</span>
+    </div>
+
+    <form method="post" id="aq-exam-spec-form" class="aq-form-panel">
+        {% csrf_token %}
+
+        <div class="aq-grid-2">
+            <div class="aq-field">
+                <label class="aq-label" for="id_academic_year">
+                    <span>العام الدراسي <span class="aq-req">*</span></span>
+                    <span class="aq-info-tip" tabindex="0" data-tip="يظهر العام الدراسي النشط تلقائياً ويمكنك تعديله.">i</span>
+                </label>
+                <select name="academic_year_id" id="id_academic_year" class="aq-select" required>
+                    {% for yr in years %}
+                    <option value="{{ yr.pk }}" {% if selected_year_id == yr.pk %}selected{% endif %}>
+                        {{ yr.year_title }}{% if active_year_obj and yr.pk == active_year_obj.pk %} (العام النشط){% endif %}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="aq-field">
+                <label class="aq-label" for="id_academic_term">
+                    <span>الفصل الدراسي <span class="aq-req">*</span></span>
+                </label>
+                <select name="academic_term_id" id="id_academic_term" class="aq-select" required>
+                    {% for tm in terms %}
+                    <option value="{{ tm.pk }}" {% if selected_term_id == tm.pk %}selected{% endif %}>
+                        {{ tm.term_name }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="aq-field">
+                <label class="aq-label" for="id_course">
+                    <span>المقرر الدراسي <span class="aq-req">*</span></span>
+                </label>
+                {% if is_edit %}
+                <input type="hidden" name="course_id" value="{{ selected_course_id }}">
+                <select id="id_course" class="aq-select" disabled>
+                    {% for crs in allowed_courses %}
+                    <option value="{{ crs.pk }}" {% if selected_course_id == crs.pk %}selected{% endif %}>
+                        {{ crs.course_code }} — {{ crs.arabic_name|default:crs.english_name }}
+                    </option>
+                    {% endfor %}
+                </select>
+                {% else %}
+                <select name="course_id" id="id_course" class="aq-select" required>
+                    {% for crs in allowed_courses %}
+                    <option value="{{ crs.pk }}" {% if selected_course_id == crs.pk %}selected{% endif %}>
+                        {{ crs.course_code }} — {{ crs.arabic_name|default:crs.english_name }}
+                    </option>
+                    {% endfor %}
+                </select>
+                {% endif %}
+            </div>
+
+            <div class="aq-field">
+                <label class="aq-label" for="id_assessment_method">
+                    <span>طريقة التقييم <span class="aq-req">*</span></span>
+                    <span class="aq-info-tip" tabindex="0" data-tip="تُجلب طرق التقييم ودرجتها تلقائياً من توصيف المقرر المعتمد في APP3.">i</span>
+                </label>
+                <select name="assessment_method_id" id="id_assessment_method" class="aq-select" required>
+                    {% for m in current_methods %}
+                    <option value="{{ m.id }}" {% if selected_method_id == m.id %}selected{% endif %}>
+                        {{ m.name }} ({{ m.mark }} درجة)
+                    </option>
+                    {% empty %}
+                    <option value="">— لا توجد طرق تقييم مسجلة لهذا المقرر في APP3 —</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="aq-field" style="margin-top:14px;">
+            <label class="aq-label">
+                <span>المواضيع الداخلة في التقييم <span class="aq-req">*</span></span>
+                <span class="aq-info-tip" tabindex="0" data-tip="انقل المواضيع المطلوبة من «كل المواضيع» إلى «المواضيع المختارة» (أو انقر نقراً مزدوجاً على الموضوع).">i</span>
+            </label>
+
+            <div class="aq-dual-grid">
+                <div class="aq-dual-box">
+                    <div class="aq-dual-head">
+                        <span>كل المواضيع</span>
+                        <span class="aq-badge aq-badge-navy" id="aq-avail-count">{{ available_topics|length }}</span>
+                    </div>
+                    <select id="aq-available-topics" class="aq-dual-select" multiple aria-label="كل المواضيع">
+                        {% for t in available_topics %}
+                        <option value="{{ t.id }}">#{{ t.order }} — {{ t.title|truncatechars:75 }} ({{ t.lectures }} محاضرات)</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="aq-dual-controls">
+                    <button type="button" id="aq-btn-add" class="aq-btn aq-btn-primary aq-btn-sm" title="نقل المحدد">إضافة &larr;</button>
+                    <button type="button" id="aq-btn-add-all" class="aq-btn aq-btn-outline aq-btn-sm" title="نقل الكل">إضافة الكل &lArr;</button>
+                    <button type="button" id="aq-btn-remove" class="aq-btn aq-btn-outline aq-btn-sm" title="إرجاع المحدد">&rarr; إزالة</button>
+                    <button type="button" id="aq-btn-remove-all" class="aq-btn aq-btn-danger-ghost aq-btn-sm" title="إزالة الكل">&rArr; إزالة الكل</button>
+                </div>
+
+                <div class="aq-dual-box">
+                    <div class="aq-dual-head">
+                        <span>المواضيع المختارة</span>
+                        <span class="aq-badge aq-badge-success" id="aq-sel-count">{{ selected_topics|length }}</span>
+                    </div>
+                    <select name="included_topics" id="aq-selected-topics" class="aq-dual-select" multiple aria-label="المواضيع المختارة">
+                        {% for t in selected_topics %}
+                        <option value="{{ t.id }}">#{{ t.order }} — {{ t.title|truncatechars:75 }} ({{ t.lectures }} محاضرات)</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="aq-grid-2" style="margin-top:14px;">
+            <div class="aq-field">
+                <label class="aq-label" for="id_number_of_questions">
+                    <span>عدد الأسئلة <span class="aq-req">*</span></span>
+                </label>
+                <input type="number" name="number_of_questions" id="id_number_of_questions" value="{{ number_of_questions_val }}" min="1" max="500" class="aq-input" required>
+            </div>
+
+            <div class="aq-field">
+                <label class="aq-label" for="id_exam_title">
+                    <span>اسم نموذج الاختبار (اختياري)</span>
+                    <span class="aq-info-tip" tabindex="0" data-tip="إذا تُرك فارغاً يُكتب تلقائياً من اسم طريقة التقييم ورمز المقرر.">i</span>
+                </label>
+                <input type="text" name="exam_title" id="id_exam_title" value="{{ exam_title_val }}" class="aq-input" placeholder="يُملأ تلقائياً إذا تُرك فارغاً...">
+            </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:18px; padding-top:14px; border-top:1px solid var(--aq-border); flex-wrap:wrap;">
+            <a href="{% url 'assessments:teacher_dashboard' %}" class="aq-btn aq-btn-outline">إلغاء والعودة</a>
+            <button type="submit" class="aq-btn aq-btn-success">
+                إنشاء المواصفات &larr;
+            </button>
+        </div>
+    </form>
+</section>
+
+{{ course_catalog|json_script:"aq-course-catalog" }}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const catalogEl = document.getElementById("aq-course-catalog");
+    const catalog = catalogEl ? JSON.parse(catalogEl.textContent) : {};
+    const courseSelect = document.getElementById("id_course");
+    const methodSelect = document.getElementById("id_assessment_method");
+    const availBox = document.getElementById("aq-available-topics");
+    const selBox = document.getElementById("aq-selected-topics");
+    const availCount = document.getElementById("aq-avail-count");
+    const selCount = document.getElementById("aq-sel-count");
+    const form = document.getElementById("aq-exam-spec-form");
+
+    function updateCounts() {
+        if (availCount && availBox) availCount.textContent = availBox.options.length;
+        if (selCount && selBox) selCount.textContent = selBox.options.length;
+    }
+
+    function moveOptions(fromBox, toBox, moveAll) {
+        if (!fromBox || !toBox) return;
+        const opts = Array.from(fromBox.options);
+        opts.forEach(function (opt) {
+            if (moveAll || opt.selected) {
+                opt.selected = false;
+                toBox.appendChild(opt);
+            }
+        });
+        updateCounts();
+    }
+
+    const btnAdd = document.getElementById("aq-btn-add");
+    const btnAddAll = document.getElementById("aq-btn-add-all");
+    const btnRemove = document.getElementById("aq-btn-remove");
+    const btnRemoveAll = document.getElementById("aq-btn-remove-all");
+
+    if (btnAdd) btnAdd.addEventListener("click", function () { moveOptions(availBox, selBox, false); });
+    if (btnAddAll) btnAddAll.addEventListener("click", function () { moveOptions(availBox, selBox, true); });
+    if (btnRemove) btnRemove.addEventListener("click", function () { moveOptions(selBox, availBox, false); });
+    if (btnRemoveAll) btnRemoveAll.addEventListener("click", function () { moveOptions(selBox, availBox, true); });
+
+    if (availBox) availBox.addEventListener("dblclick", function () { moveOptions(availBox, selBox, false); });
+    if (selBox) selBox.addEventListener("dblclick", function () { moveOptions(selBox, availBox, false); });
+
+    if (courseSelect && !courseSelect.disabled) {
+        courseSelect.addEventListener("change", function () {
+            const data = catalog[String(courseSelect.value)] || { methods: [], topics: [] };
+            if (methodSelect) {
+                methodSelect.innerHTML = "";
+                if (data.methods.length === 0) {
+                    const emptyOpt = document.createElement("option");
+                    emptyOpt.value = "";
+                    emptyOpt.textContent = "— لا توجد طرق تقييم مسجلة لهذا المقرر في APP3 —";
+                    methodSelect.appendChild(emptyOpt);
+                } else {
+                    data.methods.forEach(function (m) {
+                        const opt = document.createElement("option");
+                        opt.value = m.id;
+                        opt.textContent = m.name + " (" + m.mark + " درجة)";
+                        methodSelect.appendChild(opt);
+                    });
+                }
+            }
+            if (availBox && selBox) {
+                availBox.innerHTML = "";
+                selBox.innerHTML = "";
+                data.topics.forEach(function (t) {
+                    const opt = document.createElement("option");
+                    opt.value = t.id;
+                    const title = t.title.length > 75 ? t.title.slice(0, 72) + "..." : t.title;
+                    opt.textContent = "#" + t.order + " — " + title + " (" + t.lectures + " محاضرات)";
+                    availBox.appendChild(opt);
+                });
+                updateCounts();
+            }
+        });
+    }
+
+    if (form && selBox) {
+        form.addEventListener("submit", function () {
+            Array.from(selBox.options).forEach(function (opt) {
+                opt.selected = true;
+            });
+        });
+    }
+
+    updateCounts();
+})();
+</script>
+{% endblock %}

@@ -9,7 +9,6 @@ from academic_structure.views import (
 )
 from assessments.views import (
     attainment_report_view,
-    export_grading_excel_view,
 )
 from core.auth_views import aqmas_login_view, aqmas_logout_view
 from course_specs.views import (
@@ -40,6 +39,7 @@ urlpatterns = [
     path("manage/", include("core.urls", namespace="system_admin")),
     path("structure/", include("academic_structure.urls", namespace="academic_structure")),
     path("program-specs/", include("program_specs.urls", namespace="program_specs")),
+    path("assessments/", include("assessments.urls", namespace="assessments")),
     path("admin/", admin.site.urls),
     # مسارات الطباعة والتصدير الرسمية للهيكل الأكاديمي والبرنامج
     path("print-program/", print_academic_program, name="print_academic_program_default"),
@@ -126,12 +126,7 @@ urlpatterns = [
         export_course_specification_docx,
         name="export_course_specification",
     ),
-    # مسارات التقويم وتقارير القياس وتصدير كشوف الدرجات
-    path(
-        "assessment-grading/<int:assessment_id>/export-excel/",
-        export_grading_excel_view,
-        name="export_grading_excel",
-    ),
+    # مسارات التقويم وورقة مواصفات نموذج الاختبار
     path(
         "attainment-report/",
         attainment_report_view,
