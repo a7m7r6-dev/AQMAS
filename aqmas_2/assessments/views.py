@@ -6,9 +6,11 @@ from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from academic_structure.models import Course, CourseOffering
@@ -17,13 +19,20 @@ from assessments.models import (
     AcademicYear,
     CourseTeachingAssignment,
     ExamModel,
+    ExamStudent,
     Question,
+    StudentQuestionMark,
 )
 from assessments.services import (
+    LINK_TYPE_LABELS_AR,
+    build_exam_outcomes_measurement_context,
     build_exam_spec_sheet_context,
+    build_grading_sheet_context,
     check_exam_questions_warnings,
     format_clean_number,
     generate_exam_specification,
+    generate_virtual_students_for_exam,
+    get_cilo_phrasing_guide,
     get_method_cilos,
     sync_exam_questions_from_estimations,
 )
@@ -38,15 +47,23 @@ from course_specs.models import (
     CourseSpecification,
     TheoreticalTopic,
 )
-from program_specs.services.workflow_permissions import get_user_role_profile
+from program_specs.services.workflow_permissions import (
+    get_accessible_programs_qs,
+    get_user_role_profile,
+)
 
 
 def _require_assessments_access(request):
     role_prof = get_user_role_profile(request.user)
     if not role_prof["can_assessments"]:
-        messages.error(request, "هذه البوابة مخصصة لأستاذ المقرر أو مدير النظام فقط.")
+        messages.error(request, "هذه البوابة مخصصة لأستاذ المقرر أو رئيس القسم أو مدير النظام فقط.")
         return None, redirect(role_prof["home_url"])
     return role_prof, None
+
+
+def _is_lock_override_user(role_prof: dict) -> bool:
+    """المدير أو رئيس القسم (المراجع) يملكان صلاحية تعديل الدرجات المقفلة وفك القفل عند التظلم/المراجعة."""
+    return bool(role_prof.get("is_manager") or role_prof.get("is_reviewer"))
 
 
 def _get_assigned_course_ids(staff: AcademicStaff | None) -> set[int]:
@@ -60,7 +77,25 @@ def _get_assigned_course_ids(staff: AcademicStaff | None) -> set[int]:
     return ids
 
 
-def _user_can_access_exam(role_prof: dict, exam_model: ExamModel) -> bool:
+def _get_reviewer_course_ids(user, staff: AcademicStaff | None) -> set[int]:
+    """استرجاع المقررات التابعة لبرامج وحدة رئيس القسم (بالإضافة لأي مقررات مسندة له شخصياً)."""
+    ids = _get_assigned_course_ids(staff)
+    progs = get_accessible_programs_qs(user)
+    offering_course_ids = set(
+        CourseOffering.objects.filter(study_plan__academic_program_id__in=progs)
+        .values_list("course_id", flat=True)
+    )
+    ids.update(offering_course_ids)
+    ids.update(
+        Course.objects.filter(
+            Q(domain__academic_program_id__in=progs)
+            | Q(parent_elective_course_id__in=offering_course_ids)
+        ).values_list("pk", flat=True)
+    )
+    return ids
+
+
+def _user_can_access_exam(role_prof: dict, exam_model: ExamModel, user=None) -> bool:
     if role_prof["is_manager"]:
         return True
     staff = role_prof.get("staff")
@@ -68,6 +103,12 @@ def _user_can_access_exam(role_prof: dict, exam_model: ExamModel) -> bool:
         return False
     if exam_model.professor_id == staff.pk:
         return True
+    if role_prof.get("is_reviewer"):
+        target_user = user or getattr(staff, "user", None)
+        if target_user is not None:
+            return exam_model.assessment_method.course_id_id in _get_reviewer_course_ids(
+                target_user, staff
+            )
     return exam_model.assessment_method.course_id_id in _get_assigned_course_ids(staff)
 
 
@@ -105,7 +146,14 @@ def teacher_dashboard_view(request):
 
     staff = role_prof.get("staff")
     is_manager = role_prof["is_manager"]
-    assigned_course_ids = set() if is_manager else _get_assigned_course_ids(staff)
+    is_reviewer = bool(role_prof.get("is_reviewer"))
+    is_lock_override = _is_lock_override_user(role_prof)
+    if is_manager:
+        assigned_course_ids = set()
+    elif is_reviewer:
+        assigned_course_ids = _get_reviewer_course_ids(request.user, staff)
+    else:
+        assigned_course_ids = _get_assigned_course_ids(staff)
 
     base_exams_qs = ExamModel.objects.select_related(
         "assessment_method__course_id",
@@ -119,6 +167,8 @@ def teacher_dashboard_view(request):
             filter=~Q(questions__question_text=""),
             distinct=True,
         ),
+        students_count=Count("students", distinct=True),
+        student_marks_count=Count("students__question_marks", distinct=True),
     )
 
     if not is_manager:
@@ -186,6 +236,9 @@ def teacher_dashboard_view(request):
     for em in exams_qs:
         em.has_specs_flag = em.estimations_count > 0
         em.has_questions_flag = em.questions_entered > 0
+        em.has_students_flag = em.students_count > 0
+        em.has_marks_flag = em.student_marks_count > 0
+        em.is_structure_locked_flag = bool(em.grades_locked or em.has_marks_flag)
         exams_by_course.setdefault(em.assessment_method.course_id_id, []).append(em)
 
     course_cards = []
@@ -208,6 +261,7 @@ def teacher_dashboard_view(request):
         "exams_count": len(all_visible_exams),
         "specs_ready_count": sum(1 for e in all_visible_exams if e.estimations_count > 0),
         "questions_ready_count": sum(1 for e in all_visible_exams if e.questions_entered > 0),
+        "outcomes_ready_count": sum(1 for e in all_visible_exams if e.student_marks_count > 0),
     }
 
     inst = InstitutionProfile.get_active()
@@ -220,6 +274,7 @@ def teacher_dashboard_view(request):
 
     context = {
         "portal_stage": "assessments",
+        "is_lock_override": is_lock_override,
         "course_cards": course_cards,
         "stats": stats,
         "all_years": all_years,
@@ -356,8 +411,14 @@ def exam_spec_setup_view(request, exam_id=None):
         return denied
 
     is_manager = role_prof["is_manager"]
+    is_reviewer = bool(role_prof.get("is_reviewer"))
     staff = role_prof.get("staff")
-    assigned_course_ids = set() if is_manager else _get_assigned_course_ids(staff)
+    if is_manager:
+        assigned_course_ids = set()
+    elif is_reviewer:
+        assigned_course_ids = _get_reviewer_course_ids(request.user, staff)
+    else:
+        assigned_course_ids = _get_assigned_course_ids(staff)
 
     exam_model = None
     if exam_id:
@@ -370,8 +431,14 @@ def exam_spec_setup_view(request, exam_id=None):
             ).prefetch_related("included_topics"),
             pk=exam_id,
         )
-        if not _user_can_access_exam(role_prof, exam_model):
+        if not _user_can_access_exam(role_prof, exam_model, request.user):
             messages.error(request, "ليس لديك صلاحية للوصول إلى هذا النموذج.")
+            return redirect("assessments:teacher_dashboard")
+        if exam_model.is_structure_locked and not _is_lock_override_user(role_prof):
+            messages.warning(
+                request,
+                "تم إقفال تعديل مواصفات هذا النموذج بعد رصد درجات الطلبة؛ يقتصر التعديل على المدير أو رئيس القسم.",
+            )
             return redirect("assessments:teacher_dashboard")
 
     years, active_year_obj, terms = _ensure_default_terms_and_active_year()
@@ -622,8 +689,15 @@ def exam_questions_setup_view(request, exam_id):
         ),
         pk=exam_id,
     )
-    if not _user_can_access_exam(role_prof, exam_model):
+    if not _user_can_access_exam(role_prof, exam_model, request.user):
         messages.error(request, "ليس لديك صلاحية للوصول إلى هذا النموذج.")
+        return redirect("assessments:teacher_dashboard")
+
+    if exam_model.is_structure_locked and not _is_lock_override_user(role_prof):
+        messages.warning(
+            request,
+            "تم إقفال تعديل أسئلة هذا النموذج بعد رصد درجات الطلبة؛ يقتصر التعديل على المدير أو رئيس القسم.",
+        )
         return redirect("assessments:teacher_dashboard")
 
     if not exam_model.has_specifications:
@@ -641,11 +715,19 @@ def exam_questions_setup_view(request, exam_id):
         )
         return redirect("assessments:exam_spec_setup", exam_id=exam_model.pk)
 
+    expected_total = Decimal(exam_model.total_marks or 0).quantize(Decimal("0.01"))
+    submitted_texts: dict[int, str] = {}
+    submitted_marks_raw: dict[int, str] = {}
+    submitted_marks_dec: dict[int, Decimal] = {}
+    has_validation_error = False
+
     if request.method == "POST":
         has_parse_error = False
         for q in questions:
             txt = (request.POST.get(f"question_text_{q.pk}") or "").strip()
             raw_mark = (request.POST.get(f"question_mark_{q.pk}") or "0").strip()
+            submitted_texts[q.pk] = txt
+            submitted_marks_raw[q.pk] = raw_mark
             try:
                 m_val = Decimal(raw_mark)
                 if m_val < 0:
@@ -657,30 +739,87 @@ def exam_questions_setup_view(request, exam_id):
                     f"درجة غير صالحة في السؤال رقم ({q.question_number}).",
                 )
                 break
-            q.question_text = txt
-            q.mark = m_val.quantize(Decimal("0.01"))
+            submitted_marks_dec[q.pk] = m_val.quantize(Decimal("0.01"))
 
         if not has_parse_error:
+            entered_sum = sum(submitted_marks_dec.values(), Decimal("0.00")).quantize(
+                Decimal("0.01")
+            )
+            if entered_sum > expected_total:
+                has_validation_error = True
+                diff_str = format_clean_number(entered_sum - expected_total)
+                messages.error(
+                    request,
+                    f"لا يمكن حفظ النموذج: مجموع الدرجات المدخلة ({format_clean_number(entered_sum)}) "
+                    f"تجاوز الدرجة الكلية المقررة للاختبار ({format_clean_number(expected_total)}) "
+                    f"بزيادة قدرها ({diff_str}). يرجى تقليل الدرجات لتطابق الدرجة المقررة.",
+                )
+            elif entered_sum < expected_total:
+                has_validation_error = True
+                diff_str = format_clean_number(expected_total - entered_sum)
+                messages.error(
+                    request,
+                    f"لا يمكن حفظ النموذج: مجموع الدرجات المدخلة ({format_clean_number(entered_sum)}) "
+                    f"أقل من الدرجة الكلية المقررة للاختبار ({format_clean_number(expected_total)}) "
+                    f"بنقص قدره ({diff_str}). يرجى توزيع الدرجات لتتطابق تماماً مع الدرجة المقررة.",
+                )
+
+        if not has_parse_error and not has_validation_error:
+            for q in questions:
+                q.question_text = submitted_texts[q.pk]
+                q.mark = submitted_marks_dec[q.pk]
             Question.objects.bulk_update(questions, ["question_text", "mark"])
             for w in check_exam_questions_warnings(exam_model):
                 messages.warning(request, w)
             messages.success(
                 request,
-                f"تم حفظ أسئلة نموذج الاختبار ({len(questions)} سؤال) بنجاح.",
+                f"تم حفظ أسئلة نموذج الاختبار ({len(questions)} سؤال / {format_clean_number(expected_total)} درجة) بنجاح.",
             )
             return redirect("assessments:exam_questions_setup", exam_id=exam_model.pk)
 
-    total_entered = sum((Decimal(q.mark or 0) for q in questions), Decimal("0"))
+        # في حال رفض الحفظ: نُبقي النصوص والدرجات المدخلة على الشاشة ليُعدّلها الأستاذ دون فقدان عمله
+        for q in questions:
+            if q.pk in submitted_texts:
+                q.question_text = submitted_texts[q.pk]
+            if q.pk in submitted_marks_dec:
+                q.mark_display = format_clean_number(submitted_marks_dec[q.pk])
+            elif q.pk in submitted_marks_raw:
+                q.mark_display = submitted_marks_raw[q.pk]
+            else:
+                q.mark_display = format_clean_number(q.mark)
+        total_entered = sum(
+            (submitted_marks_dec.get(q.pk, Decimal(q.mark or 0)) for q in questions),
+            Decimal("0"),
+        )
+    else:
+        for q in questions:
+            q.mark_display = format_clean_number(q.mark)
+        total_entered = sum((Decimal(q.mark or 0) for q in questions), Decimal("0"))
+
     filled_count = sum(1 for q in questions if (q.question_text or "").strip())
 
     for q in questions:
-        q.mark_display = format_clean_number(q.mark)
         q.cell_expected_display = (
             format_clean_number(q.estimation.marks) if q.estimation_id else "—"
         )
         q.cell_q_count = (
             int(q.estimation.questions_count) if q.estimation_id else 0
         )
+        q.sub_topics = list(q.topic.sub_topic.all())
+        q.domain_label = q.course_outcome.get_cilo_domain_display()
+        q.link_type_label = LINK_TYPE_LABELS_AR.get(
+            (q.course_outcome.link_type or "").lower(),
+            q.course_outcome.get_link_type_display(),
+        )
+        q.phrasing_guide = get_cilo_phrasing_guide(q.course_outcome.cilo_domain)
+        q.assessment_strategies = [
+            s.assessment_strategy_name
+            for s in q.course_outcome.assessment_strategy_id.all()
+        ]
+        q.teaching_strategies = [
+            s.teaching_strategy_name
+            for s in q.course_outcome.teaching_strategy_id.all()
+        ]
 
     context = {
         "portal_stage": "assessments",
@@ -710,14 +849,363 @@ def delete_exam_model_view(request, exam_id):
         ExamModel.objects.select_related("assessment_method__course_id"),
         pk=exam_id,
     )
-    if not _user_can_access_exam(role_prof, exam_model):
+    if not _user_can_access_exam(role_prof, exam_model, request.user):
         messages.error(request, "ليس لديك صلاحية لحذف هذا النموذج.")
+        return redirect("assessments:teacher_dashboard")
+
+    if exam_model.is_structure_locked and not _is_lock_override_user(role_prof):
+        messages.error(
+            request,
+            "لا يمكن حذف نموذج الاختبار بعد رصد درجات الطلبة أو تثبيتها؛ يقتصر ذلك على المدير أو رئيس القسم.",
+        )
         return redirect("assessments:teacher_dashboard")
 
     label = str(exam_model)
     exam_model.delete()
     messages.success(request, f"تم حذف نموذج التقييم ({label}) بنجاح.")
     return redirect("assessments:teacher_dashboard")
+
+
+@login_required
+def exam_grading_setup_view(request, exam_id):
+    """
+    الصفحة السادسة: رصد درجات الطلبة (صفحة الإعداد والإدخال المطابقة لشيت «رصد الدرجات» في الإكسل):
+    - تحديد عدد الطلاب الافتراضيين كممتحنين للنموذج المحدد
+    - مصفوفة إدخال درجة كل فقرة/سؤال لكل طالب
+    - حفظ مؤقت للرصد + اعتماد وتثبيت الدرجات النهائي (مع قفل التعديل على الأستاذ بعد الاعتماد)
+    """
+    role_prof, denied = _require_assessments_access(request)
+    if denied:
+        return denied
+
+    exam_model = get_object_or_404(
+        ExamModel.objects.select_related(
+            "assessment_method__course_id",
+            "academic_year",
+            "academic_term",
+            "professor",
+        ),
+        pk=exam_id,
+    )
+    if not _user_can_access_exam(role_prof, exam_model, request.user):
+        messages.error(request, "ليس لديك صلاحية للوصول إلى هذا النموذج.")
+        return redirect("assessments:teacher_dashboard")
+
+    if not exam_model.has_specifications:
+        messages.warning(
+            request,
+            "لا يمكن فتح رصد الدرجات قبل إعداد مواصفات نموذج التقييم أولاً.",
+        )
+        return redirect("assessments:teacher_dashboard")
+
+    if not exam_model.has_questions:
+        messages.warning(
+            request,
+            "لا يمكن فتح رصد الدرجات قبل إعداد وإدخال أسئلة النموذج أولاً.",
+        )
+        return redirect("assessments:teacher_dashboard")
+
+    can_override = _is_lock_override_user(role_prof)
+    is_read_only = bool(exam_model.grades_locked and not can_override)
+    grading_ctx = build_grading_sheet_context(exam_model)
+
+    if request.method == "POST":
+        action = (request.POST.get("action") or "save_draft").strip()
+
+        if action == "unlock_grades":
+            if not can_override:
+                messages.error(
+                    request,
+                    "فك قفل رصد الدرجات مخصص فقط لمدير النظام أو رئيس القسم.",
+                )
+                return redirect("assessments:exam_grading_setup", exam_id=exam_model.pk)
+            exam_model.grades_locked = False
+            exam_model.grades_locked_at = None
+            exam_model.grades_locked_by = None
+            exam_model.updated_by = request.user
+            exam_model.save(
+                update_fields=["grades_locked", "grades_locked_at", "grades_locked_by", "updated_by"]
+            )
+            messages.success(
+                request,
+                "تم فك قفل رصد الدرجات لهذا النموذج بنجاح (صلاحية المدير / رئيس القسم).",
+            )
+            return redirect("assessments:exam_grading_setup", exam_id=exam_model.pk)
+
+        if is_read_only:
+            messages.error(
+                request,
+                "تم اعتماد وتثبيت الدرجات لهذا النموذج؛ لا يمكن لأستاذ المقرر تعديل الدرجات بعد الاعتماد (التعديل متاح للمدير أو رئيس القسم فقط).",
+            )
+            return redirect("assessments:exam_grading_setup", exam_id=exam_model.pk)
+
+        if action == "generate_students":
+            raw_cnt = (request.POST.get("students_count") or "").strip()
+            try:
+                cnt_int = int(raw_cnt)
+                if cnt_int < 1 or cnt_int > 500:
+                    raise ValueError
+            except (TypeError, ValueError):
+                messages.error(
+                    request,
+                    "يرجى إدخال عدد طلاب صحيح بين 1 و 500.",
+                )
+                return redirect("assessments:exam_grading_setup", exam_id=exam_model.pk)
+
+            generate_virtual_students_for_exam(exam_model, cnt_int, user=request.user)
+            messages.success(
+                request,
+                f"تم تجهيز ({cnt_int}) طالب افتراضي لنموذج الاختبار المحدد بنجاح.",
+            )
+            return redirect("assessments:exam_grading_setup", exam_id=exam_model.pk)
+
+        if action in ("save_draft", "save_and_lock"):
+            students = grading_ctx["students"]
+            questions = grading_ctx["questions"]
+            if not students:
+                messages.warning(
+                    request,
+                    "يرجى تحديد عدد الطلاب وتوليدهم أولاً قبل حفظ الدرجات.",
+                )
+                return redirect("assessments:exam_grading_setup", exam_id=exam_model.pk)
+
+            is_final_lock = action == "save_and_lock"
+            errors: list[str] = []
+            parsed_names: dict[int, str] = {}
+            parsed_nums: dict[int, int] = {}
+            parsed_marks: dict[tuple[int, int], Decimal | None] = {}
+            raw_inputs: dict[tuple[int, int], str] = {}
+
+            seen_nums: set[int] = set()
+            for st in students:
+                s_name = (request.POST.get(f"student_name_{st.pk}") or "").strip()[:150]
+                if not s_name:
+                    s_name = st.student_name
+                parsed_names[st.pk] = s_name
+
+                raw_num = (request.POST.get(f"student_number_{st.pk}") or "").strip()
+                try:
+                    num_val = int(raw_num) if raw_num else st.student_number
+                    if num_val < 1:
+                        raise ValueError
+                except (TypeError, ValueError):
+                    errors.append(f"الرقم الجامعي غير صالح للطالب ({s_name}).")
+                    num_val = st.student_number
+                if num_val in seen_nums:
+                    errors.append(f"تكرار الرقم الجامعي ({num_val}) بين الطلبة.")
+                seen_nums.add(num_val)
+                parsed_nums[st.pk] = num_val
+
+                for q in questions:
+                    raw_m = (request.POST.get(f"mark_{st.pk}_{q.pk}") or "").strip()
+                    raw_inputs[(st.pk, q.pk)] = raw_m
+                    if raw_m == "":
+                        if is_final_lock:
+                            errors.append(
+                                f"درجة السؤال ({q.question_number}) للطالب ({s_name}) مطلوبة قبل الاعتماد النهائي."
+                            )
+                        parsed_marks[(st.pk, q.pk)] = None
+                        continue
+                    try:
+                        m_val = Decimal(raw_m).quantize(Decimal("0.01"))
+                    except (InvalidOperation, TypeError, ValueError):
+                        errors.append(
+                            f"درجة غير صالحة للطالب ({s_name}) في السؤال رقم ({q.question_number})."
+                        )
+                        parsed_marks[(st.pk, q.pk)] = None
+                        continue
+                    if m_val < Decimal("0") or m_val > Decimal(q.mark):
+                        errors.append(
+                            f"درجة الطالب ({s_name}) في السؤال ({q.question_number}) هي ({format_clean_number(m_val)}) ويجب أن تكون بين 0 و({format_clean_number(q.mark)})."
+                        )
+                        parsed_marks[(st.pk, q.pk)] = m_val
+                        continue
+                    parsed_marks[(st.pk, q.pk)] = m_val
+
+            if errors:
+                for err in errors[:6]:
+                    messages.error(request, err)
+                if len(errors) > 6:
+                    messages.error(request, f"... وتوجد ({len(errors) - 6}) ملاحظات إضافية.")
+                for row in grading_ctx["student_rows"]:
+                    st_id = row["student"].pk
+                    row["student"].student_name = parsed_names.get(st_id, row["student"].student_name)
+                    row["student"].student_number = parsed_nums.get(st_id, row["student"].student_number)
+                    row_sum = Decimal("0")
+                    for cell in row["cells"]:
+                        q_id = cell["question_id"]
+                        cell["value_display"] = raw_inputs.get((st_id, q_id), "")
+                        mv = parsed_marks.get((st_id, q_id))
+                        if mv is not None and mv >= 0:
+                            row_sum += mv
+                    row["total_display"] = format_clean_number(row_sum)
+            else:
+                with transaction.atomic():
+                    for st in students:
+                        changed = False
+                        if st.student_name != parsed_names[st.pk]:
+                            st.student_name = parsed_names[st.pk]
+                            changed = True
+                        if st.student_number != parsed_nums[st.pk]:
+                            st.student_number = parsed_nums[st.pk]
+                            changed = True
+                        if changed:
+                            st.updated_by = request.user
+                            st.save(update_fields=["student_name", "student_number", "updated_by"])
+
+                    existing_marks = {
+                        (m.student_id, m.question_id): m
+                        for m in StudentQuestionMark.objects.filter(student__exam_model=exam_model)
+                    }
+                    to_create = []
+                    to_update = []
+                    to_delete_ids = []
+                    for st in students:
+                        for q in questions:
+                            key = (st.pk, q.pk)
+                            val = parsed_marks.get(key)
+                            cur = existing_marks.get(key)
+                            if val is None:
+                                if cur is not None:
+                                    to_delete_ids.append(cur.pk)
+                            elif cur is None:
+                                to_create.append(
+                                    StudentQuestionMark(
+                                        student=st,
+                                        question=q,
+                                        mark=val,
+                                        created_by=request.user,
+                                        updated_by=request.user,
+                                    )
+                                )
+                            elif cur.mark != val:
+                                cur.mark = val
+                                cur.updated_by = request.user
+                                to_update.append(cur)
+
+                    if to_delete_ids:
+                        StudentQuestionMark.objects.filter(pk__in=to_delete_ids).delete()
+                    if to_update:
+                        StudentQuestionMark.objects.bulk_update(to_update, ["mark", "updated_by"])
+                    if to_create:
+                        StudentQuestionMark.objects.bulk_create(to_create)
+
+                    if is_final_lock:
+                        exam_model.grades_locked = True
+                        exam_model.grades_locked_at = timezone.now()
+                        exam_model.grades_locked_by = request.user
+                        exam_model.updated_by = request.user
+                        exam_model.save(
+                            update_fields=[
+                                "grades_locked",
+                                "grades_locked_at",
+                                "grades_locked_by",
+                                "updated_by",
+                            ]
+                        )
+
+                if is_final_lock:
+                    messages.success(
+                        request,
+                        f"تم اعتماد وتثبيت درجات الطلبة ({len(students)} طالب) بنجاح وإقفال التعديل على أستاذ المقرر.",
+                    )
+                else:
+                    messages.success(
+                        request,
+                        f"تم الحفظ المؤقت لدرجات الطلبة ({len(students)} طالب) بنجاح؛ يمكنك المتابعة أو الاعتماد النهائي عند الجاهزية.",
+                    )
+                return redirect("assessments:exam_grading_setup", exam_id=exam_model.pk)
+
+    context = {
+        "portal_stage": "assessments",
+        "breadcrumb_current": f"رصد الدرجات: {exam_model.exam_title or exam_model.assessment_method.assessment_method_name}",
+        "exam_model": exam_model,
+        "course": exam_model.course,
+        "can_override": can_override,
+        "is_read_only": is_read_only,
+        **grading_ctx,
+    }
+    return render(request, "assessments/portal/exam_grading_setup.html", context)
+
+
+@login_required
+def exam_outcomes_measurement_view(request, exam_id):
+    """
+    الصفحة السابعة: عرض وطباعة تقرير «قياس النواتج» المطابق تماماً لشيت الإكسل (قياس النواتج).
+    """
+    exam_model = get_object_or_404(
+        ExamModel.objects.select_related(
+            "assessment_method__course_id__parent_elective_course",
+            "assessment_method__course_id__domain__academic_program_id__academic_unit_id__parent_unit_id__parent_unit_id",
+            "professor",
+            "academic_term",
+            "academic_year",
+        ),
+        pk=exam_id,
+    )
+    role_prof = get_user_role_profile(request.user)
+    if not (role_prof["can_assessments"] or role_prof["can_qa"] or role_prof["can_reviewer"]):
+        messages.error(request, "ليس لديك صلاحية للوصول إلى قياس نواتج هذا النموذج.")
+        return redirect(role_prof["home_url"])
+    if (
+        role_prof["can_assessments"]
+        and not (role_prof["is_manager"] or role_prof["can_qa"] or role_prof["is_reviewer"])
+        and not _user_can_access_exam(role_prof, exam_model, request.user)
+    ):
+        messages.error(request, "ليس لديك صلاحية للوصول إلى قياس نواتج هذا النموذج.")
+        return redirect("assessments:teacher_dashboard")
+
+    if not exam_model.has_specifications or not exam_model.has_questions:
+        messages.warning(
+            request,
+            "يرجى استكمال إعداد المواصفات والأسئلة ورصد الدرجات أولاً قبل عرض قياس النواتج.",
+        )
+        return redirect("assessments:teacher_dashboard")
+
+    if not exam_model.has_student_marks:
+        messages.warning(
+            request,
+            "لا يمكن عرض تقرير قياس النواتج قبل رصد درجات الطلبة في صفحة رصد الدرجات أولاً.",
+        )
+        return redirect("assessments:exam_grading_setup", exam_id=exam_model.pk)
+
+    course = exam_model.course
+    offering, program, dept, faculty, univ = _resolve_course_offering_and_program(course)
+    outcomes_ctx = build_exam_outcomes_measurement_context(exam_model)
+
+    inst = InstitutionProfile.get_active()
+    effective_academic_year = (
+        exam_model.academic_year.year_title
+        if exam_model.academic_year_id
+        else (inst.active_academic_year if inst else "")
+    )
+    council_ar = (
+        inst.accreditation_council_ar
+        if (inst and inst.accreditation_council_ar)
+        else ""
+    )
+    badge_parts = [p for p in (council_ar, course.course_code, effective_academic_year) if p]
+    doc_banner_badge = " | ".join(badge_parts)
+
+    context = {}
+    if hasattr(core_ctx, "get_ssot_context"):
+        context.update(core_ctx.get_ssot_context())
+
+    context.update(
+        {
+            "offering": offering,
+            "program": program,
+            "dept": dept,
+            "department": dept,
+            "faculty": faculty,
+            "univ": univ,
+            "university": univ,
+            "effective_academic_year": effective_academic_year,
+            "doc_banner_badge": doc_banner_badge,
+            **outcomes_ctx,
+        }
+    )
+    return render(request, "assessments/portal/exam_outcomes_measurement.html", context)
 
 
 @login_required
@@ -737,7 +1225,7 @@ def exam_model_preview_view(request, exam_id):
         ),
         pk=exam_id,
     )
-    if not _user_can_access_exam(role_prof, exam_model):
+    if not _user_can_access_exam(role_prof, exam_model, request.user):
         messages.error(request, "ليس لديك صلاحية للوصول إلى هذا النموذج.")
         return redirect("assessments:teacher_dashboard")
 
@@ -829,7 +1317,7 @@ def exam_specification_sheet_view(request, exam_id=None):
     if (
         role_prof["can_assessments"]
         and not (role_prof["is_manager"] or role_prof["can_qa"] or role_prof["can_reviewer"])
-        and not _user_can_access_exam(role_prof, exam_model)
+        and not _user_can_access_exam(role_prof, exam_model, request.user)
     ):
         messages.error(request, "ليس لديك صلاحية للوصول إلى ورقة مواصفات هذا النموذج.")
         return redirect("assessments:teacher_dashboard")
@@ -890,8 +1378,14 @@ def recalculate_exam_specification_view(request, exam_id):
         ExamModel.objects.select_related("assessment_method__course_id"),
         pk=exam_id,
     )
-    if not _user_can_access_exam(role_prof, exam_model):
+    if not _user_can_access_exam(role_prof, exam_model, request.user):
         messages.error(request, "ليس لديك صلاحية لإعادة احتساب هذا النموذج.")
+        return redirect("assessments:teacher_dashboard")
+    if exam_model.is_structure_locked and not _is_lock_override_user(role_prof):
+        messages.warning(
+            request,
+            "لا يمكن إعادة احتساب مواصفات النموذج بعد البدء في رصد درجات الطلبة؛ يقتصر ذلك على المدير أو رئيس القسم.",
+        )
         return redirect("assessments:teacher_dashboard")
     result = generate_exam_specification(exam_model)
     if result["ok"]:

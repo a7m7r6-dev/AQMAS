@@ -4,26 +4,39 @@ from django.test import Client, TestCase
 from django.urls import reverse
 
 from academic_structure.models import (
+    AcademicLevel,
     AcademicProgram,
     AcademicUnit,
     Course,
+    CourseOffering,
     ProgramPILOs,
+    StudyPlan,
 )
 from assessments.models import (
     AcademicTerm,
     AcademicYear,
     CourseTeachingAssignment,
     ExamModel,
+    ExamStudent,
     Question,
     QuestionEstimation,
+    StudentQuestionMark,
 )
-from assessments.services import generate_exam_specification
+from assessments.services import (
+    build_exam_outcomes_measurement_context,
+    generate_exam_specification,
+)
 from core.models import AcademicStaff, ApprovalStatus, InstitutionProfile
-from core.services import validate_assessment
+from core.services import (
+    calculate_course_cilos_attainment,
+    calculate_program_pilos_attainment,
+    validate_assessment,
+)
 from course_specs.models import (
     ActivitiesAndAssessmentMethod,
     CourseOutcomes,
     CourseSpecification,
+    SubTopic,
     TheoreticalTopic,
 )
 
@@ -598,28 +611,60 @@ class ExamSpecificationDesignTests(TestCase):
         resp_prev_locked = c_inst.get(preview_url, follow=True)
         self.assertContains(resp_prev_locked, "لا يمكن عرض نموذج الاختبار قبل إعداد وإدخال الأسئلة أولاً.")
 
+        # إضافة موضوع فرعي للتأكد من ظهوره في شرح عمود الموضوع بصفحة إعداد الأسئلة
+        SubTopic.objects.create(
+            theoretical_topic_id=self.topic1,
+            sub_title="مقدمة ومفاهيم أساسية",
+            sub_text="تعريف البنية التحتية للنظام وأهدافها.",
+        )
+
         # فتح صفحة إعداد الأسئلة يولّد 6 صفوف تلقائياً بترتيب الموضوع ثم المخرج ثم السؤال ثم الدرجة
         resp_q_get = c_inst.get(q_url)
         self.assertEqual(resp_q_get.status_code, 200)
         qs = list(Question.objects.filter(exam_model=exam).order_by("order", "question_number"))
         self.assertEqual(len(qs), 6)
-        # تحقق من ترتيب أعمدة الجدول: الموضوع ثم المخرج ثم السؤال ثم الدرجة
+        # تحقق من حذف عمود # وترتيب الأعمدة الأربعة + وجود التفاصيل والإرشادات
         html = resp_q_get.content.decode("utf-8")
+        self.assertNotIn(">#<", html)
         pos_topic = html.index(">الموضوع<")
-        pos_cilo = html.index(">المخرج<")
+        pos_cilo = html.index(">المخرج وإرشادات صياغة السؤال<")
         pos_question = html.index(">السؤال<")
         pos_mark = html.index(">الدرجة<")
         self.assertTrue(pos_topic < pos_cilo < pos_question < pos_mark)
+        self.assertIn("مقدمة ومفاهيم أساسية", html)
+        self.assertIn("تعريف البنية التحتية للنظام وأهدافها.", html)
+        self.assertIn("نص المخرج:", html)
+        self.assertIn("صياغة معرفية", html)
 
-        # حفظ بدرجات مجموعها أقل من 60 (يعرض تنبيهاً فقط بدون منع الحفظ!)
-        post_data = {}
+        # 1) محاولة الحفظ بدرجات تتجاوز الدرجة الكلية (12 × 6 = 72 > 60) -> تُرفض ولا تُحفظ في القاعدة
+        over_data = {}
         for idx, q in enumerate(qs, start=1):
-            post_data[f"question_text_{q.pk}"] = f"سؤال اختباري رقم {idx}"
-            post_data[f"question_mark_{q.pk}"] = "5"
-        resp_q_post = c_inst.post(q_url, post_data, follow=True)
+            over_data[f"question_text_{q.pk}"] = f"سؤال اختباري رقم {idx}"
+            over_data[f"question_mark_{q.pk}"] = "12"
+        resp_over = c_inst.post(q_url, over_data)
+        self.assertEqual(resp_over.status_code, 200)
+        self.assertContains(resp_over, "تجاوز الدرجة الكلية المقررة للاختبار")
+        self.assertContains(resp_over, "سؤال اختباري رقم 1")  # يبقى النص على الشاشة للتعديل
+        self.assertEqual(Question.objects.filter(exam_model=exam, question_text__gt="").count(), 0)
+
+        # 2) محاولة الحفظ بدرجات أقل من الدرجة الكلية (5 × 6 = 30 < 60) -> تُرفض ولا تُحفظ في القاعدة
+        under_data = {}
+        for idx, q in enumerate(qs, start=1):
+            under_data[f"question_text_{q.pk}"] = f"سؤال اختباري رقم {idx}"
+            under_data[f"question_mark_{q.pk}"] = "5"
+        resp_under = c_inst.post(q_url, under_data)
+        self.assertEqual(resp_under.status_code, 200)
+        self.assertContains(resp_under, "أقل من الدرجة الكلية المقررة للاختبار")
+        self.assertEqual(Question.objects.filter(exam_model=exam, question_text__gt="").count(), 0)
+
+        # 3) الحفظ بدرجات مطابقة للدرجة الكلية (10 × 6 = 60) -> ينجح ويُحفظ
+        ok_data = {}
+        for idx, q in enumerate(qs, start=1):
+            ok_data[f"question_text_{q.pk}"] = f"سؤال اختباري رقم {idx}"
+            ok_data[f"question_mark_{q.pk}"] = "10"
+        resp_q_post = c_inst.post(q_url, ok_data, follow=True)
         self.assertEqual(resp_q_post.status_code, 200)
         self.assertContains(resp_q_post, "تم حفظ أسئلة نموذج الاختبار")
-        self.assertContains(resp_q_post, "لا يساوي الدرجة الكلية للاختبار")
         self.assertEqual(Question.objects.filter(exam_model=exam, question_text__gt="").count(), 6)
 
         # الآن صفحة عرض النموذج (الصفحة 5) مفتوحة وتعرض كل الأسئلة
@@ -653,3 +698,228 @@ class ExamSpecificationDesignTests(TestCase):
         )
         self.assertEqual(del_resp.status_code, 200)
         self.assertFalse(ExamModel.objects.filter(pk=empty_exam.pk).exists())
+
+    def test_grading_matrix_outcomes_measurement_locks_and_hod_override(self):
+        # ربط المقرر بخطة البرنامج + ربط المخرجات بمخرجات البرنامج للتحقق من تفعيل الدالة الكلية أيضاً
+        pilo_a = ProgramPILOs.objects.create(
+            academic_program_id=self.program,
+            plo_code="PLO-A1",
+            pilos_type=ProgramPILOs.PILOsType.A,
+            pilos_text="برنامج معرفة",
+        )
+        self.cilo_a1.pilo = pilo_a
+        self.cilo_a1.save(update_fields=["pilo"])
+        acad_level = AcademicLevel.objects.create(
+            level_code="L1S1",
+            level_number="1",
+            semester_number="1",
+        )
+        study_plan = StudyPlan.objects.create(
+            academic_program_id=self.program,
+            study_name="خطة 2025",
+            is_active=True,
+        )
+        CourseOffering.objects.create(
+            study_plan=study_plan,
+            course=self.course,
+            academic_level=acad_level,
+        )
+
+        inst_user = User.objects.create_user("inst_g", "g@test.com", "Pass@12345")
+        inst_staff = AcademicStaff.objects.create(
+            user=inst_user,
+            full_name="د. منصور صالح",
+            role=AcademicStaff.Role.COURSE_INSTRUCTOR,
+            academic_unit=self.dept,
+            registration_status=AcademicStaff.RegistrationStatus.APPROVED,
+        )
+        CourseTeachingAssignment.objects.create(
+            course=self.course,
+            professor=inst_staff,
+            academic_year=self.year,
+            is_active=True,
+        )
+
+        # رئيس القسم لنفس القسم + رئيس قسم آخر معزول
+        hod_user = User.objects.create_user("hod_same", "hod@test.com", "Pass@12345")
+        AcademicStaff.objects.create(
+            user=hod_user,
+            full_name="د. رئيس القسم",
+            role=AcademicStaff.Role.HEAD_OF_DEPARTMENT,
+            academic_unit=self.dept,
+            registration_status=AcademicStaff.RegistrationStatus.APPROVED,
+        )
+        other_dept = AcademicUnit.objects.create(
+            code="DEPT_OTHER",
+            arabic_name="قسم آخر",
+            english_name="Other Dept",
+            unit_type_1=AcademicUnit.UnitType1.ACADEMIC,
+            unit_type_2=AcademicUnit.UnitType2.DEPARTMENT,
+        )
+        other_hod_user = User.objects.create_user("hod_other", "hodo@test.com", "Pass@12345")
+        AcademicStaff.objects.create(
+            user=other_hod_user,
+            full_name="د. رئيس قسم آخر",
+            role=AcademicStaff.Role.HEAD_OF_DEPARTMENT,
+            academic_unit=other_dept,
+            registration_status=AcademicStaff.RegistrationStatus.APPROVED,
+        )
+
+        self.method.activities_assessment_mapping.set([self.cilo_a1, self.cilo_b1, self.cilo_c1])
+        exam = ExamModel.objects.create(
+            assessment_method=self.method,
+            professor=inst_staff,
+            academic_year=self.year,
+            academic_term=self.term,
+            number_of_questions=6,
+            exam_title="اختبار الرصد والقياس",
+        )
+        exam.included_topics.set([self.topic1, self.topic2])
+        generate_exam_specification(exam)
+
+        c_inst = Client()
+        c_inst.force_login(inst_user)
+
+        grading_url = reverse("assessments:exam_grading_setup", args=[exam.pk])
+        outcomes_url = reverse("assessments:exam_outcomes_measurement", args=[exam.pk])
+
+        # 1) قبل إدخال نصوص الأسئلة: رصد الدرجات مقفل
+        resp_locked_g = c_inst.get(grading_url, follow=True)
+        self.assertContains(resp_locked_g, "لا يمكن فتح رصد الدرجات قبل إعداد وإدخال أسئلة النموذج أولاً.")
+
+        # إدخال الأسئلة بـ 10 درجات لكل سؤال (المجموع 60)
+        c_inst.get(reverse("assessments:exam_questions_setup", args=[exam.pk]))
+        qs = list(Question.objects.filter(exam_model=exam).order_by("order", "question_number"))
+        q_payload = {}
+        for idx, q in enumerate(qs, start=1):
+            q_payload[f"question_text_{q.pk}"] = f"فقرة {idx}"
+            q_payload[f"question_mark_{q.pk}"] = "10"
+        c_inst.post(reverse("assessments:exam_questions_setup", args=[exam.pk]), q_payload)
+
+        # 2) توليد 4 طلاب افتراضيين لهذا النموذج المحدد
+        resp_gen = c_inst.post(
+            grading_url,
+            {"action": "generate_students", "students_count": "4"},
+            follow=True,
+        )
+        self.assertContains(resp_gen, "تم تجهيز (4) طالب افتراضي")
+        students = list(ExamStudent.objects.filter(exam_model=exam).order_by("student_number"))
+        self.assertEqual(len(students), 4)
+        self.assertEqual(students[0].student_name, "طالب 1")
+
+        # 3) رفض درجة تتجاوز الدرجة القصوى للسؤال (11 > 10)
+        bad_marks = {}
+        for st in students:
+            bad_marks[f"student_name_{st.pk}"] = st.student_name
+            bad_marks[f"student_number_{st.pk}"] = str(st.student_number)
+            for q in qs:
+                bad_marks[f"mark_{st.pk}_{q.pk}"] = "11"
+        bad_marks["action"] = "save_draft"
+        resp_bad_m = c_inst.post(grading_url, bad_marks)
+        self.assertContains(resp_bad_m, "ويجب أن تكون بين 0 و")
+        self.assertFalse(StudentQuestionMark.objects.filter(student__exam_model=exam).exists())
+
+        # 4) حفظ مؤقت للرصد ثم تثبيت الدرجات النهائي
+        # نصنع درجات بحيث: A1 يتفوق فيه 3 من 4 (75% >= 60% -> نعم) وبقية المخرجات 1 من 4 (25% -> لا)
+        a1_qs = [q for q in qs if q.course_outcome_id == self.cilo_a1.pk]
+        other_qs = [q for q in qs if q.course_outcome_id != self.cilo_a1.pk]
+        self.assertTrue(len(a1_qs) > 0)
+        self.assertTrue(len(other_qs) > 0)
+
+        def build_marks_post(action_name):
+            data = {"action": action_name}
+            for s_idx, st in enumerate(students):
+                data[f"student_name_{st.pk}"] = st.student_name
+                data[f"student_number_{st.pk}"] = str(st.student_number)
+                for q in a1_qs:
+                    # 3 طلاب يجيبون الدرجة كاملة (10 >= 50%) وطالب واحد يجيب 2
+                    data[f"mark_{st.pk}_{q.pk}"] = "10" if s_idx < 3 else "2"
+                for q in other_qs:
+                    # طالب واحد فقط يجيب 10 والبقية 1
+                    data[f"mark_{st.pk}_{q.pk}"] = "10" if s_idx == 0 else "1"
+            return data
+
+        resp_draft = c_inst.post(grading_url, build_marks_post("save_draft"), follow=True)
+        self.assertContains(resp_draft, "تم الحفظ المؤقت لدرجات الطلبة")
+        self.assertTrue(exam.has_student_marks)
+
+        # بعد بدء الرصد: يُمنع الأستاذ من تعديل المواصفات أو الأسئلة أو حذف النموذج
+        resp_lock_spec = c_inst.get(
+            reverse("assessments:exam_spec_setup", args=[exam.pk]), follow=True
+        )
+        self.assertContains(resp_lock_spec, "تم إقفال تعديل مواصفات هذا النموذج")
+        resp_lock_q = c_inst.get(
+            reverse("assessments:exam_questions_setup", args=[exam.pk]), follow=True
+        )
+        self.assertContains(resp_lock_q, "تم إقفال تعديل أسئلة هذا النموذج")
+        resp_lock_del = c_inst.post(
+            reverse("assessments:delete_exam_model", args=[exam.pk]), follow=True
+        )
+        self.assertContains(resp_lock_del, "لا يمكن حذف نموذج الاختبار بعد رصد درجات الطلبة")
+        self.assertTrue(ExamModel.objects.filter(pk=exam.pk).exists())
+
+        # التثبيت النهائي للدرجات يقفل صفحة الرصد على الأستاذ أيضاً
+        resp_lock = c_inst.post(grading_url, build_marks_post("save_and_lock"), follow=True)
+        self.assertContains(resp_lock, "تم اعتماد وتثبيت درجات الطلبة")
+        exam.refresh_from_db()
+        self.assertTrue(exam.grades_locked)
+
+        # محاولة الأستاذ تعديل الدرجات بعد الاعتماد -> مرفوضة
+        resp_blocked_edit = c_inst.post(grading_url, build_marks_post("save_draft"), follow=True)
+        self.assertContains(resp_blocked_edit, "لا يمكن لأستاذ المقرر تعديل الدرجات بعد الاعتماد")
+
+        # 5) التحقق من صفحة «قياس النواتج» والحسابات + تفعيل الدالة الكلية في core.services
+        resp_out = c_inst.get(outcomes_url)
+        self.assertEqual(resp_out.status_code, 200)
+        self.assertContains(resp_out, "قياس النواتج — تقرير قياس نواتج تعلم المقرر")
+        self.assertContains(resp_out, "A5")
+        self.assertContains(resp_out, "B5")
+        self.assertContains(resp_out, "C5")
+        self.assertContains(resp_out, "D5")
+        self.assertContains(resp_out, "نعم ✓")
+        self.assertContains(resp_out, "لا ✗")
+        self.assertContains(resp_out, "75%")
+        self.assertContains(resp_out, "25%")
+
+        ctx_out = build_exam_outcomes_measurement_context(exam)
+        self.assertGreaterEqual(ctx_out["cilo_slots_count"], 20)
+        a1_col = next(c for c in ctx_out["cilo_columns"] if c["code"] == "A1")
+        self.assertEqual(a1_col["achieved_count"], 3)
+        self.assertEqual(a1_col["not_achieved_count"], 1)
+        self.assertEqual(a1_col["achieved_pct"], Decimal("75.00"))
+        self.assertTrue(a1_col["is_attained"])
+
+        course_report = calculate_course_cilos_attainment(self.course)
+        a1_rep = next(c for c in course_report["cilos"] if c["code"] == "A1")
+        self.assertEqual(a1_rep["attainment_pct"], 75.0)
+        self.assertTrue(a1_rep["is_attained"])
+        self.assertIsNotNone(course_report["overall_course_attainment_pct"])
+
+        pilo_report = calculate_program_pilos_attainment(self.program)
+        pilo_a_rep = next(p for p in pilo_report if p["plo_code"] == "PLO-A1")
+        self.assertEqual(pilo_a_rep["weighted_attainment_pct"], 75.0)
+
+        # 6) صلاحية رئيس القسم في المراجعة وتعديل الدرجات المقفلة (مع العزل عن رئيس قسم آخر)
+        c_other_hod = Client()
+        c_other_hod.force_login(other_hod_user)
+        self.assertEqual(c_other_hod.get(grading_url).status_code, 302)
+
+        c_hod = Client()
+        c_hod.force_login(hod_user)
+        self.assertEqual(c_hod.get(grading_url).status_code, 200)
+        # رئيس القسم يرفع درجة الطالب الرابع في A1 للتظلم حتى أثناء القفل
+        appeal_data = build_marks_post("save_draft")
+        for q in a1_qs:
+            appeal_data[f"mark_{students[3].pk}_{q.pk}"] = "10"
+        resp_hod_edit = c_hod.post(grading_url, appeal_data, follow=True)
+        self.assertContains(resp_hod_edit, "تم الحفظ المؤقت لدرجات الطلبة")
+        # الآن كل الـ 4 طلاب حققوا A1 (100%)
+        ctx_out_after = build_exam_outcomes_measurement_context(exam)
+        a1_col_after = next(c for c in ctx_out_after["cilo_columns"] if c["code"] == "A1")
+        self.assertEqual(a1_col_after["achieved_pct"], Decimal("100.00"))
+
+        # رئيس القسم يفك القفل
+        resp_unlock = c_hod.post(grading_url, {"action": "unlock_grades"}, follow=True)
+        self.assertContains(resp_unlock, "تم فك قفل رصد الدرجات")
+        exam.refresh_from_db()
+        self.assertFalse(exam.grades_locked)

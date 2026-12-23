@@ -33,13 +33,16 @@
             <span class="aq-stat-chip">نماذج التقييم: <strong>{{ stats.exams_count }}</strong></span>
             <span class="aq-stat-chip is-emerald">مكتمل المواصفات: <strong>{{ stats.specs_ready_count }}</strong></span>
             <span class="aq-stat-chip">مكتمل الأسئلة: <strong>{{ stats.questions_ready_count }}</strong></span>
+            <span class="aq-stat-chip is-emerald">مرصود ومقاس: <strong>{{ stats.outcomes_ready_count|default:0 }}</strong></span>
         </div>
     </div>
 
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        {% if not aq_role.is_reviewer or aq_role.is_manager %}
         <a href="{% url 'assessments:exam_spec_create' %}" class="aq-btn aq-btn-primary">
             + إضافة نموذج تقييم
         </a>
+        {% endif %}
         {% if aq_role.is_manager %}
         <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-open-modal="aq-assign-instructor-modal">
             + إضافة مدرس للمقرر
@@ -52,10 +55,13 @@
     <div>
         {% if aq_role.is_manager %}
         <strong>وضع الإشراف الإداري:</strong>
-        <span>يمكنك إسناد المدرسين للمقررات حسب العام الدراسي، ومتابعة كافة نماذج التقييم ومواصفات الاختبارات.</span>
+        <span>يمكنك إسناد المدرسين للمقررات حسب العام الدراسي، ومتابعة كافة نماذج التقييم ومراجعتها وفك قفل الرصد عند التظلم.</span>
+        {% elif aq_role.is_reviewer %}
+        <strong>صلاحية رئيس القسم (المراجعة واعتماد التظلمات):</strong>
+        <span>{{ aq_role.scope_label }} — يمكنك متابعة نماذج مقررات قسمك، ومراجعة درجات الطلبة المقفلة وتعديلها أو فك القفل عند التظلم.</span>
         {% else %}
         <strong>جميع نماذج المدرس في جميع السنوات:</strong>
-        <span>{{ aq_role.scope_label }} — تظهر هنا كافة نماذج التقييم للمقررات المسندة إليك والمنشأة باسمك، ولا يُفتح «إعداد الأسئلة» إلا بعد إتمام «إعداد المواصفات».</span>
+        <span>{{ aq_role.scope_label }} — تظهر هنا كافة نماذج التقييم للمقررات المسندة إليك، ولا يُفتح الرصد إلا بعد الأسئلة، وبعد تثبيت الدرجات يُقفل التعديل على الأستاذ.</span>
         {% endif %}
     </div>
     {% if all_years or all_visible_courses %}
@@ -147,24 +153,35 @@
                             </td>
                             <td>
                                 <div style="font-size:12px; font-weight:700; margin-bottom:4px;">
-                                    {% if exam.has_questions_flag %}
-                                    <span class="aq-badge aq-badge-success">المواصفات والأسئلة جاهزة ✓</span>
+                                    {% if exam.grades_locked %}
+                                    <span class="aq-badge aq-badge-success">مثبّت الدرجات 🔒 · جاهز للقياس</span>
+                                    {% elif exam.has_marks_flag %}
+                                    <span class="aq-badge aq-badge-navy">جاري الرصد · قياس النواتج متاح ✓</span>
+                                    {% elif exam.has_questions_flag %}
+                                    <span class="aq-badge aq-badge-navy">الأسئلة جاهزة · بانتظار الرصد</span>
                                     {% elif exam.has_specs_flag %}
                                     <span class="aq-badge aq-badge-navy">المواصفات جاهزة · بانتظار الأسئلة</span>
                                     {% else %}
                                     <span class="aq-badge aq-badge-warning">يتطلب إعداد المواصفات أولاً</span>
                                     {% endif %}
                                 </div>
-                                <div class="aq-stage-bar" style="margin-top:4px;" tabindex="0" data-tip="المرحلة 1: المواصفات ← المرحلة 2: الأسئلة">
+                                <div class="aq-stage-bar" style="margin-top:4px;" tabindex="0" data-tip="المرحلة 1: المواصفات ← المرحلة 2: الأسئلة ← المرحلة 3: رصد الدرجات وقياس النواتج">
                                     <span class="aq-stage-seg {% if exam.has_specs_flag %}is-done{% else %}is-current{% endif %}"></span>
                                     <span class="aq-stage-seg {% if exam.has_questions_flag %}is-done{% elif exam.has_specs_flag %}is-current{% endif %}"></span>
+                                    <span class="aq-stage-seg {% if exam.grades_locked or exam.has_marks_flag %}is-done{% elif exam.has_questions_flag %}is-current{% endif %}"></span>
                                 </div>
                             </td>
                             <td>
                                 <div class="aq-exam-actions-4">
+                                    {% if exam.is_structure_locked_flag and not is_lock_override %}
+                                    <a href="{% url 'assessments:exam_spec_setup' exam.pk %}" class="aq-btn aq-btn-outline aq-btn-sm is-locked-btn" data-tip="تم إقفال تعديل المواصفات بعد رصد درجات الطلبة (للمدير أو رئيس القسم فقط).">
+                                        🔒 إعداد المواصفات
+                                    </a>
+                                    {% else %}
                                     <a href="{% url 'assessments:exam_spec_setup' exam.pk %}" class="aq-btn aq-btn-outline aq-btn-sm">
                                         إعداد المواصفات
                                     </a>
+                                    {% endif %}
 
                                     {% if exam.has_specs_flag %}
                                     <a href="{% url 'assessments:exam_spec_sheet' exam.pk %}" class="aq-btn aq-btn-primary aq-btn-sm" target="_blank">
@@ -176,13 +193,17 @@
                                     </a>
                                     {% endif %}
 
-                                    {% if exam.has_specs_flag %}
-                                    <a href="{% url 'assessments:exam_questions_setup' exam.pk %}" class="aq-btn aq-btn-success aq-btn-sm">
-                                        إعداد الأسئلة
-                                    </a>
-                                    {% else %}
+                                    {% if not exam.has_specs_flag %}
                                     <a href="{% url 'assessments:exam_questions_setup' exam.pk %}" class="aq-btn aq-btn-outline aq-btn-sm is-locked-btn" data-tip="ضروري إعداد مواصفات التقييم أولاً قبل إعداد الأسئلة.">
                                         🔒 إعداد الأسئلة
+                                    </a>
+                                    {% elif exam.is_structure_locked_flag and not is_lock_override %}
+                                    <a href="{% url 'assessments:exam_questions_setup' exam.pk %}" class="aq-btn aq-btn-outline aq-btn-sm is-locked-btn" data-tip="تم إقفال تعديل الأسئلة بعد رصد درجات الطلبة (للمدير أو رئيس القسم فقط).">
+                                        🔒 إعداد الأسئلة
+                                    </a>
+                                    {% else %}
+                                    <a href="{% url 'assessments:exam_questions_setup' exam.pk %}" class="aq-btn aq-btn-success aq-btn-sm">
+                                        إعداد الأسئلة
                                     </a>
                                     {% endif %}
 
@@ -195,11 +216,37 @@
                                         🔒 عرض النموذج
                                     </a>
                                     {% endif %}
+
+                                    {% if not exam.has_questions_flag %}
+                                    <a href="{% url 'assessments:exam_grading_setup' exam.pk %}" class="aq-btn aq-btn-outline aq-btn-sm is-locked-btn" data-tip="ضروري إعداد وإدخال الأسئلة أولاً قبل رصد درجات الطلبة.">
+                                        🔒 رصد الدرجات
+                                    </a>
+                                    {% elif exam.grades_locked and not is_lock_override %}
+                                    <a href="{% url 'assessments:exam_grading_setup' exam.pk %}" class="aq-btn aq-btn-outline aq-btn-sm" data-tip="الدرجات مثبّتة ومقفلة للأستاذ (عرض فقط؛ التعديل للمدير أو رئيس القسم).">
+                                        🔒 رصد الدرجات (عرض)
+                                    </a>
+                                    {% else %}
+                                    <a href="{% url 'assessments:exam_grading_setup' exam.pk %}" class="aq-btn aq-btn-success aq-btn-sm">
+                                        رصد الدرجات
+                                    </a>
+                                    {% endif %}
+
+                                    {% if exam.has_marks_flag %}
+                                    <a href="{% url 'assessments:exam_outcomes_measurement' exam.pk %}" class="aq-btn aq-btn-primary aq-btn-sm" target="_blank">
+                                        قياس النواتج
+                                    </a>
+                                    {% else %}
+                                    <a href="{% url 'assessments:exam_outcomes_measurement' exam.pk %}" class="aq-btn aq-btn-outline aq-btn-sm is-locked-btn" data-tip="ضروري رصد درجات الطلبة أولاً قبل عرض تقرير قياس النواتج.">
+                                        🔒 قياس النواتج
+                                    </a>
+                                    {% endif %}
                                 </div>
+                                {% if not exam.is_structure_locked_flag or is_lock_override %}
                                 <form method="post" action="{% url 'assessments:delete_exam_model' exam.pk %}" onsubmit="return confirm('هل أنت متأكد من حذف نموذج التقييم ({{ exam.exam_title|default:exam.assessment_method.assessment_method_name|escapejs }})؟');" style="margin-top:6px; text-align:left;">
                                     {% csrf_token %}
                                     <button type="submit" class="aq-btn aq-btn-danger-ghost aq-btn-sm" style="padding:3px 10px; font-size:11.5px;">حذف النموذج</button>
                                 </form>
+                                {% endif %}
                             </td>
                         </tr>
                         {% endfor %}

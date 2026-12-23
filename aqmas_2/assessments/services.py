@@ -9,7 +9,13 @@ from decimal import Decimal, ROUND_HALF_UP
 from django.db import transaction
 
 from academic_structure.models import ProgramPILOs
-from assessments.models import ExamModel, Question, QuestionEstimation
+from assessments.models import (
+    ExamModel,
+    ExamStudent,
+    Question,
+    QuestionEstimation,
+    StudentQuestionMark,
+)
 from course_specs.models import CourseOutcomes
 
 
@@ -34,6 +40,43 @@ CILO_DOMAIN_DESCRIPTIONS = {
     "C": "المهارات المهنية والعملية (وزن 3)",
     "D": "المهارات العامة (وزن 2)",
 }
+
+CILO_PHRASING_GUIDES: dict[str, dict[str, str]] = {
+    "A": {
+        "title": "صياغة معرفية (استرجاع وفهم)",
+        "guidance": "ركّز على المفاهيم والحقائق والتعريفات؛ صِغ السؤال بأفعال مثل: عرّف، اذكر، عدّد، وضّح، اشرح، بيّن.",
+    },
+    "B": {
+        "title": "صياغة تحليلية (تفكير واستنتاج)",
+        "guidance": "ركّز على التحليل والمقارنة والتعليل وحل المشكلات منطقياً؛ صِغ السؤال بأفعال مثل: حلّل، قارن، علّل، استنتج، ناقش، فسّر.",
+    },
+    "C": {
+        "title": "صياغة تطبيقية (مهارة وتنفيذ عملي)",
+        "guidance": "ركّز على التطبيق العملي والتنفيذ والتصميم وحساب الحالات؛ صِغ السؤال بأفعال مثل: طبّق، صمّم، نفّذ، احسب، برمج، حل مسألة.",
+    },
+    "D": {
+        "title": "صياغة عامة (تواصل وتقييم واتخاذ قرار)",
+        "guidance": "ركّز على التلخيص والتقييم والعرض والالتزام المهني؛ صِغ السؤال بأفعال مثل: لخّص، قيّم، اقترح خطة، برّر القرار.",
+    },
+}
+
+LINK_TYPE_LABELS_AR: dict[str, str] = {
+    "introductory": "تمهيدي (Introductory)",
+    "intermediate": "متوسط (Intermediate)",
+    "advanced": "متقدم (Advanced)",
+}
+
+
+def get_cilo_phrasing_guide(cilo_domain: str | None) -> dict[str, str]:
+    """إرجاع إرشادات صياغة السؤال المناسبة لمجال مخرج التعلم (A/B/C/D)."""
+    code = (cilo_domain or "A").strip().upper()[:1]
+    return CILO_PHRASING_GUIDES.get(
+        code,
+        {
+            "title": "إرشاد صياغة السؤال",
+            "guidance": "صِغ السؤال بما يقيس نص المخرج بوضوح وضمن محاور الموضوع المحدد.",
+        },
+    )
 
 
 def get_cilo_weight(cilo: CourseOutcomes) -> Decimal:
@@ -492,7 +535,12 @@ def sync_exam_questions_from_estimations(exam_model: ExamModel) -> list[Question
 
     return list(
         Question.objects.filter(exam_model=exam_model)
-        .select_related("topic", "course_outcome", "estimation")
+        .select_related("topic", "course_outcome", "course_outcome__pilo", "estimation")
+        .prefetch_related(
+            "topic__sub_topic",
+            "course_outcome__assessment_strategy_id",
+            "course_outcome__teaching_strategy_id",
+        )
         .order_by("order", "question_number", "pk")
     )
 
@@ -551,3 +599,432 @@ def check_exam_questions_warnings(exam_model: ExamModel) -> list[str]:
         )
 
     return warnings_list
+
+
+@transaction.atomic
+def generate_virtual_students_for_exam(
+    exam_model: ExamModel, count: int, user=None
+) -> list[ExamStudent]:
+    """
+    توليد طلبة افتراضيين كممتحنين لنموذج الاختبار المحدد:
+    - يحافظ على الطلبة ودرجاتهم الحالية عند زيادة العدد.
+    - إذا تم تقليل العدد، يحذف الطلبة الزائدين من آخر القائمة.
+    """
+    if count < 1:
+        raise ValueError("يجب أن يكون عدد الطلاب 1 على الأقل.")
+
+    existing = list(
+        ExamStudent.objects.filter(exam_model=exam_model).order_by(
+            "order", "student_number", "pk"
+        )
+    )
+    current_len = len(existing)
+
+    if current_len < count:
+        max_num = max((s.student_number for s in existing), default=0)
+        to_create = []
+        for idx in range(current_len + 1, count + 1):
+            num = max_num + (idx - current_len)
+            to_create.append(
+                ExamStudent(
+                    exam_model=exam_model,
+                    student_number=num,
+                    student_name=f"طالب {num}",
+                    order=idx,
+                    created_by=user,
+                    updated_by=user,
+                )
+            )
+        ExamStudent.objects.bulk_create(to_create)
+    elif current_len > count:
+        excess_ids = [s.pk for s in existing[count:]]
+        if excess_ids:
+            ExamStudent.objects.filter(pk__in=excess_ids).delete()
+
+    return list(
+        ExamStudent.objects.filter(exam_model=exam_model).order_by(
+            "order", "student_number", "pk"
+        )
+    )
+
+
+def get_excel_letter_grade(percentage: Decimal | float) -> dict[str, str | bool]:
+    """
+    سلم التقديرات المطابق تماماً لمعادلة شيت «قياس النواتج» في الإكسل:
+    >100 خطأ | >=95 أ+ | >=90 أ | >=85 ب+ | >=80 ب | >=75 ج+ | >=70 ج | >=65 د+ | >=60 د | >=0 ه
+    """
+    pct = Decimal(str(percentage or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if pct > Decimal("100.00"):
+        return {"label": "خطأ", "is_error": True, "is_pass": False}
+    if pct >= Decimal("95.00"):
+        return {"label": "أ+", "is_error": False, "is_pass": True}
+    if pct >= Decimal("90.00"):
+        return {"label": "أ", "is_error": False, "is_pass": True}
+    if pct >= Decimal("85.00"):
+        return {"label": "ب+", "is_error": False, "is_pass": True}
+    if pct >= Decimal("80.00"):
+        return {"label": "ب", "is_error": False, "is_pass": True}
+    if pct >= Decimal("75.00"):
+        return {"label": "ج+", "is_error": False, "is_pass": True}
+    if pct >= Decimal("70.00"):
+        return {"label": "ج", "is_error": False, "is_pass": True}
+    if pct >= Decimal("65.00"):
+        return {"label": "د+", "is_error": False, "is_pass": True}
+    if pct >= Decimal("60.00"):
+        return {"label": "د", "is_error": False, "is_pass": True}
+    return {"label": "ه", "is_error": False, "is_pass": False}
+
+
+def build_grading_sheet_context(exam_model: ExamModel) -> dict:
+    """
+    تجهيز سياق صفحة «رصد الدرجات» المطابقة تماماً لشيت الإكسل (رصد الدرجات):
+    - عنصر التقييم، رقم السؤال، رمز المخرج، درجة السؤال، مخرج التعلم (من النموذج مباشرة)
+    - جدول المصفوفة: عدد | الرقم الجامعي | الاسم | مجموع الدرجات | درجة كل فقرة لكل طالب
+    """
+    questions = list(
+        Question.objects.filter(exam_model=exam_model)
+        .select_related("topic", "course_outcome")
+        .order_by("order", "question_number", "pk")
+    )
+    students = list(
+        ExamStudent.objects.filter(exam_model=exam_model).order_by(
+            "order", "student_number", "pk"
+        )
+    )
+    marks_qs = StudentQuestionMark.objects.filter(student__exam_model=exam_model)
+    marks_map: dict[tuple[int, int], Decimal] = {
+        (m.student_id, m.question_id): Decimal(m.mark) for m in marks_qs
+    }
+
+    question_headers = [
+        {
+            "pk": q.pk,
+            "number": q.question_number,
+            "cilo_code": q.course_outcome.learning_outcome_code,
+            "cilo_short": f"مخرج {q.course_outcome.learning_outcome_code}",
+            "cilo_text": q.course_outcome.learning_outcome_text,
+            "max_mark": Decimal(q.mark or 0),
+            "max_mark_display": format_clean_number(q.mark),
+        }
+        for q in questions
+    ]
+    total_exam_marks = sum((qh["max_mark"] for qh in question_headers), Decimal("0"))
+
+    student_rows = []
+    for idx, st in enumerate(students, start=1):
+        cells = []
+        row_sum = Decimal("0")
+        has_any = False
+        for q in questions:
+            val = marks_map.get((st.pk, q.pk))
+            if val is not None:
+                has_any = True
+                row_sum += val
+                val_display = format_clean_number(val)
+            else:
+                val_display = ""
+            cells.append(
+                {
+                    "question_id": q.pk,
+                    "question_number": q.question_number,
+                    "max_mark": format_clean_number(q.mark),
+                    "value": val,
+                    "value_display": val_display,
+                }
+            )
+        student_rows.append(
+            {
+                "row_num": idx,
+                "student": st,
+                "cells": cells,
+                "total_mark": row_sum,
+                "total_display": format_clean_number(row_sum) if has_any else "0",
+            }
+        )
+
+    return {
+        "questions": questions,
+        "question_headers": question_headers,
+        "students": students,
+        "students_count": len(students),
+        "student_rows": student_rows,
+        "total_exam_marks": total_exam_marks,
+        "total_exam_marks_display": format_clean_number(total_exam_marks),
+        "has_saved_marks": bool(marks_map),
+    }
+
+
+def build_exam_outcomes_measurement_context(exam_model: ExamModel) -> dict:
+    """
+    تجهيز سياق صفحة «قياس النواتج» المطابقة تماماً لشيت الإكسل (قياس النواتج):
+    1) رأس المخرجات: رمز المخرج، نص المخرج، عدد عناصر التقييم المرتبطة، الدرجة المقدرة
+    2) مؤشر الدرجة ومؤشر الطلبة: النسب المستهدفة، الدرجة المستهدفة، المتوسط، نسبة المتوسط،
+       عدد ونسبة الطلبة المحققين وغير المحققين للمستهدف، وهل تحقق المستهدف (نعم / لا)
+    3) مصفوفة درجات الطلبة مجمّعة حسب المخرجات + المجموع + التقدير
+    """
+    course = exam_model.course
+    questions = list(
+        Question.objects.filter(exam_model=exam_model)
+        .select_related("course_outcome", "course_outcome__target_level")
+        .order_by("order", "question_number", "pk")
+    )
+    cilos = list(
+        CourseOutcomes.objects.filter(course_id=course)
+        .select_related("target_level")
+        .order_by("cilo_domain", "order", "learning_outcome_code", "pk")
+    )
+    students = list(
+        ExamStudent.objects.filter(exam_model=exam_model).order_by(
+            "order", "student_number", "pk"
+        )
+    )
+    marks_qs = StudentQuestionMark.objects.filter(student__exam_model=exam_model)
+    marks_map: dict[tuple[int, int], Decimal] = {
+        (m.student_id, m.question_id): Decimal(m.mark) for m in marks_qs
+    }
+
+    questions_by_cilo: dict[int, list[Question]] = {}
+    for q in questions:
+        questions_by_cilo.setdefault(q.course_outcome_id, []).append(q)
+
+    # بناء الـ 20 عموداً القياسية المطابقة لملف الإكسل (A1..A5, B1..B5, C1..C5, D1..D5)
+    # مع إلحاق أي مخرج إضافي خارج A1..D5 إن وُجد في توصيف المقرر
+    standard_slots = [
+        f"{dom}{idx}" for dom in ("A", "B", "C", "D") for idx in range(1, 6)
+    ]
+    cilos_by_code: dict[str, CourseOutcomes] = {}
+    extra_cilos: list[CourseOutcomes] = []
+    standard_set = set(standard_slots)
+    for c in cilos:
+        code_norm = (c.learning_outcome_code or "").strip().upper()
+        if code_norm in standard_set and code_norm not in cilos_by_code:
+            cilos_by_code[code_norm] = c
+        else:
+            extra_cilos.append(c)
+
+    slot_entries: list[tuple[str, CourseOutcomes | None]] = [
+        (code, cilos_by_code.get(code)) for code in standard_slots
+    ]
+    for ec in extra_cilos:
+        slot_entries.append((ec.learning_outcome_code, ec))
+
+    students_count = len(students)
+    total_allocated_marks = Decimal("0")
+    cilo_columns = []
+
+    for slot_code, c in slot_entries:
+        is_defined = c is not None
+        rel_qs = questions_by_cilo.get(c.pk, []) if is_defined else []
+        q_count = len(rel_qs)
+        allocated = sum((Decimal(q.mark or 0) for q in rel_qs), Decimal("0"))
+        total_allocated_marks += allocated
+
+        if is_defined:
+            target_obj = getattr(c, "target_level", None)
+            target_grade_pct = (
+                Decimal(target_obj.grade_percentage) if target_obj else Decimal("50")
+            )
+            target_student_pct = (
+                Decimal(target_obj.student_percentage) if target_obj else Decimal("60")
+            )
+            target_grade_ratio = target_grade_pct / Decimal("100")
+            target_student_ratio = target_student_pct / Decimal("100")
+        else:
+            target_grade_pct = None
+            target_student_pct = None
+            target_grade_ratio = None
+            target_student_ratio = None
+
+        is_assessed = is_defined and q_count > 0 and allocated > 0
+        if is_assessed:
+            target_mark = (allocated * target_grade_ratio).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            target_mark_display = format_clean_number(target_mark)
+        else:
+            target_mark = None
+            target_mark_display = ""
+
+        cilo_sum_all = Decimal("0")
+        achieved_count = 0
+        not_achieved_count = 0
+        if is_assessed and students_count > 0:
+            for st in students:
+                st_cilo_mark = sum(
+                    (marks_map.get((st.pk, q.pk), Decimal("0")) for q in rel_qs),
+                    Decimal("0"),
+                )
+                cilo_sum_all += st_cilo_mark
+                if st_cilo_mark >= target_mark:
+                    achieved_count += 1
+                else:
+                    not_achieved_count += 1
+
+            avg_mark = (cilo_sum_all / Decimal(students_count)).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            avg_pct = ((avg_mark / allocated) * Decimal("100")).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            target_students_num = (Decimal(students_count) * target_student_ratio).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            achieved_pct = (
+                (Decimal(achieved_count) / Decimal(students_count)) * Decimal("100")
+            ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            not_achieved_pct = (
+                (Decimal(not_achieved_count) / Decimal(students_count)) * Decimal("100")
+            ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            is_attained = achieved_pct >= target_student_pct
+        else:
+            avg_mark = None
+            avg_pct = None
+            target_students_num = None
+            achieved_pct = None
+            not_achieved_pct = None
+            is_attained = None
+
+        cilo_columns.append(
+            {
+                "cilo": c,
+                "is_defined": is_defined,
+                "code": slot_code,
+                "short_label": f"مخرج {slot_code}" if is_defined else "",
+                "text": c.learning_outcome_text if is_defined else "",
+                "domain_code": c.cilo_domain if is_defined else slot_code[:1],
+                "rel_questions": rel_qs,
+                "questions_count": q_count if is_defined else None,
+                "allocated_marks": allocated,
+                "allocated_marks_display": (
+                    format_clean_number(allocated) if is_defined else ""
+                ),
+                "is_assessed": is_assessed,
+                "target_grade_pct": target_grade_pct,
+                "target_grade_pct_display": (
+                    f"{format_clean_number(target_grade_pct)}%"
+                    if target_grade_pct is not None
+                    else ""
+                ),
+                "target_mark": target_mark,
+                "target_mark_display": target_mark_display,
+                "avg_mark": avg_mark,
+                "avg_mark_display": format_clean_number(avg_mark) if avg_mark is not None else "",
+                "avg_pct": avg_pct,
+                "avg_pct_display": f"{format_clean_number(avg_pct)}%" if avg_pct is not None else "",
+                "target_student_pct": target_student_pct,
+                "target_student_pct_display": (
+                    f"{format_clean_number(target_student_pct)}%"
+                    if target_student_pct is not None
+                    else ""
+                ),
+                "target_students_num": target_students_num,
+                "target_students_num_display": (
+                    format_clean_number(target_students_num)
+                    if target_students_num is not None
+                    else ""
+                ),
+                "achieved_count": achieved_count if (is_assessed and students_count > 0) else None,
+                "achieved_pct": achieved_pct,
+                "achieved_pct_display": (
+                    f"{format_clean_number(achieved_pct)}%"
+                    if achieved_pct is not None
+                    else ""
+                ),
+                "not_achieved_count": (
+                    not_achieved_count if (is_assessed and students_count > 0) else None
+                ),
+                "not_achieved_pct": not_achieved_pct,
+                "not_achieved_pct_display": (
+                    f"{format_clean_number(not_achieved_pct)}%"
+                    if not_achieved_pct is not None
+                    else ""
+                ),
+                "is_attained": is_attained,
+            }
+        )
+
+    student_matrix_rows = []
+    passed_exam_count = 0
+    failed_exam_count = 0
+    exam_ref_total = (
+        total_allocated_marks if total_allocated_marks > 0 else Decimal(exam_model.total_marks or 0)
+    )
+
+    for idx, st in enumerate(students, start=1):
+        cells = []
+        st_total = Decimal("0")
+        for col in cilo_columns:
+            if col["is_assessed"]:
+                val = sum(
+                    (marks_map.get((st.pk, q.pk), Decimal("0")) for q in col["rel_questions"]),
+                    Decimal("0"),
+                )
+                st_total += val
+                passed_cell = val >= col["target_mark"]
+                cells.append(
+                    {
+                        "is_assessed": True,
+                        "value": val,
+                        "value_display": format_clean_number(val),
+                        "passed": passed_cell,
+                    }
+                )
+            else:
+                cells.append(
+                    {
+                        "is_assessed": False,
+                        "value": None,
+                        "value_display": "",
+                        "passed": None,
+                    }
+                )
+
+        if exam_ref_total > 0:
+            st_pct = ((st_total / exam_ref_total) * Decimal("100")).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+        else:
+            st_pct = Decimal("0.00")
+        grade_info = get_excel_letter_grade(st_pct)
+        if grade_info["is_pass"]:
+            passed_exam_count += 1
+        else:
+            failed_exam_count += 1
+
+        student_matrix_rows.append(
+            {
+                "row_num": idx,
+                "student": st,
+                "cells": cells,
+                "total_mark": st_total,
+                "total_display": format_clean_number(st_total),
+                "total_pct": st_pct,
+                "total_pct_display": format_clean_number(st_pct),
+                "grade_label": grade_info["label"],
+                "grade_is_pass": grade_info["is_pass"],
+                "grade_is_error": grade_info["is_error"],
+            }
+        )
+
+    defined_cilos_count = sum(1 for col in cilo_columns if col["is_defined"])
+    assessed_cols = [col for col in cilo_columns if col["is_assessed"] and col["is_attained"] is not None]
+    attained_cilos_count = sum(1 for col in assessed_cols if col["is_attained"])
+    not_attained_cilos_count = sum(1 for col in assessed_cols if not col["is_attained"])
+
+    return {
+        "exam_model": exam_model,
+        "course": course,
+        "cilo_columns": cilo_columns,
+        "cilo_count": defined_cilos_count,
+        "cilo_slots_count": len(cilo_columns),
+        "assessed_cilos_count": len(assessed_cols),
+        "attained_cilos_count": attained_cilos_count,
+        "not_attained_cilos_count": not_attained_cilos_count,
+        "students_count": students_count,
+        "student_matrix_rows": student_matrix_rows,
+        "total_allocated_marks": total_allocated_marks,
+        "total_allocated_marks_display": format_clean_number(total_allocated_marks),
+        "passed_exam_count": passed_exam_count,
+        "failed_exam_count": failed_exam_count,
+        "total_questions_count": len(questions),
+    }

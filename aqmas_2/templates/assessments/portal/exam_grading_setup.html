@@ -1,0 +1,460 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}رصد درجات الطلبة — {{ exam_model.exam_title|default:course.course_code }}{% endblock %}
+
+{% block extra_head %}
+<style>
+.aq-sheet-wrap {
+    overflow-x: auto;
+    border: 1px solid #94a3b8;
+    border-radius: 6px;
+    background: #fff;
+}
+.aq-excel-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+}
+.aq-excel-table th,
+.aq-excel-table td {
+    border: 1px solid #94a3b8;
+    padding: 6px 8px;
+    text-align: center;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+.aq-excel-head-label {
+    background: #0f2942;
+    color: #fff;
+    font-weight: 800;
+    text-align: right !important;
+    min-width: 108px;
+}
+.aq-excel-eval-banner {
+    background: #1e3a8a;
+    color: #fff;
+    font-weight: 800;
+    font-size: 13.5px;
+}
+.aq-excel-qnum-row th {
+    background: #f1f5f9;
+    color: #0f172a;
+    font-weight: 800;
+}
+.aq-excel-cilo-row td {
+    background: #fef9c3;
+    color: #713f12;
+    font-weight: 800;
+}
+.aq-excel-mark-row td {
+    background: #fef3c7;
+    color: #78350f;
+    font-weight: 800;
+}
+.aq-excel-text-row td {
+    background: #f8fafc;
+    color: #334155;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+.aq-excel-subhdr th {
+    background: #e2e8f0;
+    color: #0f172a;
+    font-weight: 800;
+}
+.aq-excel-colhdr th {
+    background: #cbd5e1;
+    color: #0f172a;
+    font-weight: 800;
+}
+.aq-mark-cell-input {
+    width: 68px;
+    text-align: center;
+    font-weight: 700;
+    padding: 5px 6px;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    font-size: 13px;
+    background: #fff;
+}
+.aq-mark-cell-input:focus {
+    outline: none;
+    border-color: var(--aq-navy-700);
+    box-shadow: 0 0 0 2px rgba(30, 58, 138, 0.14);
+}
+.aq-mark-cell-input.is-invalid {
+    border-color: #dc2626;
+    background: #fef2f2;
+    color: #991b1b;
+}
+.aq-mark-cell-input[readonly] {
+    background: #f1f5f9;
+    color: #334155;
+    cursor: not-allowed;
+}
+.aq-student-name-input {
+    min-width: 145px;
+    padding: 5px 8px;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    font-size: 12.5px;
+    font-family: inherit;
+    font-weight: 600;
+    text-align: right;
+}
+.aq-student-num-input {
+    width: 72px;
+    text-align: center;
+    padding: 5px 6px;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    font-size: 12.5px;
+    font-weight: 700;
+}
+.aq-student-name-input[readonly],
+.aq-student-num-input[readonly] {
+    background: #f1f5f9;
+    color: #334155;
+}
+.aq-row-total-cell {
+    background: #ecfdf5;
+    color: #065f46;
+    font-weight: 800;
+    min-width: 84px;
+}
+.aq-row-total-cell.is-over {
+    background: #fef2f2;
+    color: #991b1b;
+}
+.aq-excel-blank-corner {
+    background: #f8fafc;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="aq-page-bar">
+    <div class="aq-page-bar-title">
+        <h1>رصد الدرجات — <span class="aq-code-tag">{{ course.course_code }}</span></h1>
+        <div class="aq-stat-strip">
+            <span class="aq-stat-chip">الأسئلة: <strong>{{ questions|length }}</strong></span>
+            <span class="aq-stat-chip">الدرجة الكلية للنموذج: <strong>{{ total_exam_marks_display }}</strong></span>
+            <span class="aq-stat-chip">عدد الطلبة: <strong>{{ students_count }}</strong></span>
+            {% if exam_model.grades_locked %}
+            <span class="aq-stat-chip" style="background:#fef2f2; color:#991b1b; border-color:#fecaca;">🔒 الدرجات مثبّتة ومقفلة للأستاذ</span>
+            {% else %}
+            <span class="aq-stat-chip is-emerald">مسودة رصد مفتوحة</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <a href="{% url 'assessments:teacher_dashboard' %}" class="aq-btn aq-btn-outline aq-btn-sm">
+            &rarr; العودة لنماذج التقييم
+        </a>
+        <a href="{% url 'assessments:exam_model_preview' exam_model.pk %}" class="aq-btn aq-btn-outline aq-btn-sm" target="_blank">
+            عرض النموذج
+        </a>
+        {% if has_saved_marks %}
+        <a href="{% url 'assessments:exam_outcomes_measurement' exam_model.pk %}" class="aq-btn aq-btn-primary aq-btn-sm" target="_blank">
+            قياس النواتج &larr;
+        </a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="aq-scope-banner">
+    <div>
+        <strong>{{ exam_model.exam_title|default:exam_model.assessment_method.assessment_method_name }}</strong>
+        <span>— {{ course.arabic_name|default:course.english_name }} · {{ exam_model.academic_year.year_title }} · {{ exam_model.academic_term.term_name }}</span>
+    </div>
+    <span class="aq-badge aq-badge-navy">مطابق لشيت «رصد الدرجات»</span>
+</div>
+
+{% if is_read_only %}
+<div class="aq-alert aq-alert-danger">
+    <strong>🔒 النموذج مقفل بعد تثبيت الدرجات:</strong>
+    تم اعتماد وتثبيت درجات الطلبة لهذا النموذج{% if exam_model.grades_locked_at %} بتاريخ {{ exam_model.grades_locked_at|date:"Y-m-d H:i" }}{% endif %}. لا يمكن لأستاذ المقرر تعديل الدرجات أو الأسئلة أو المواصفات؛ وفي حال مراجعة/تظلم طالب، يقتصر التعديل أو فك القفل على <strong>مدير النظام</strong> أو <strong>رئيس القسم</strong>.
+</div>
+{% elif exam_model.grades_locked and can_override %}
+<div class="aq-alert aq-alert-warning" style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+    <div>
+        <strong>وضع الإشراف والمراجعة (مدير / رئيس القسم):</strong>
+        الدرجات مقفلة حالياً على أستاذ المقرر، ويمكنك تعديل درجات أي طالب مباشرة هنا للمراجعة أو فك القفل عن النموذج.
+    </div>
+    <form method="post" style="margin:0;">
+        {% csrf_token %}
+        <button type="submit" name="action" value="unlock_grades" class="aq-btn aq-btn-outline aq-btn-sm" onclick="return confirm('هل تريد فك قفل رصد الدرجات وإتاحة التعديل لأستاذ المقرر؟');">
+            🔓 فك قفل الرصد للأستاذ
+        </button>
+    </form>
+</div>
+{% endif %}
+
+{% if not is_read_only %}
+<section class="aq-card" style="margin-bottom:16px;">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>1. تحديد عدد الطلاب (توليد الطلبة الافتراضيين للنموذج)</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="حدد عدد الطلاب الممتحنين لهذا النموذج المحدد لتوليدهم تلقائياً (طالب 1، طالب 2...) مع إمكانية تعديل الأسماء أو الأرقام الجامعية لاحقاً.">i</span>
+        </div>
+        <span class="aq-badge aq-badge-navy">الحالي: {{ students_count }} طالب</span>
+    </div>
+
+    <form method="post" style="display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="generate_students">
+        <div>
+            <label for="id_students_count" class="aq-label" style="display:block; margin-bottom:5px;">عدد الطلاب الممتحنين في هذا النموذج:</label>
+            <input
+                id="id_students_count"
+                type="number"
+                name="students_count"
+                min="1"
+                max="500"
+                value="{% if students_count %}{{ students_count }}{% else %}20{% endif %}"
+                class="aq-input"
+                style="width:160px; font-weight:700; text-align:center;"
+                required
+            >
+        </div>
+        <button type="submit" class="aq-btn aq-btn-primary">
+            {% if students_count %}تحديث عدد الطلبة الافتراضيين{% else %}+ إضافة الطلبة الافتراضيين{% endif %}
+        </button>
+        <span style="font-size:12px; color:var(--aq-muted);">
+            ملاحظة: عند زيادة العدد يتم الحفاظ على الطلبة ودرجاتهم الحالية وإضافة البقية تلقائياً.
+        </span>
+    </form>
+</section>
+{% endif %}
+
+<section class="aq-card">
+    <div class="aq-card-head">
+        <div class="aq-card-title-row">
+            <h2>2. مصفوفة رصد الدرجات</h2>
+            <span class="aq-info-tip" tabindex="0" data-tip="تأتي أرقام الأسئلة ورموز المخرجات ودرجات كل سؤال جاهزة من النموذج؛ أدخل فقط درجة كل طالب في كل سؤال.">i</span>
+        </div>
+        <span class="aq-badge aq-badge-gold">مجموع الدرجات: {{ total_exam_marks_display }}</span>
+    </div>
+
+    {% if student_rows %}
+    <div id="aq-grading-client-alert" class="aq-alert aq-alert-danger" style="display:none;"></div>
+
+    <form method="post" id="aq-grading-matrix-form">
+        {% csrf_token %}
+        <div class="aq-sheet-wrap">
+            <table class="aq-excel-table">
+                <thead>
+                    <!-- صف 1: عنصر التقييم -->
+                    <tr>
+                        <th colspan="3" rowspan="5" class="aq-excel-blank-corner"></th>
+                        <th class="aq-excel-head-label">عنصر التقييم</th>
+                        <th colspan="{{ question_headers|length }}" class="aq-excel-eval-banner">
+                            {{ exam_model.exam_title|default:exam_model.assessment_method.assessment_method_name }}
+                        </th>
+                        <th rowspan="2" class="aq-excel-blank-corner"></th>
+                    </tr>
+                    <!-- صف 2: رقم السؤال -->
+                    <tr class="aq-excel-qnum-row">
+                        <th class="aq-excel-head-label">رقم السؤال</th>
+                        {% for qh in question_headers %}
+                        <th>{{ qh.number }}</th>
+                        {% endfor %}
+                    </tr>
+                    <!-- صف 3: رمز المخرج + مجموع الدرجات -->
+                    <tr class="aq-excel-cilo-row">
+                        <th class="aq-excel-head-label">رمز المخرج</th>
+                        {% for qh in question_headers %}
+                        <td>{{ qh.cilo_code }}</td>
+                        {% endfor %}
+                        <td style="background:#fef08a;">مجموع الدرجات</td>
+                    </tr>
+                    <!-- صف 4: درجة السؤال + المجموع الكلي -->
+                    <tr class="aq-excel-mark-row">
+                        <th class="aq-excel-head-label">درجة السؤال</th>
+                        {% for qh in question_headers %}
+                        <td>{{ qh.max_mark_display }}</td>
+                        {% endfor %}
+                        <td style="background:#fde68a;">{{ total_exam_marks_display }}</td>
+                    </tr>
+                    <!-- صف 5: مخرج التعلم (المخرج ورقمه مثل الإكسل) -->
+                    <tr class="aq-excel-text-row">
+                        <th class="aq-excel-head-label">مخرج التعلم</th>
+                        {% for qh in question_headers %}
+                        <td title="{{ qh.cilo_text }}">{{ qh.cilo_short }}</td>
+                        {% endfor %}
+                        <td class="aq-excel-blank-corner"></td>
+                    </tr>
+                    <!-- صف 6 (رأس الجدول المرئي الوحيد في الإكسل؛ لأن صف 7 مخفي في الإكسل) -->
+                    <tr class="aq-excel-subhdr">
+                        <th style="width:52px;">عدد</th>
+                        <th style="width:92px;">الرقم الجامعي</th>
+                        <th>الاسم ({{ students_count }})</th>
+                        <th style="background:#cbd5e1;">مجموع الدرجات</th>
+                        {% for qh in question_headers %}
+                        <th title="الدرجة القصوى للسؤال {{ qh.number }}">{{ qh.max_mark_display }}</th>
+                        {% endfor %}
+                        <th class="aq-excel-blank-corner"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in student_rows %}
+                    <tr class="js-student-row">
+                        <td><strong>{{ row.row_num }}</strong></td>
+                        <td>
+                            <input
+                                type="number"
+                                min="1"
+                                name="student_number_{{ row.student.pk }}"
+                                value="{{ row.student.student_number }}"
+                                class="aq-student-num-input"
+                                {% if is_read_only %}readonly{% endif %}
+                                required
+                            >
+                        </td>
+                        <td>
+                            <input
+                                type="text"
+                                name="student_name_{{ row.student.pk }}"
+                                value="{{ row.student.student_name }}"
+                                class="aq-student-name-input"
+                                {% if is_read_only %}readonly{% endif %}
+                                required
+                            >
+                        </td>
+                        <td class="aq-row-total-cell js-row-total">{{ row.total_display }}</td>
+                        {% for cell in row.cells %}
+                        <td>
+                            <input
+                                type="number"
+                                step="any"
+                                min="0"
+                                max="{{ cell.max_mark }}"
+                                data-max="{{ cell.max_mark }}"
+                                data-qnum="{{ cell.question_number }}"
+                                data-student="{{ row.student.student_name }}"
+                                name="mark_{{ row.student.pk }}_{{ cell.question_id }}"
+                                value="{{ cell.value_display }}"
+                                class="aq-mark-cell-input js-mark-input"
+                                aria-label="درجة {{ row.student.student_name }} في سؤال {{ cell.question_number }}"
+                                {% if is_read_only %}readonly{% endif %}
+                            >
+                        </td>
+                        {% endfor %}
+                        <td class="aq-excel-blank-corner"></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:18px; padding-top:14px; border-top:1px solid var(--aq-border); flex-wrap:wrap;">
+            <a href="{% url 'assessments:teacher_dashboard' %}" class="aq-btn aq-btn-outline">العودة لنماذج التقييم</a>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                {% if has_saved_marks %}
+                <a href="{% url 'assessments:exam_outcomes_measurement' exam_model.pk %}" class="aq-btn aq-btn-primary" target="_blank">
+                    عرض قياس النواتج &larr;
+                </a>
+                {% endif %}
+                {% if not is_read_only %}
+                <button type="submit" name="action" value="save_draft" class="aq-btn aq-btn-outline">
+                    حفظ مؤقت للرصد
+                </button>
+                <button
+                    type="submit"
+                    name="action"
+                    value="save_and_lock"
+                    class="aq-btn aq-btn-success"
+                    onclick="return confirm('عند الاعتماد النهائي سيتم تثبيت الدرجات وإقفال التعديل على أستاذ المقرر (للمواصفات والأسئلة والدرجات). هل تريد الاعتماد والتثبيت الآن؟');"
+                >
+                    اعتماد وتثبيت الدرجات النهائي 🔒
+                </button>
+                {% endif %}
+            </div>
+        </div>
+    </form>
+    {% else %}
+    <div class="aq-alert aq-alert-info">
+        لم يتم تحديد عدد الطلاب لهذا النموذج بعد. أدخل عدد الطلاب في القسم أعلاه واضغط على <strong>«+ إضافة الطلبة الافتراضيين»</strong> لتجهيز جدول الرصد.
+    </div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const formEl = document.getElementById("aq-grading-matrix-form");
+    if (!formEl) return;
+    const examMaxTotal = parseFloat("{{ total_exam_marks_display|default:'0' }}") || 0;
+    const alertEl = document.getElementById("aq-grading-client-alert");
+    const rows = Array.from(formEl.querySelectorAll(".js-student-row"));
+
+    function fmtNum(n) {
+        const r = Math.round(n * 100) / 100;
+        return Number.isInteger(r) ? String(r) : r.toFixed(2).replace(/\.?0+$/, "");
+    }
+
+    function refreshRows() {
+        const errors = [];
+        rows.forEach(function (tr) {
+            const inputs = Array.from(tr.querySelectorAll(".js-mark-input"));
+            const totalCell = tr.querySelector(".js-row-total");
+            let sum = 0;
+            let rowHasErr = false;
+
+            inputs.forEach(function (inp) {
+                const maxVal = parseFloat(inp.dataset.max || "0") || 0;
+                const raw = (inp.value || "").trim();
+                inp.classList.remove("is-invalid");
+                if (raw === "") return;
+                const val = parseFloat(raw);
+                if (isNaN(val) || val < 0 || val > maxVal + 0.0001) {
+                    inp.classList.add("is-invalid");
+                    rowHasErr = true;
+                    errors.push(
+                        "درجة (" + (inp.dataset.student || "") + ") في سؤال " + (inp.dataset.qnum || "") +
+                        " يجب أن تكون بين 0 و" + fmtNum(maxVal)
+                    );
+                } else {
+                    sum += val;
+                }
+            });
+
+            const roundedSum = Math.round(sum * 100) / 100;
+            if (totalCell) {
+                totalCell.textContent = fmtNum(roundedSum);
+                const overExam = roundedSum > examMaxTotal + 0.001;
+                totalCell.classList.toggle("is-over", overExam || rowHasErr);
+            }
+        });
+
+        if (alertEl) {
+            if (errors.length > 0) {
+                alertEl.style.display = "block";
+                alertEl.innerHTML = "<strong>خطأ في الدرجات المدخلة:</strong> " + errors[0];
+            } else {
+                alertEl.style.display = "none";
+                alertEl.textContent = "";
+            }
+        }
+        return errors;
+    }
+
+    formEl.querySelectorAll(".js-mark-input").forEach(function (inp) {
+        inp.addEventListener("input", refreshRows);
+    });
+
+    formEl.addEventListener("submit", function (e) {
+        const errs = refreshRows();
+        if (errs.length > 0) {
+            e.preventDefault();
+            if (alertEl) alertEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+    });
+
+    refreshRows();
+})();
+</script>
+{% endblock %}

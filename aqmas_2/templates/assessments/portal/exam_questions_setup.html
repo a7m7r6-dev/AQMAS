@@ -27,6 +27,35 @@
     text-align: center;
     font-weight: 700;
 }
+.aq-detail-box {
+    margin-top: 6px;
+    padding: 7px 9px;
+    border-radius: var(--aq-radius-sm);
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--aq-ink);
+}
+.aq-guide-box {
+    margin-top: 6px;
+    padding: 7px 9px;
+    border-radius: var(--aq-radius-sm);
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    font-size: 11.8px;
+    line-height: 1.55;
+    color: #1e3a8a;
+}
+.aq-subtopic-list {
+    margin: 4px 0 0;
+    padding-right: 16px;
+    font-size: 11.8px;
+    color: var(--aq-muted);
+}
+.aq-subtopic-list li {
+    margin-bottom: 2px;
+}
 </style>
 {% endblock %}
 
@@ -64,9 +93,11 @@
     <span class="aq-badge aq-badge-navy">مرتّب تلقائياً حسب جدول المواصفات</span>
 </div>
 
-<div id="aq-live-mismatch-alert" class="aq-alert aq-alert-warning" style="{% if total_entered == expected_total_marks %}display:none;{% endif %}">
-    <strong>تنبيه مجموع الدرجات:</strong>
-    المجموع المدخل حالياً (<span id="aq-warn-entered">{{ total_entered }}</span>) يختلف عن الدرجة الكلية للاختبار (<span>{{ expected_total_marks }}</span>) — يمكنك الحفظ مع مراجعة التوزيع.
+<div id="aq-live-mismatch-alert" class="aq-alert aq-alert-danger" style="{% if total_entered == expected_total_marks %}display:none;{% endif %}">
+    <strong>تنبيه هام — لن يتم حفظ النموذج:</strong>
+    <span id="aq-warn-text">
+        المجموع المدخل حالياً (<span id="aq-warn-entered">{{ total_entered }}</span>) لا يطابق الدرجة الكلية المقررة للاختبار (<span>{{ expected_total_marks }}</span>) — يجب أن يتساوى المجموع مع الدرجة المقررة تماماً للسماح بالحفظ.
+    </span>
 </div>
 
 <section class="aq-card">
@@ -84,32 +115,67 @@
             <table class="aq-matrix-table">
                 <thead>
                     <tr>
-                        <th style="width:58px;">#</th>
-                        <th style="width:230px; text-align:right;">الموضوع</th>
-                        <th style="width:120px;">المخرج</th>
+                        <th style="width:245px; text-align:right;">الموضوع</th>
+                        <th style="width:295px; text-align:right;">المخرج وإرشادات صياغة السؤال</th>
                         <th style="text-align:right;">السؤال</th>
-                        <th style="width:125px;">الدرجة</th>
+                        <th style="width:115px;">الدرجة</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for q in questions %}
                     <tr>
-                        <td style="text-align:center;">
-                            <span class="aq-badge aq-badge-navy">س{{ q.question_number }}</span>
-                        </td>
-                        <td>
-                            <strong>الموضوع {{ q.topic.topic_order }}</strong>
-                            <div style="font-size:12px; color:var(--aq-muted); margin-top:2px;">
-                                {{ q.topic.topic_units|truncatechars:65 }}
+                        <td style="vertical-align:top;">
+                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                <span class="aq-badge aq-badge-navy">س{{ q.question_number }}</span>
+                                <strong>الموضوع {{ q.topic.topic_order }}</strong>
+                                {% if q.topic.contact_hours %}
+                                <span class="aq-badge aq-badge-gold">{{ q.topic.contact_hours }} ساعة</span>
+                                {% endif %}
+                            </div>
+                            <div class="aq-detail-box">
+                                <strong>من موضوع:</strong> {{ q.topic.topic_units|default:"—" }}
+                                {% if q.sub_topics %}
+                                <div style="margin-top:5px; padding-top:5px; border-top:1px dashed #cbd5e1;">
+                                    <strong style="font-size:11.5px;">المحاور / المواضيع الفرعية:</strong>
+                                    <ul class="aq-subtopic-list">
+                                        {% for sub in q.sub_topics %}
+                                        <li>
+                                            <strong>{{ sub.sub_title }}</strong>{% if sub.sub_text %}: {{ sub.sub_text }}{% endif %}
+                                        </li>
+                                        {% endfor %}
+                                    </ul>
+                                </div>
+                                {% endif %}
                             </div>
                         </td>
-                        <td style="text-align:center;">
-                            <span class="aq-code-tag">{{ q.course_outcome.learning_outcome_code }}</span>
-                            {% if q.estimation_id %}
-                            <div style="font-size:11px; color:var(--aq-muted); margin-top:3px;" title="مجموع درجات هذه الخلية في المواصفات">
-                                خلية: {{ q.cell_expected_display }} د / {{ q.cell_q_count }} س
+                        <td style="vertical-align:top; text-align:right;">
+                            <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                                <span class="aq-code-tag">{{ q.course_outcome.learning_outcome_code }}</span>
+                                <span class="aq-badge aq-badge-navy">{{ q.domain_label }}</span>
+                                {% if q.link_type_label %}
+                                <span class="aq-badge aq-badge-gold">{{ q.link_type_label }}</span>
+                                {% endif %}
                             </div>
-                            {% endif %}
+                            <div class="aq-detail-box">
+                                <strong>نص المخرج:</strong> {{ q.course_outcome.learning_outcome_text }}
+                                {% if q.course_outcome.pilo %}
+                                <div style="font-size:11px; color:var(--aq-muted); margin-top:4px;">
+                                    يرتبط بمخرج البرنامج <strong>{{ q.course_outcome.pilo.plo_code }}</strong>: {{ q.course_outcome.pilo.pilos_text|truncatechars:90 }}
+                                </div>
+                                {% endif %}
+                            </div>
+                            <div class="aq-guide-box">
+                                <strong>{{ q.phrasing_guide.title }}:</strong>
+                                {{ q.phrasing_guide.guidance }}
+                            </div>
+                            <div style="font-size:11px; color:var(--aq-muted); margin-top:5px; display:flex; gap:6px; flex-wrap:wrap;">
+                                {% if q.estimation_id %}
+                                <span title="مجموع درجات هذه الخلية في المواصفات">خلية المواصفات: <strong>{{ q.cell_expected_display }} د / {{ q.cell_q_count }} س</strong></span>
+                                {% endif %}
+                                {% if q.assessment_strategies %}
+                                <span>· استراتيجية التقييم: {{ q.assessment_strategies|join:"، " }}</span>
+                                {% endif %}
+                            </div>
                         </td>
                         <td>
                             <textarea
@@ -121,7 +187,7 @@
                         <td style="text-align:center;">
                             <input
                                 type="number"
-                                step="0.25"
+                                step="any"
                                 min="0"
                                 name="question_mark_{{ q.pk }}"
                                 value="{{ q.mark_display }}"
@@ -157,39 +223,72 @@
 <script>
 (function () {
     const expectedTotal = parseFloat("{{ expected_total_marks|default:'0' }}") || 0;
+    const formEl = document.getElementById("aq-questions-form");
     const markInputs = Array.from(document.querySelectorAll(".js-question-mark"));
     const textInputs = Array.from(document.querySelectorAll(".js-question-text"));
     const liveTotalEl = document.getElementById("aq-live-total-marks");
     const liveChipEl = document.getElementById("aq-live-total-chip");
     const filledEl = document.getElementById("aq-filled-count");
     const warnBox = document.getElementById("aq-live-mismatch-alert");
-    const warnEnteredEl = document.getElementById("aq-warn-entered");
+    const warnTextEl = document.getElementById("aq-warn-text");
 
     function fmtNum(n) {
         const rounded = Math.round(n * 100) / 100;
         return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2);
     }
 
-    function recalc() {
+    function currentSum() {
         let sum = 0;
         markInputs.forEach(function (inp) {
             const v = parseFloat(inp.value);
             if (!isNaN(v) && v >= 0) sum += v;
         });
+        return Math.round(sum * 100) / 100;
+    }
+
+    function recalc() {
+        const sum = currentSum();
         let filled = 0;
         textInputs.forEach(function (ta) {
             if (ta.value.trim().length > 0) filled += 1;
         });
         const formatted = fmtNum(sum);
         if (liveTotalEl) liveTotalEl.textContent = formatted;
-        if (warnEnteredEl) warnEnteredEl.textContent = formatted;
         if (filledEl) filledEl.textContent = String(filled);
 
-        const matches = Math.abs(sum - expectedTotal) < 0.001;
-        if (warnBox) warnBox.style.display = matches ? "none" : "block";
+        const diff = Math.round((sum - expectedTotal) * 100) / 100;
+        const matches = Math.abs(diff) < 0.005;
+        if (warnBox) {
+            warnBox.style.display = matches ? "none" : "block";
+            if (!matches && warnTextEl) {
+                if (diff > 0) {
+                    warnTextEl.textContent =
+                        "مجموع الدرجات المدخلة (" + formatted + ") زاد فوق الدرجة المقررة للاختبار (" +
+                        fmtNum(expectedTotal) + ") بمقدار (" + fmtNum(diff) + ") — يرجى تقليل الدرجات ليتم الحفظ.";
+                } else {
+                    warnTextEl.textContent =
+                        "مجموع الدرجات المدخلة (" + formatted + ") أقل من الدرجة المقررة للاختبار (" +
+                        fmtNum(expectedTotal) + ") بمقدار (" + fmtNum(Math.abs(diff)) + ") — يرجى إكمال التوزيع ليتم الحفظ.";
+                }
+            }
+        }
         if (liveChipEl) {
             liveChipEl.classList.toggle("is-emerald", matches);
         }
+    }
+
+    if (formEl) {
+        formEl.addEventListener("submit", function (e) {
+            const sum = currentSum();
+            const diff = Math.round((sum - expectedTotal) * 100) / 100;
+            if (Math.abs(diff) >= 0.005) {
+                e.preventDefault();
+                recalc();
+                if (warnBox) {
+                    warnBox.scrollIntoView({ behavior: "smooth", block: "center" });
+                }
+            }
+        });
     }
 
     markInputs.forEach(function (inp) { inp.addEventListener("input", recalc); });

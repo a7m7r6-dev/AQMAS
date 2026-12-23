@@ -105,7 +105,7 @@ def get_user_role_profile(user) -> dict:
     can_specifier = is_manager or is_specifier
     can_reviewer = is_manager or is_reviewer
     can_qa = is_manager or is_qa_officer
-    can_assessments = is_manager or is_instructor or has_course_teaching
+    can_assessments = is_manager or is_reviewer or is_instructor or has_course_teaching
 
     scope_unit = (
         staff.academic_unit

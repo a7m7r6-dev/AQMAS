@@ -9,8 +9,10 @@ from assessments.models import (
     AcademicYear,
     CourseTeachingAssignment,
     ExamModel,
+    ExamStudent,
     Question,
     QuestionEstimation,
+    StudentQuestionMark,
 )
 from assessments.services import generate_exam_specification
 from core.admin import BaseModelAdmin
@@ -321,3 +323,17 @@ class QuestionAdmin(BaseModelAdmin):
         "topic__topic_units",
         "course_outcome__learning_outcome_code",
     )
+
+
+@admin.register(ExamStudent)
+class ExamStudentAdmin(BaseModelAdmin):
+    list_display = ("student_number", "student_name", "exam_model")
+    list_filter = ("exam_model",)
+    search_fields = ("student_name", "exam_model__exam_title")
+
+
+@admin.register(StudentQuestionMark)
+class StudentQuestionMarkAdmin(BaseModelAdmin):
+    list_display = ("student", "question", "mark")
+    list_filter = ("student__exam_model", "question__course_outcome")
+    search_fields = ("student__student_name", "question__question_text")

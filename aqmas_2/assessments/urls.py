@@ -3,7 +3,9 @@ from django.urls import path
 from assessments.views import (
     assign_course_instructor_view,
     delete_exam_model_view,
+    exam_grading_setup_view,
     exam_model_preview_view,
+    exam_outcomes_measurement_view,
     exam_questions_setup_view,
     exam_spec_setup_view,
     exam_specification_sheet_view,
@@ -44,6 +46,16 @@ urlpatterns = [
         "exam/<int:exam_id>/questions/",
         exam_questions_setup_view,
         name="exam_questions_setup",
+    ),
+    path(
+        "exam/<int:exam_id>/grading/",
+        exam_grading_setup_view,
+        name="exam_grading_setup",
+    ),
+    path(
+        "exam/<int:exam_id>/outcomes/",
+        exam_outcomes_measurement_view,
+        name="exam_outcomes_measurement",
     ),
     path(
         "exam/<int:exam_id>/preview/",
