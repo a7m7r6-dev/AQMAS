@@ -33,6 +33,22 @@
         {% if note.note_text %}
         <div class="aq-note-callout-body">{{ note.note_text }}</div>
         {% endif %}
+        {% if spec_editable %}
+        <div style="margin-top:6px;">
+            <input
+                type="text"
+                class="aq-input js-resolution-note-input"
+                value="{{ note.resolution_note|default:'' }}"
+                placeholder="ملاحظة المعالجة للمراجع (اختياري)..."
+                aria-label="ملاحظة المعالجة"
+                style="font-size:12px; padding:5px 8px;"
+            >
+        </div>
+        {% elif note.resolution_note %}
+        <div style="margin-top:6px; font-size:12px; color:var(--aq-emerald-700);">
+            <strong>توضيح المعالجة:</strong> {{ note.resolution_note }}
+        </div>
+        {% endif %}
     </div>
     {% endif %}
 {% endif %}

@@ -11,27 +11,34 @@ import re
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from academic_structure.models import AcademicUnit
 from core.context_processors import get_ssot_context
 from core.models import AcademicStaff, ApprovalStatus, WorkflowAuditLog, WorkflowNotification
+from core.permissions import (
+    can_access_spec,
+    get_accessible_specs_qs,
+    get_accessible_unit_ids,
+    get_unit_role_recipients,
+    get_user_role_profile,
+)
 from core.services import (
     approve_and_promote_program_specification,
     audit_program_validation_gates,
 )
 from program_specs.models import ProgramSpecification, ReviewerNote
 from program_specs.services.annexes_docx import ANNEX_CATALOG_META
+from program_specs.services.dashboard_metrics import build_batched_specs_metrics
 from program_specs.services.workflow_permissions import (
     build_reviewable_sections,
-    can_access_spec,
-    get_accessible_specs_qs,
     get_spec_review_summary,
-    get_unit_role_recipients,
-    get_user_role_profile,
     resolve_reviewable_target,
 )
 
@@ -69,6 +76,87 @@ def _notify_role_actors(
 # ==============================================================================
 
 
+def _build_review_dashboard_filters(request, base_qs):
+    """بناء فلاتر الجامعة/الكلية/القسم/السنة/الحالة الموحّدة للوحات المراجعة والجودة."""
+    faculty_id = (request.GET.get("faculty") or "").strip()
+    department_id = (request.GET.get("department") or "").strip()
+    status_filter = (request.GET.get("status") or "").strip()
+    year_filter = (request.GET.get("academic_year") or "").strip()
+    search_q = (request.GET.get("q") or "").strip()
+
+    filtered_qs = base_qs
+    if faculty_id.isdigit():
+        fid = int(faculty_id)
+        filtered_qs = filtered_qs.filter(
+            Q(academic_program_id__academic_unit_id_id=fid)
+            | Q(academic_program_id__academic_unit_id__parent_unit_id_id=fid)
+        )
+    if department_id.isdigit():
+        filtered_qs = filtered_qs.filter(academic_program_id__academic_unit_id_id=int(department_id))
+    if status_filter:
+        filtered_qs = filtered_qs.filter(status=status_filter)
+    if year_filter:
+        filtered_qs = filtered_qs.filter(academic_year=year_filter)
+    if search_q:
+        filtered_qs = filtered_qs.filter(
+            Q(academic_program_id__program_code__icontains=search_q)
+            | Q(academic_program_id__program_name__icontains=search_q)
+            | Q(academic_year__icontains=search_q)
+        )
+
+    accessible_unit_ids = get_accessible_unit_ids(request.user)
+    if accessible_unit_ids is None:
+        faculties = list(
+            AcademicUnit.objects.filter(unit_type_2=AcademicUnit.UnitType2.FACULTY).order_by("order", "pk")
+        )
+        departments_qs = AcademicUnit.objects.filter(
+            unit_type_2=AcademicUnit.UnitType2.DEPARTMENT
+        ).select_related("parent_unit_id")
+    else:
+        departments_qs = AcademicUnit.objects.filter(
+            unit_type_2=AcademicUnit.UnitType2.DEPARTMENT,
+            pk__in=accessible_unit_ids,
+        ).select_related("parent_unit_id")
+        fac_ids = set(accessible_unit_ids) | set(
+            departments_qs.exclude(parent_unit_id_id__isnull=True).values_list("parent_unit_id_id", flat=True)
+        )
+        faculties = list(
+            AcademicUnit.objects.filter(
+                unit_type_2=AcademicUnit.UnitType2.FACULTY,
+                pk__in=fac_ids,
+            ).order_by("order", "pk")
+        )
+    if faculty_id.isdigit():
+        departments_qs = departments_qs.filter(parent_unit_id_id=int(faculty_id))
+    departments = list(departments_qs.order_by("order", "pk"))
+
+    academic_years = list(
+        base_qs.exclude(academic_year="")
+        .values_list("academic_year", flat=True)
+        .distinct()
+        .order_by("-academic_year")
+    )
+
+    params = request.GET.copy()
+    params.pop("page", None)
+    query_prefix = params.urlencode()
+
+    return filtered_qs, {
+        "faculties": faculties,
+        "departments": departments,
+        "academic_years": academic_years,
+        "status_choices": ApprovalStatus.active_choices(),
+        "filters": {
+            "faculty": faculty_id,
+            "department": department_id,
+            "status": status_filter,
+            "academic_year": year_filter,
+            "q": search_q,
+        },
+        "query_prefix": query_prefix,
+    }
+
+
 @login_required
 def reviewer_dashboard_view(request):
     role_prof = get_user_role_profile(request.user)
@@ -76,8 +164,9 @@ def reviewer_dashboard_view(request):
         messages.warning(request, "هذه اللوحة مخصصة للمراجع الأكاديمي فقط.")
         return redirect(role_prof["home_url"])
 
-    specs = list(
+    base_qs = (
         get_accessible_specs_qs(request.user)
+        .exclude(status=ApprovalStatus.DRAFT)
         .select_related(
             "academic_program_id",
             "academic_program_id__academic_unit_id",
@@ -86,14 +175,27 @@ def reviewer_dashboard_view(request):
         .order_by("-updated", "-pk")
     )
 
+    status_counts = {
+        row["status"]: row["cnt"]
+        for row in base_qs.values("status").annotate(cnt=Count("pk"))
+    }
+    pending_total = (
+        status_counts.get(ApprovalStatus.SUBMITTED_TO_HOD, 0)
+        + status_counts.get(ApprovalStatus.UNDER_REVIEW, 0)
+    )
+    total_non_draft = sum(status_counts.values())
+    history_total = max(0, total_non_draft - pending_total)
+
+    filtered_qs, filter_ctx = _build_review_dashboard_filters(request, base_qs)
+    paginator = Paginator(filtered_qs, 25)
+    page_obj = paginator.get_page(request.GET.get("page"))
+    page_specs = list(page_obj.object_list)
+    metrics_by_spec = build_batched_specs_metrics(page_specs)
+
     pending_cards = []
     history_cards = []
-
-    for sp in specs:
-        if sp.status == ApprovalStatus.DRAFT:
-            continue
-        audit = audit_program_validation_gates(sp)
-        rev = get_spec_review_summary(sp)
+    for sp in page_specs:
+        m = metrics_by_spec.get(sp.pk, {})
         dept = sp.academic_program_id.academic_unit_id if sp.academic_program_id else None
         faculty = dept.parent_unit_id if dept else None
         card = {
@@ -101,10 +203,10 @@ def reviewer_dashboard_view(request):
             "program": sp.academic_program_id,
             "department": dept,
             "faculty": faculty,
-            "audit": audit,
-            "review": rev,
-            "courses_count": sp.derived_courses.count(),
-            "credits": sp.compute_total_credit_hours(),
+            "audit": m.get("audit", {"summary": {"passed_count": 0, "total_gates": 5, "completion_percent": 0, "is_all_passed": False}}),
+            "review": m.get("review_summary", {"total_evaluated": 0, "open_issues_count": 0, "open_negative_count": 0, "resolved_count": 0, "can_approve_review_to_qa": True}),
+            "courses_count": m.get("spec_courses_count", 0),
+            "credits": m.get("spec_credits", 0),
         }
         if sp.status in (ApprovalStatus.SUBMITTED_TO_HOD, ApprovalStatus.UNDER_REVIEW):
             pending_cards.append(card)
@@ -112,14 +214,17 @@ def reviewer_dashboard_view(request):
             history_cards.append(card)
 
     context = get_ssot_context()
+    context.update(filter_ctx)
     context.update(
         {
             "portal_stage": "reviewer",
+            "page_obj": page_obj,
             "pending_cards": pending_cards,
             "history_cards": history_cards,
             "stats": {
-                "pending_count": len(pending_cards),
-                "history_count": len(history_cards),
+                "pending_count": pending_total,
+                "history_count": history_total,
+                "filtered_count": paginator.count,
             },
         }
     )
@@ -158,10 +263,10 @@ def reviewer_spec_detail_view(request, spec_id: int):
     review_summary = get_spec_review_summary(spec)
     sections = build_reviewable_sections(spec, review_summary)
 
-    active_sec = (request.GET.get("sec") or "all").strip()
+    active_sec = (request.GET.get("sec") or "").strip()
     valid_sec_keys = {"all"} | {s["key"] for s in sections}
-    if active_sec not in valid_sec_keys:
-        active_sec = "all"
+    if not active_sec or active_sec not in valid_sec_keys:
+        active_sec = sections[0]["key"] if sections else "all"
 
     can_review_now = spec.status in (
         ApprovalStatus.SUBMITTED_TO_HOD,
@@ -432,7 +537,7 @@ def qa_dashboard_view(request):
         messages.warning(request, "هذه اللوحة مخصصة لضابط الجودة فقط.")
         return redirect(role_prof["home_url"])
 
-    specs = list(
+    base_qs = (
         get_accessible_specs_qs(request.user)
         .select_related(
             "academic_program_id",
@@ -442,13 +547,33 @@ def qa_dashboard_view(request):
         .order_by("-updated", "-pk")
     )
 
+    status_counts = {
+        row["status"]: row["cnt"]
+        for row in base_qs.values("status").annotate(cnt=Count("pk"))
+    }
+    pending_qa_total = (
+        status_counts.get(ApprovalStatus.SUBMITTED_TO_QA_OFFICER, 0)
+        + status_counts.get(ApprovalStatus.SUBMITTED_TO_QA_DEAN, 0)
+    )
+    approved_total = status_counts.get(ApprovalStatus.APPROVED, 0)
+    archived_total = status_counts.get(ApprovalStatus.ARCHIVED, 0)
+    in_progress_total = max(
+        0, sum(status_counts.values()) - pending_qa_total - approved_total - archived_total
+    )
+
+    filtered_qs, filter_ctx = _build_review_dashboard_filters(request, base_qs)
+    paginator = Paginator(filtered_qs, 25)
+    page_obj = paginator.get_page(request.GET.get("page"))
+    page_specs = list(page_obj.object_list)
+    metrics_by_spec = build_batched_specs_metrics(page_specs)
+
     pending_qa_cards = []
     approved_cards = []
     in_progress_cards = []
+    archived_cards = []
 
-    for sp in specs:
-        audit = audit_program_validation_gates(sp)
-        rev = get_spec_review_summary(sp)
+    for sp in page_specs:
+        m = metrics_by_spec.get(sp.pk, {})
         dept = sp.academic_program_id.academic_unit_id if sp.academic_program_id else None
         faculty = dept.parent_unit_id if dept else None
         card = {
@@ -456,29 +581,36 @@ def qa_dashboard_view(request):
             "program": sp.academic_program_id,
             "department": dept,
             "faculty": faculty,
-            "audit": audit,
-            "review": rev,
-            "courses_count": sp.derived_courses.count(),
-            "credits": sp.compute_total_credit_hours(),
+            "audit": m.get("audit", {"summary": {"passed_count": 0, "total_gates": 5, "completion_percent": 0, "is_all_passed": False}}),
+            "review": m.get("review_summary", {"total_evaluated": 0, "open_issues_count": 0, "open_negative_count": 0, "resolved_count": 0, "can_approve_review_to_qa": True}),
+            "courses_count": m.get("spec_courses_count", 0),
+            "credits": m.get("spec_credits", 0),
         }
         if sp.status in (ApprovalStatus.SUBMITTED_TO_QA_OFFICER, ApprovalStatus.SUBMITTED_TO_QA_DEAN):
             pending_qa_cards.append(card)
         elif sp.status == ApprovalStatus.APPROVED:
             approved_cards.append(card)
+        elif sp.status == ApprovalStatus.ARCHIVED:
+            archived_cards.append(card)
         else:
             in_progress_cards.append(card)
 
     context = get_ssot_context()
+    context.update(filter_ctx)
     context.update(
         {
             "portal_stage": "qa",
+            "page_obj": page_obj,
             "pending_qa_cards": pending_qa_cards,
             "approved_cards": approved_cards,
             "in_progress_cards": in_progress_cards,
+            "archived_cards": archived_cards,
             "stats": {
-                "pending_qa_count": len(pending_qa_cards),
-                "approved_count": len(approved_cards),
-                "in_progress_count": len(in_progress_cards),
+                "pending_qa_count": pending_qa_total,
+                "approved_count": approved_total,
+                "in_progress_count": in_progress_total,
+                "archived_count": archived_total,
+                "filtered_count": paginator.count,
             },
         }
     )

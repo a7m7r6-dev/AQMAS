@@ -6,3 +6,4 @@ pypdf
 python-docx
 lxml
 typing_extensions
+openpyxl

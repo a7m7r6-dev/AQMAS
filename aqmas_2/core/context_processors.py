@@ -180,7 +180,8 @@ def get_ssot_context() -> dict:
     default_callig = static_images_dir / "republic_calligraphy.jpg"
 
     ssot_logo_b64 = _encode_field_or_fallback_b64(uni_logo_field, default_logo)
-    ssot_calligraphy_b64 = _encode_field_or_fallback_b64(ministry_logo_field, default_callig)
+    callig_fallback = None if (institution and institution.pk) else default_callig
+    ssot_calligraphy_b64 = _encode_field_or_fallback_b64(ministry_logo_field, callig_fallback)
 
     return {
         # المفاتيح الرسمية الموحدة للـ SSOT
@@ -202,6 +203,8 @@ def get_ssot_context() -> dict:
         "ssot_active_academic_year": ssot_active_academic_year,
         "ssot_logo_b64": ssot_logo_b64,
         "ssot_calligraphy_b64": ssot_calligraphy_b64,
+        "has_university_logo": bool(uni_logo_field),
+        "has_ministry_logo": bool(ministry_logo_field),
         "aqmas_university_logo_url": uni_logo_url,
         "aqmas_ministry_logo_url": ministry_logo_url,
         # مفاتيح التوافق مع القوالب السابقة
@@ -221,7 +224,7 @@ def aqmas_user_context(request=None):
     if user is not None and getattr(user, "is_authenticated", False):
         try:
             from core.models import ApprovalStatus, WorkflowNotification
-            from program_specs.services.workflow_permissions import (
+            from core.permissions import (
                 get_accessible_specs_qs,
                 get_user_role_profile,
             )

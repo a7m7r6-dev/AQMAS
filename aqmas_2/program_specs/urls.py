@@ -8,7 +8,6 @@ from .portal_views import (
     api_toggle_po_pilo,
     api_toggle_ref_link,
     api_upload_annex_image,
-    create_program_and_spec_view,
     create_spec_version_view,
     dashboard_view,
     delete_draft_spec_view,
@@ -34,7 +33,6 @@ app_name = "program_specs"
 
 urlpatterns = [
     path("", dashboard_view, name="dashboard"),
-    path("programs/create/", create_program_and_spec_view, name="create_program_and_spec"),
     path(
         "program/<int:program_id>/create-spec/",
         create_spec_version_view,

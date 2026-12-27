@@ -112,7 +112,7 @@ class QualityValidationGatesDetailedTests(TestCase):
             academic_program_id=self.program,
             degree_type=ProgramSpecification.DegreeTypes.BACHELORS_DEGREE,
             study_system=ProgramSpecification.StudySystems.SEMESTER,
-            attendance_system=ProgramSpecification.AttendanceSystems.COMPLUSORY,
+            attendance_system=ProgramSpecification.AttendanceSystems.COMPULSORY,
             responsible_unit="قسم نظم المعلومات",
             study_duration="4 سنوات",
             duration_semesters=8,
@@ -140,7 +140,62 @@ class QualityValidationGatesDetailedTests(TestCase):
             order_in_domain=1,
         )
 
+    def _ensure_step2_step3_foundation(self):
+        update_fields = []
+        if not ((self.spec.introduction or "").strip() or (self.spec.specification_text or "").strip()):
+            self.spec.introduction = "مقدمة توصيف برنامج نظم المعلومات."
+            update_fields.append("introduction")
+        if update_fields:
+            self.spec.save(update_fields=update_fields)
+        if not self.spec.spec_teaching_strategies.exists():
+            SpecTeachingStrategy.objects.create(
+                program_specification=self.spec, strategy_name="المحاضرات", order=1
+            )
+        if not self.spec.spec_assessment_strategies.exists():
+            SpecAssessmentStrategy.objects.create(
+                program_specification=self.spec, strategy_name="الاختبارات", order=1
+            )
+        if not self.spec.spec_policies.exists():
+            SpecProgramPolicy.objects.create(
+                program_specification=self.spec, policy_title="سياسة الحضور", policy_text="75%", order=1
+            )
+        if not self.spec.spec_facilities.exists():
+            SpecFacilityRequired.objects.create(
+                program_specification=self.spec, facility_type="مختبر", facility_name="معمل نظم المعلومات", order=1
+            )
+        if not self.spec.spec_program_assessments.exists():
+            SpecProgramAssessment.objects.create(
+                program_specification=self.spec, assessment_type="الطلبة", sample="100%", instruments_used="استبيان", order=1
+            )
+        if not self.spec.spec_grading_scales.exists():
+            SpecGradingScale.objects.create(
+                program_specification=self.spec,
+                grade_ar="راسب",
+                grade_en="F",
+                min_score=Decimal("0.00"),
+                max_score=Decimal("49.99"),
+                is_passing=False,
+                order=1,
+            )
+            SpecGradingScale.objects.create(
+                program_specification=self.spec,
+                grade_ar="ناجح",
+                grade_en="P",
+                min_score=Decimal("50.00"),
+                max_score=Decimal("100.00"),
+                is_passing=True,
+                order=2,
+            )
+        if not self.spec.reference_program.exists():
+            ReferenceProgram.objects.create(
+                program_specification_id=self.spec,
+                reference_type="programs",
+                university_name="جامعة مرجعية",
+                program_name="Ref IS",
+            )
+
     def _setup_fully_compliant_quality_state(self):
+        self._ensure_step2_step3_foundation()
         self.spec.target_credit_hours = Decimal("3.00")
         self.spec.save(update_fields=["target_credit_hours"])
 
@@ -196,6 +251,7 @@ class QualityValidationGatesDetailedTests(TestCase):
 
         self.spec.mission = "رسالة الإصدار داخل program_specs."
         self.spec.save()
+        self._ensure_step2_step3_foundation()
         ObjectivesLinkingMapping.objects.create(
             program_specification_id=self.spec,
             objective_code="PO1",
@@ -529,7 +585,7 @@ class NineteenAnnexesGenerationTests(TestCase):
             academic_program_id=self.program,
             degree_type=ProgramSpecification.DegreeTypes.BACHELORS_DEGREE,
             study_system=ProgramSpecification.StudySystems.SEMESTER,
-            attendance_system=ProgramSpecification.AttendanceSystems.COMPLUSORY,
+            attendance_system=ProgramSpecification.AttendanceSystems.COMPULSORY,
             responsible_unit="قسم هندسة البرمجيات",
             study_duration="4 سنوات",
             duration_semesters=8,
@@ -576,6 +632,114 @@ class NineteenAnnexesGenerationTests(TestCase):
         self.assertEqual(self.client.get(reverse("program_specs:spec_caqa_ar", args=[self.spec.pk])).status_code, 200)
         self.assertEqual(self.client.get(reverse("program_specs:spec_caqa_en", args=[self.spec.pk])).status_code, 200)
         self.assertEqual(self.client.get(reverse("program_specs:spec_export_docx", args=[self.spec.pk])).status_code, 200)
+
+    def test_isolated_caqa_alignment_matrices_render(self):
+        """التحقق من عرض مصفوفات GA×PILO وPO×PILO وPILO×Strategies وخارطة المنهاج في CAQA المعزول (عربي وإنجليزي)."""
+        import re
+
+        po = ObjectivesLinkingMapping.objects.create(
+            program_specification_id=self.spec,
+            objective_code="PO1",
+            final_objective_version="تأهيل خريجين متميزين في هندسة البرمجيات.",
+        )
+        pilo_a1 = LearningOutcomesLinkingMapping.objects.create(
+            program_specification_id=self.spec,
+            pilos_type=LearningOutcomesLinkingMapping.PILOsType.A,
+            plo_code="A1",
+            final_version="إظهار معرفة واسعة بمفاهيم هندسة البرمجيات.",
+        )
+        po.learning_outcomes_linking_id.add(pilo_a1)
+
+        pilo_b1 = LearningOutcomesLinkingMapping.objects.create(
+            program_specification_id=self.spec,
+            pilos_type=LearningOutcomesLinkingMapping.PILOsType.B,
+            plo_code="B1",
+            final_version="تحليل وتصميم أنظمة برمجية معقدة.",
+        )
+
+        ga1 = GraduateSpecification.objects.create(
+            program_specification_id=self.spec,
+            attribute_code="GA1",
+            title="Knowledgeable (واسع الاطلاع)",
+            description="يمتلك قاعدة معرفية رصينة.",
+            order=1,
+        )
+        ga1.learning_outcomes_linking_id.add(pilo_a1)
+
+        ts = SpecTeachingStrategy.objects.create(
+            program_specification=self.spec,
+            strategy_name="المحاضرات التفاعلية",
+            description="شرح المفاهيم الأساسية.",
+            order=1,
+        )
+        ast = SpecAssessmentStrategy.objects.create(
+            program_specification=self.spec,
+            strategy_name="الاختبارات الفصلية",
+            description="قياس الاستيعاب.",
+            order=1,
+        )
+        psa = PILOStrategyAlignment.objects.create(
+            program_specification=self.spec,
+            pilo_linking=pilo_a1,
+        )
+        psa.spec_teaching_strategies.add(ts)
+        psa.spec_assessment_strategies.add(ast)
+
+        MappingPILOsWithCourse.objects.create(
+            courses_linking_id=self.course,
+            learning_outcomes_linking_id=pilo_a1,
+            level="I",
+        )
+        MappingPILOsWithCourse.objects.create(
+            courses_linking_id=self.course,
+            learning_outcomes_linking_id=pilo_b1,
+            level="P",
+        )
+
+        for url_name in ("program_specs:spec_caqa_ar", "program_specs:spec_caqa_en"):
+            resp = self.client.get(reverse(url_name, args=[self.spec.pk]))
+            self.assertEqual(resp.status_code, 200)
+            html = resp.content.decode("utf-8")
+
+            # GA × PILO
+            ga_m = re.search(r"(?:GA × PILO|Graduate Attributes × PILOs).*?</table>", html, re.S)
+            self.assertIsNotNone(ga_m, f"GA×PILO table missing in {url_name}")
+            ga_html = ga_m.group(0)
+            self.assertIn("GA1", ga_html)
+            self.assertIn("Knowledgeable (واسع الاطلاع)", ga_html)
+            self.assertEqual(len(re.findall(r"✓|✔", ga_html)), 1)
+
+            # PO × PILO
+            po_m = re.search(
+                r"(?:مصفوفة مواءمة أهداف البرنامج|Program Objectives \(POs\) × PILOs).*?</table>",
+                html,
+                re.S,
+            )
+            self.assertIsNotNone(po_m, f"PO×PILO table missing in {url_name}")
+            po_html = po_m.group(0)
+            self.assertIn("PO1", po_html)
+            self.assertIn("A1", po_html)
+            self.assertEqual(len(re.findall(r"✓|✔", po_html)), 1)
+
+            # PILO × Strategies
+            st_m = re.search(
+                r"(?:PILO × Strategies|Alignment of PILOs with Teaching).*?</table>",
+                html,
+                re.S,
+            )
+            self.assertIsNotNone(st_m, f"PILO×Strategies table missing in {url_name}")
+            st_html = st_m.group(0)
+            self.assertIn("المحاضرات التفاعلية", st_html)
+            self.assertIn("الاختبارات الفصلية", st_html)
+            self.assertNotIn("لا توجد مواءمة مسجلة", st_html)
+            self.assertNotIn("No PILO-strategy alignments recorded", st_html)
+
+            # Curriculum Map
+            cm_m = re.search(r"(?:خارطة المنهاج|Curriculum Map).*?</table>", html, re.S)
+            self.assertIsNotNone(cm_m, f"Curriculum Map table missing in {url_name}")
+            cm_html = cm_m.group(0)
+            self.assertIn("SW1131", cm_html)
+            self.assertEqual(len(re.findall(r">(?:I|P|M/A)<", cm_html)), 2)
 
     def test_export_individual_annexes_docx(self):
         for annex_num in [1, 7, 12, 14, 15, 18, 19]:
@@ -794,7 +958,7 @@ class SixStepsInteractivePortalTests(TestCase):
                 "action": "save_identity",
                 "degree_type": ProgramSpecification.DegreeTypes.BACHELORS_DEGREE,
                 "study_system": ProgramSpecification.StudySystems.SEMESTER,
-                "attendance_system": ProgramSpecification.AttendanceSystems.COMPLUSORY,
+                "attendance_system": ProgramSpecification.AttendanceSystems.COMPULSORY,
                 "academic_year": "2025/2026",
                 "duration_semesters": "8",
                 "target_credit_hours": "3",
@@ -1073,21 +1237,29 @@ class SixStepsInteractivePortalTests(TestCase):
         )
 
     def test_create_program_and_spec_directly_and_delete_draft(self):
-        """التحقق من إنشاء برنامج ووثيقة v1 مباشرة من لوحة program_specs وحذف المسودة ومنع حذف المعتمد."""
+        """التحقق من إغلاق الإنشاء المكرر في program_specs وحصر الإنشاء في /manage/، مع بقاء حذف المسودة."""
         r_dash = self.client.get(reverse("program_specs:dashboard"))
         self.assertEqual(r_dash.status_code, 200)
         self.assertNotContains(r_dash, "1. الهيكل الأكاديمي")
 
+        # المسار المكرر /program-specs/programs/create/ أُزيل نهائياً
+        r_old_create = self.client.post("/program-specs/programs/create/", {"program_code": "BS_OLD"})
+        self.assertEqual(r_old_create.status_code, 404)
+
+        # الإنشاء الرسمي للبرنامج والمسودة الأولى يتم حصراً عبر /manage/?tab=programs
         r_create = self.client.post(
-            reverse("program_specs:create_program_and_spec"),
+            f"{reverse('system_admin:dashboard')}?tab=programs",
             {
+                "action": "save_program",
+                "tab": "programs",
+                "academic_unit_id": str(self.dept.pk),
                 "program_name": "بكالوريوس الأمن السيبراني",
                 "program_code": "BS_CYB",
-                "department_id": str(self.dept.pk),
                 "degree_type": ProgramSpecification.DegreeTypes.BACHELORS_DEGREE,
                 "target_credit_hours": "132",
-                "duration_semesters": "8",
+                "duration_years": "4",
                 "academic_year": "2026/2027",
+                "open_initial_spec": "1",
             },
         )
         self.assertEqual(r_create.status_code, 302)
@@ -1527,6 +1699,7 @@ class ReviewerNoteAndPromotionWorkflowTests(TestCase):
             role=AcademicStaff.Role.PROGRAM_SPECIFIER,
             academic_unit=self.dept,
         )
+        self.specifier_staff.assigned_programs.add(self.program)
         self.reviewer_user = User.objects.create_user("rev_u", "rev@test.edu", "Pass@12345")
         self.reviewer_staff = AcademicStaff.objects.create(
             user=self.reviewer_user,
@@ -1551,7 +1724,7 @@ class ReviewerNoteAndPromotionWorkflowTests(TestCase):
             is_active=True,
             degree_type=ProgramSpecification.DegreeTypes.BACHELORS_DEGREE,
             study_system=ProgramSpecification.StudySystems.SEMESTER,
-            attendance_system=ProgramSpecification.AttendanceSystems.COMPLUSORY,
+            attendance_system=ProgramSpecification.AttendanceSystems.COMPULSORY,
             duration_semesters=8,
             target_credit_hours=Decimal("6.00"),
             passing_grade=Decimal("50.00"),
@@ -1577,7 +1750,10 @@ class ReviewerNoteAndPromotionWorkflowTests(TestCase):
             program_specification=spec, policy_title="سياسة الحضور", policy_text="الحد الأدنى 75%", order=1
         )
         SpecGradingScale.objects.create(
-            program_specification=spec, grade_ar="ممتاز", grade_en="Excellent", min_score=90, max_score=100, is_passing=True
+            program_specification=spec, grade_ar="راسب", grade_en="Fail", min_score=0, max_score=Decimal("49.99"), is_passing=False, order=1
+        )
+        SpecGradingScale.objects.create(
+            program_specification=spec, grade_ar="ناجح", grade_en="Pass", min_score=50, max_score=100, is_passing=True, order=2
         )
         SpecFacilityRequired.objects.create(
             program_specification=spec, facility_type="مختبر", facility_name="مختبر النظم الرقمية", order=1
@@ -1968,7 +2144,7 @@ class ReviewerNoteAndPromotionWorkflowTests(TestCase):
         self.assertEqual(AcadTeachingStrategy.objects.filter(academic_program_id=self.program).count(), 1)
         self.assertEqual(AcadAssessmentStrategy.objects.filter(academic_program_id=self.program).count(), 1)
         self.assertEqual(AcadProgramPolicy.objects.filter(academic_program_id=self.program).count(), 1)
-        self.assertEqual(AcadProgramGradingScale.objects.filter(academic_program_id=self.program).count(), 1)
+        self.assertEqual(AcadProgramGradingScale.objects.filter(academic_program_id=self.program).count(), 2)
         self.assertEqual(AcadFacilityRequired.objects.filter(academic_program_id=self.program).count(), 1)
         self.assertEqual(AcadProgramAssessment.objects.filter(academic_program_id=self.program).count(), 1)
         self.assertEqual(AcadGraduateAttribute.objects.filter(academic_program_id=self.program).count(), 1)
@@ -2283,7 +2459,6 @@ class ReviewerNoteAndPromotionWorkflowTests(TestCase):
             {
                 "action": "save_program",
                 "tab": "programs",
-                "sync_specifiers": "1",
                 "academic_unit_id": str(dept_pharm.pk),
                 "program_code": "BS_PHARM",
                 "program_name": "بكالوريوس الصيدلة",
@@ -2292,12 +2467,39 @@ class ReviewerNoteAndPromotionWorkflowTests(TestCase):
                 "passing_grade": "60",
                 "target_credit_hours": "165",
                 "open_initial_spec": "1",
-                "specifier_ids": [str(pharm_staff.pk)],
             },
         )
         pharm_prog = AcademicProgram.objects.get(program_code="BS_PHARM")
-        self.assertIn(pharm_prog, pharm_staff.assigned_programs.all())
         self.assertTrue(ProgramSpecification.objects.filter(academic_program_id=pharm_prog).exists())
+
+        # محاولة الإسناد من تبويب البرامج لا تغيّر الإسناد (تم حصر الإسناد في تبويب المستخدمين فقط)
+        c_mgr.post(
+            f"{reverse('system_admin:dashboard')}?tab=programs",
+            {
+                "action": "assign_program_specifiers",
+                "tab": "programs",
+                "program_id": str(pharm_prog.pk),
+                "specifier_ids": [str(pharm_staff.pk)],
+            },
+        )
+        self.assertNotIn(pharm_prog, pharm_staff.assigned_programs.all())
+
+        # إسناد البرنامج للموصّف يتم حصراً من تبويب المستخدمين (/manage/?tab=staff)
+        c_mgr.post(
+            f"{reverse('system_admin:dashboard')}?tab=staff",
+            {
+                "action": "save_staff_user",
+                "tab": "staff",
+                "staff_id": str(pharm_staff.pk),
+                "username": "pharm_spec",
+                "full_name": "د. مازن موصّف الصيدلة",
+                "role": AcademicStaff.Role.PROGRAM_SPECIFIER,
+                "academic_unit_id": str(dept_pharm.pk),
+                "sync_assigned_programs": "1",
+                "assigned_program_ids": [str(pharm_prog.pk)],
+            },
+        )
+        self.assertIn(pharm_prog, pharm_staff.assigned_programs.all())
 
     def test_strict_multi_faculty_multi_department_isolation(self):
         """التحقق من العزل الصارم بين كليتين وقسمين: موصّف ومراجع القسم أ لا يصلان لبيانات القسم ب نهائياً."""
@@ -2336,12 +2538,13 @@ class ReviewerNoteAndPromotionWorkflowTests(TestCase):
             mission="رسالة برنامج المحاسبة.",
         )
         spec_b_user = User.objects.create_user("spec_acc", "acc@test.edu", "Pass@12345")
-        AcademicStaff.objects.create(
+        spec_b_staff = AcademicStaff.objects.create(
             user=spec_b_user,
             full_name="د. موصّف المحاسبة",
             role=AcademicStaff.Role.PROGRAM_SPECIFIER,
             academic_unit=dept_b,
         )
+        spec_b_staff.assigned_programs.add(prog_b)
         rev_b_user = User.objects.create_user("rev_acc", "rev_acc@test.edu", "Pass@12345")
         AcademicStaff.objects.create(
             user=rev_b_user,
@@ -2368,12 +2571,12 @@ class ReviewerNoteAndPromotionWorkflowTests(TestCase):
             c_spec_a.get(reverse("program_specs:spec_export_docx", args=[spec_b.pk])).status_code,
             403,
         )
-        # موصّف غير مدير يُمنع من إنشاء برامج جديدة خارج بوابة مدير النظام
+        # مسار إنشاء البرامج المكرر داخل program_specs أُغلق بالكامل (404)
         r_create_blocked = c_spec_a.post(
-            reverse("program_specs:create_program_and_spec"),
+            "/program-specs/programs/create/",
             {"program_name": "اختراق", "program_code": "HACK"},
         )
-        self.assertEqual(r_create_blocked.status_code, 302)
+        self.assertEqual(r_create_blocked.status_code, 404)
         self.assertFalse(AcademicProgram.objects.filter(program_code="HACK").exists())
 
         # 2. مراجع القسم (أ) لا يرى وثيقة المحاسبة (ب) المرفوعة للمراجعة ولا يقيّمها
@@ -2535,6 +2738,7 @@ class BackendAuditRegressionTests(TestCase):
             role=AcademicStaff.Role.PROGRAM_SPECIFIER,
             academic_unit=self.dept_a,
         )
+        self.spec_staff.assigned_programs.add(self.prog)
         self.rev_user = User.objects.create_user("reg_rev", "rev@reg.edu", "Pass@12345")
         self.rev_staff = AcademicStaff.objects.create(
             user=self.rev_user,
@@ -2559,7 +2763,7 @@ class BackendAuditRegressionTests(TestCase):
             is_active=True,
             degree_type=ProgramSpecification.DegreeTypes.BACHELORS_DEGREE,
             study_system=ProgramSpecification.StudySystems.SEMESTER,
-            attendance_system=ProgramSpecification.AttendanceSystems.COMPLUSORY,
+            attendance_system=ProgramSpecification.AttendanceSystems.COMPULSORY,
             duration_semesters=8,
             target_credit_hours=Decimal("3.00"),
             passing_grade=Decimal("50.00"),
@@ -2578,7 +2782,10 @@ class BackendAuditRegressionTests(TestCase):
         as_ = SpecAssessmentStrategy.objects.create(program_specification=spec, strategy_name="اختبار")
         SpecProgramPolicy.objects.create(program_specification=spec, policy_title="سياسة", policy_text="نص")
         SpecGradingScale.objects.create(
-            program_specification=spec, grade_ar="ممتاز", min_score=90, max_score=100, is_passing=True
+            program_specification=spec, grade_ar="راسب", grade_en="F", min_score=0, max_score=Decimal("49.99"), is_passing=False, order=1
+        )
+        SpecGradingScale.objects.create(
+            program_specification=spec, grade_ar="ممتاز", grade_en="A", min_score=50, max_score=100, is_passing=True, order=2
         )
         SpecFacilityRequired.objects.create(program_specification=spec, facility_type="معمل", facility_name="معمل 1")
         SpecProgramAssessment.objects.create(
@@ -2621,15 +2828,17 @@ class BackendAuditRegressionTests(TestCase):
         return spec
 
     def test_fail_closed_rbac_for_instructor_unapproved_and_staffless_users(self):
-        from program_specs.services.workflow_permissions import (
+        from academic_structure.models import Course, CourseOffering, StudyPlan
+        from core.permissions import (
+            get_accessible_courses_qs,
             get_accessible_programs_qs,
             get_unit_role_recipients,
             get_user_role_profile,
         )
 
-        # 1. أستاذ مقرر معتمد: لا يمتلك صلاحيات موصّف أو مراجع أو ضابط جودة
+        # 1. أستاذ مقرر معتمد: محصور صراحةً في assigned_courses فقط (بلا مقررات مسندة -> 0 برامج و0 مقررات)
         inst_user = User.objects.create_user("inst_u", "inst@reg.edu", "Pass@12345")
-        AcademicStaff.objects.create(
+        inst_staff = AcademicStaff.objects.create(
             user=inst_user,
             full_name="أستاذ المقرر",
             role=AcademicStaff.Role.COURSE_INSTRUCTOR,
@@ -2641,6 +2850,20 @@ class BackendAuditRegressionTests(TestCase):
         self.assertFalse(prof_inst["can_specifier"])
         self.assertFalse(prof_inst["can_reviewer"])
         self.assertFalse(prof_inst["can_qa"])
+        self.assertEqual(list(get_accessible_programs_qs(inst_user)), [])
+        self.assertEqual(list(get_accessible_courses_qs(inst_user)), [])
+
+        # عند إسناد مقرر ضمن البرنامج لأستاذ المقرر، يظهر له ذلك المقرر والبرنامج الحاضن فقط
+        from academic_structure.models import AcademicLevel
+
+        lvl = AcademicLevel.objects.create(
+            level_code="L1-S1", level_number="1", semester_number="1", academic_year_name="الأولى", semester_name="الأول"
+        )
+        plan = StudyPlan.objects.create(academic_program_id=self.prog, study_name="خطة أ", start_year=2026, is_active=True)
+        crs = Course.objects.create(course_code="INST101", arabic_name="مقرر اختباري", english_name="Inst Course", lecture_hours=3)
+        CourseOffering.objects.create(course=crs, study_plan=plan, academic_level=lvl, semester_number=1)
+        inst_staff.assigned_courses.add(crs)
+        self.assertEqual(list(get_accessible_courses_qs(inst_user)), [crs])
         self.assertEqual(list(get_accessible_programs_qs(inst_user)), [self.prog])
 
         c_inst = Client()
@@ -2667,7 +2890,7 @@ class BackendAuditRegressionTests(TestCase):
         self.assertFalse(prof_plain["can_specifier"])
         self.assertEqual(get_accessible_programs_qs(staffless_user).count(), 0)
 
-        # 3. ضابط جودة على مستوى الجامعة عندما تكون الكلية بلا parent_unit_id
+        # 3. ضابط الجودة المحلي يتلقى إشعارات كليته أولاً دون إزعاج ضابط الجودة المركزي، مع فولباك للمركزي عند عدم وجود ضابط محلي
         self.fac_a.parent_unit_id = None
         self.fac_a.save(update_fields=["parent_unit_id"])
         univ_qa = AcademicStaff.objects.create(
@@ -2678,7 +2901,24 @@ class BackendAuditRegressionTests(TestCase):
         )
         spec = self._create_complete_spec()
         recs = get_unit_role_recipients(spec, [AcademicStaff.Role.QA_OFFICER])
-        self.assertIn(univ_qa, recs)
+        self.assertIn(self.qa_staff, recs)
+        self.assertNotIn(univ_qa, recs)
+
+        prog_b = AcademicProgram.objects.create(
+            academic_unit_id=self.dept_b,
+            program_code="REGB1",
+            program_name="برنامج كلية ب",
+            degree_awarded="بكالوريوس",
+            duration_years=4,
+        )
+        spec_b = ProgramSpecification.objects.create(
+            academic_program_id=prog_b,
+            version_number=1,
+            academic_year="2026/2027",
+            status=ApprovalStatus.SUBMITTED_TO_QA_OFFICER,
+        )
+        recs_b = get_unit_role_recipients(spec_b, [AcademicStaff.Role.QA_OFFICER])
+        self.assertIn(univ_qa, recs_b)
 
     def test_reviewer_note_cleanup_in_place_upsert_and_reflagging(self):
         from program_specs.services.workflow_permissions import get_spec_review_summary
@@ -2801,7 +3041,10 @@ class BackendAuditRegressionTests(TestCase):
         spec.refresh_from_db()
         self.assertEqual(spec.status, ApprovalStatus.APPROVED)
 
-        # ضابط الجودة لا يستطيع إرجاع وثيقة APPROVED أو ARCHIVED
+        # ضابط الجودة لا يستطيع إرجاع وثيقة APPROVED أو ARCHIVED، ولا يُعاد فتح المعتمد كمسودة
+        c_mgr.post(reverse("program_specs:wizard_step", args=[spec.pk, 6]), {"action": "reopen_as_draft"})
+        spec.refresh_from_db()
+        self.assertEqual(spec.status, ApprovalStatus.APPROVED)
         c_qa.post(
             reverse("program_specs:qa_submit_decision", args=[spec.pk]),
             {"decision": "return_to_specifier", "decision_notes": "محاولة تراجع"},
@@ -2914,39 +3157,53 @@ class BackendAuditRegressionTests(TestCase):
         self.assertEqual(self.fac_a.vision, "رؤية الكلية")
         self.assertEqual(self.fac_a.values, "قيم الكلية")
 
-        # إنشاء برنامج مع اختيار درجة الماجستير وإشعار الموصّفين الجدد فقط
+        # إنشاء برنامج مع اختيار درجة الماجستير، ثم إسناده من تبويب المستخدمين مع عدم تكرار الإشعار
         c_mgr.post(
             f"{reverse('system_admin:dashboard')}?tab=programs",
             {
                 "action": "save_program",
                 "tab": "programs",
-                "sync_specifiers": "1",
                 "academic_unit_id": str(self.dept_a.pk),
                 "program_code": "MS_REG",
                 "program_name": "ماجستير اختباري",
                 "degree_type": ProgramSpecification.DegreeTypes.MASTERS,
                 "open_initial_spec": "1",
-                "specifier_ids": [str(self.spec_staff.pk)],
             },
         )
         ms_prog = AcademicProgram.objects.get(program_code="MS_REG")
         ms_spec = ProgramSpecification.objects.get(academic_program_id=ms_prog, version_number=1)
         self.assertEqual(ms_spec.degree_type, ProgramSpecification.DegreeTypes.MASTERS)
+
+        c_mgr.post(
+            f"{reverse('system_admin:dashboard')}?tab=staff",
+            {
+                "action": "save_staff_user",
+                "tab": "staff",
+                "staff_id": str(self.spec_staff.pk),
+                "username": self.spec_user.username,
+                "full_name": "موصّف أ المحدّث",
+                "role": AcademicStaff.Role.PROGRAM_SPECIFIER,
+                "academic_unit_id": str(self.dept_a.pk),
+                "sync_assigned_programs": "1",
+                "assigned_program_ids": [str(self.prog.pk), str(ms_prog.pk)],
+            },
+        )
         first_notif_cnt = WorkflowNotification.objects.filter(recipient=self.spec_staff).count()
         self.assertEqual(first_notif_cnt, 1)
 
-        # تعديل البرنامج دون تغيير الموصّف لا يرسل إشعاراً مكرراً
+        # إعادة الحفظ بنفس البرامج لا يرسل إشعاراً مكرراً
         c_mgr.post(
-            f"{reverse('system_admin:dashboard')}?tab=programs",
+            f"{reverse('system_admin:dashboard')}?tab=staff",
             {
-                "action": "save_program",
-                "tab": "programs",
-                "sync_specifiers": "1",
-                "program_id": str(ms_prog.pk),
+                "action": "save_staff_user",
+                "tab": "staff",
+                "staff_id": str(self.spec_staff.pk),
+                "username": self.spec_user.username,
+                "full_name": "موصّف أ المحدّث",
+                "role": AcademicStaff.Role.PROGRAM_SPECIFIER,
                 "academic_unit_id": str(self.dept_a.pk),
-                "program_code": "MS_REG",
-                "program_name": "ماجستير اختباري محدث",
-                "specifier_ids": [str(self.spec_staff.pk)],
+                "sync_assigned_programs": "1",
+                "assigned_program_ids": [str(self.prog.pk), str(ms_prog.pk)],
             },
         )
         self.assertEqual(
@@ -3141,3 +3398,659 @@ class BackendAuditRegressionTests(TestCase):
         self.assertEqual(r_home.context["static_ver"], "20261208")
         self.assertIn("aq_unread_notifications_count", r_home.context)
         self.assertIn("aq_unread_notifications", r_home.context)
+
+
+# ==============================================================================
+# حزم الاختبارات المخصصة لخطة الترقية الجامعية الشاملة (المراحل 1–3)
+# ==============================================================================
+
+
+def _seed_valid_spec_for_prog(
+    program: AcademicProgram,
+    actor_user,
+    *,
+    code_prefix: str = "CS",
+    status: str = ApprovalStatus.DRAFT,
+    credit_hours: int = 3,
+):
+    """منشئ مختصر لوثيقة توصيف مكتملة البوابات الخمس لاختبارات الخطة الشاملة."""
+    spec = ProgramSpecification.objects.create(
+        academic_program_id=program,
+        version_number=1,
+        academic_year="2026/2027",
+        status=status,
+        is_active=True,
+        degree_type=ProgramSpecification.DegreeTypes.BACHELORS_DEGREE,
+        study_system=ProgramSpecification.StudySystems.SEMESTER,
+        attendance_system=ProgramSpecification.AttendanceSystems.COMPULSORY,
+        duration_semesters=8,
+        target_credit_hours=Decimal(f"{credit_hours}.00"),
+        passing_grade=Decimal("50.00"),
+        mission=f"رسالة برنامج {program.program_code}.",
+        introduction=f"مقدمة برنامج {program.program_code}.",
+        created_by=actor_user,
+        updated_by=actor_user,
+    )
+    ProjectAssessmentItem.objects.create(
+        program_specification=spec, item_title="مناقشة المشروع", marks_distribution=100, display_order=1
+    )
+    dom = SpecDomain.objects.create(
+        program_specification=spec, theme_code="1", domain_name="المجال الأساسي", order=1
+    )
+    ts = SpecTeachingStrategy.objects.create(
+        program_specification=spec, strategy_name="المحاضرات التفاعلية", order=1
+    )
+    as_ = SpecAssessmentStrategy.objects.create(
+        program_specification=spec, strategy_name="الاختبارات التحريرية", order=1
+    )
+    SpecProgramPolicy.objects.create(
+        program_specification=spec, policy_title="سياسة الحضور", policy_text="75% حد أدنى", order=1
+    )
+    SpecGradingScale.objects.create(
+        program_specification=spec,
+        grade_ar="راسب",
+        grade_en="F",
+        min_score=0,
+        max_score=Decimal("49.99"),
+        is_passing=False,
+        order=1,
+    )
+    SpecGradingScale.objects.create(
+        program_specification=spec,
+        grade_ar="ممتاز",
+        grade_en="A",
+        min_score=50,
+        max_score=100,
+        is_passing=True,
+        order=2,
+    )
+    SpecFacilityRequired.objects.create(
+        program_specification=spec, facility_type="مختبر", facility_name="معمل الحوسبة", order=1
+    )
+    SpecProgramAssessment.objects.create(
+        program_specification=spec, assessment_type="الطلبة", sample="100%", instruments_used="استبيان", order=1
+    )
+    ReferenceProgram.objects.create(
+        program_specification_id=spec,
+        reference_type="programs",
+        university_name="جامعة مرجعية",
+        program_name="Ref Prog",
+    )
+    po = ObjectivesLinkingMapping.objects.create(
+        program_specification_id=spec, objective_code="PO1", final_objective_version="هدف البرنامج الأول"
+    )
+    cl = CoursesLinking.objects.create(
+        program_specification_id=spec,
+        course_code=f"{code_prefix}1101",
+        final_course_name=f"مقرر {code_prefix}",
+        english_name=f"{code_prefix} Course",
+        domain_id=dom,
+        lecture_hours=credit_hours,
+        level_number=1,
+        semester_number=1,
+        order_in_domain=1,
+    )
+    lols = []
+    for code in ("A1", "B1", "C1", "D1"):
+        lol = LearningOutcomesLinkingMapping.objects.create(
+            program_specification_id=spec, plo_code=code, pilos_type=code[0], final_version=f"مخرج {code}"
+        )
+        po.learning_outcomes_linking_id.add(lol)
+        al = PILOStrategyAlignment.objects.create(program_specification=spec, pilo_linking=lol)
+        al.spec_teaching_strategies.add(ts)
+        al.spec_assessment_strategies.add(as_)
+        MappingPILOsWithCourse.objects.create(
+            courses_linking_id=cl,
+            learning_outcomes_linking_id=lol,
+            level=MappingPILOsWithCourse.Level.ADVANCED,
+        )
+        lols.append(lol)
+    ga = GraduateSpecification.objects.create(
+        program_specification_id=spec, attribute_code="GA1", title="خريج متميز", description="وصف"
+    )
+    ga.learning_outcomes_linking_id.add(lols[0])
+    return spec, cl, lols
+
+
+class UniversityHierarchyAndDecouplingTests(TestCase):
+    """اختبارات الهرمية الجامعية والترحيل للجداول الرسمية وفك الارتباط في السجل الرسمي."""
+
+    def test_university_hierarchy_and_decoupling(self):
+        from academic_structure.models import (
+            AcademicLevel,
+            AssessmentStrategy as AcadAssessmentStrategy,
+            Course as AcadCourse,
+            CourseOffering as AcadCourseOffering,
+            CurriculumMap,
+            GraduateAttribute as AcadGraduateAttribute,
+            ProgramPILOs as AcadProgramPILOs,
+            ProgramProjectAssessment,
+            StudyPlan as AcadStudyPlan,
+            TeachingStrategy as AcadTeachingStrategy,
+        )
+        from academic_structure.views import get_bilingual_caqa_context
+
+        univ = AcademicUnit.objects.create(
+            code="UNIV_HIER",
+            arabic_name="جامعة الاختبار الكبرى",
+            unit_type_1=AcademicUnit.UnitType1.ACADEMIC,
+            unit_type_2=AcademicUnit.UnitType2.UNIVERSITY,
+        )
+        fac1 = AcademicUnit.objects.create(
+            code="FAC_1",
+            arabic_name="كلية الهندسة",
+            unit_type_1=AcademicUnit.UnitType1.ACADEMIC,
+            unit_type_2=AcademicUnit.UnitType2.FACULTY,
+            parent_unit_id=univ,
+        )
+        fac2 = AcademicUnit.objects.create(
+            code="FAC_2",
+            arabic_name="كلية العلوم",
+            unit_type_1=AcademicUnit.UnitType1.ACADEMIC,
+            unit_type_2=AcademicUnit.UnitType2.FACULTY,
+            parent_unit_id=univ,
+        )
+        dept1 = AcademicUnit.objects.create(
+            code="DEP_1",
+            arabic_name="قسم البرمجيات",
+            unit_type_1=AcademicUnit.UnitType1.ACADEMIC,
+            unit_type_2=AcademicUnit.UnitType2.DEPARTMENT,
+            parent_unit_id=fac1,
+        )
+        dept2 = AcademicUnit.objects.create(
+            code="DEP_2",
+            arabic_name="قسم الرياضيات",
+            unit_type_1=AcademicUnit.UnitType1.ACADEMIC,
+            unit_type_2=AcademicUnit.UnitType2.DEPARTMENT,
+            parent_unit_id=fac2,
+        )
+
+        # 1. التحقق من AcademicUnit.clean() ومنع إسناد كلية تحت قسم أو إنشاء دورة هرمية
+        bad_fac = AcademicUnit(
+            code="BAD_FAC",
+            arabic_name="كلية مخالفة",
+            unit_type_1=AcademicUnit.UnitType1.ACADEMIC,
+            unit_type_2=AcademicUnit.UnitType2.FACULTY,
+            parent_unit_id=dept1,
+        )
+        with self.assertRaises(ValidationError):
+            bad_fac.full_clean()
+
+        univ.parent_unit_id = fac1
+        with self.assertRaises(ValidationError):
+            univ.full_clean()
+        univ.parent_unit_id = None
+
+        # 2. التحقق من AcademicProgram.clean(): قسم علمي فقط + تفرد الرمز على مستوى الجامعة بدون حساسية حالة الأحرف
+        prog_on_fac = AcademicProgram(
+            academic_unit_id=fac1, program_code="BAD_P", program_name="مخالف", duration_years=4
+        )
+        with self.assertRaises(ValidationError):
+            prog_on_fac.full_clean()
+
+        prog1 = AcademicProgram.objects.create(
+            academic_unit_id=dept1, program_code="SE_BS", program_name="هندسة البرمجيات", duration_years=4
+        )
+        self.assertEqual(prog1.get_hierarchy_chain(), (dept1, fac1, univ))
+
+        dup_ci = AcademicProgram(
+            academic_unit_id=dept2, program_code="se_bs", program_name="مكرر في كلية أخرى", duration_years=4
+        )
+        with self.assertRaises(ValidationError):
+            dup_ci.full_clean()
+
+        # 3. ترحيل وثيقة معتمدة يتحقق من الجداول الخمسة الجديدة في academic_structure
+        user = User.objects.create_superuser("hier_admin", "h@test.edu", "Pass@12345")
+        spec, cl, _lols = _seed_valid_spec_for_prog(prog1, user, code_prefix="SE")
+        approve_and_promote_program_specification(spec, actor_user=user)
+
+        self.assertEqual(CurriculumMap.objects.filter(pilo__academic_program_id=prog1).count(), 4)
+        self.assertEqual(ProgramProjectAssessment.objects.filter(academic_program_id=prog1).count(), 1)
+        self.assertEqual(AcadGraduateAttribute.objects.get(academic_program_id=prog1).pilos.count(), 1)
+        pilo_a1 = AcadProgramPILOs.objects.get(academic_program_id=prog1, plo_code="A1")
+        self.assertEqual(pilo_a1.teaching_strategies.count(), 1)
+        self.assertEqual(pilo_a1.assessment_strategies.count(), 1)
+
+        acad_c = AcadCourse.objects.get(course_code="SE1101")
+        self.assertEqual(acad_c.owning_unit, dept1)
+
+        # 4. CourseOffering overrides + effective_* properties
+        plan = AcadStudyPlan.objects.get(academic_program_id=prog1, is_active=True)
+        lvl2 = AcademicLevel.objects.create(
+            level_code="L2S2",
+            level_number="2",
+            semester_number="2",
+            academic_year_name="السنة الثانية",
+            semester_name="الفصل الثاني",
+        )
+        off = AcadCourseOffering.objects.get(study_plan=plan, course=acad_c)
+        self.assertEqual(off.effective_course_type, acad_c.course_type)
+        self.assertEqual(off.effective_course_source, acad_c.course_source)
+        off.course_type_override = AcadCourse.CourseType.ELECTIVE
+        off.course_source_override = AcadCourse.CourseSource.FACULTY
+        off.academic_level = lvl2
+        off.semester_number = 2
+        off.save()
+        self.assertEqual(off.effective_course_type, AcadCourse.CourseType.ELECTIVE)
+        self.assertEqual(off.effective_course_source, AcadCourse.CourseSource.FACULTY)
+        self.assertEqual(off.academic_level_id, lvl2.pk)
+        self.assertEqual(off.semester_number, 2)
+
+        # 5. السجل الرسمي المعتمد معزول 100% عن مسودة v2 غير المعتمدة
+        ProgramSpecification.objects.create(
+            academic_program_id=prog1,
+            version_number=2,
+            academic_year="2027/2028",
+            status=ApprovalStatus.DRAFT,
+            is_active=False,
+            mission="رسالة مسودة v2 يجب ألا تسرب للسجل الرسمي",
+        )
+        ctx = get_bilingual_caqa_context(prog1.pk)
+        self.assertEqual(ctx["program"].mission, spec.mission)
+        self.assertNotIn("مسودة v2", ctx["program"].mission)
+        self.assertEqual(len(ctx["curriculum_map_rows"]), 1)
+        self.assertEqual(len(ctx["pilo_strategy_matrix"]), 4)
+
+
+class AcademicValidationRulesTests(TestCase):
+    """اختبارات قواعد المجال الأكاديمي الصارمة (التقديرات، المتطلبات السابقة، الاختياري، Gate 4 M/A)."""
+
+    def test_academic_validation_rules(self):
+        from academic_structure.models import (
+            Course as AcadCourse,
+            CurriculumMap,
+            Domain as AcadDomain,
+            ProgramPILOs as AcadProgramPILOs,
+        )
+        from core.academic_domain import (
+            validate_course_prerequisites_graph,
+            validate_elective_slot_credits,
+            validate_grading_scale_entries,
+        )
+        from core.services import calculate_course_cilos_attainment
+        from course_specs.models import CourseOutcomes, CourseSpecification, TargetLevel
+
+        # 1. تحقق سلم التقديرات (فجوات، تداخل، وغياب حد النجاح)
+        gap_errs, gap_warns = validate_grading_scale_entries(
+            [
+                ("F", Decimal("0"), Decimal("40"), False),
+                ("P", Decimal("60"), Decimal("100"), True),
+            ],
+            passing_grade=Decimal("50"),
+        )
+        self.assertTrue(len(gap_errs) + len(gap_warns) >= 1)
+
+        overlap_errs, _ = validate_grading_scale_entries(
+            [
+                ("F", Decimal("0"), Decimal("60"), False),
+                ("P", Decimal("50"), Decimal("100"), True),
+            ],
+            passing_grade=Decimal("50"),
+        )
+        self.assertTrue(len(overlap_errs) >= 1)
+
+        ok_errs, ok_warns = validate_grading_scale_entries(
+            [
+                ("F", Decimal("0"), Decimal("49.99"), False),
+                ("P", Decimal("50"), Decimal("100"), True),
+            ],
+            passing_grade=Decimal("50"),
+        )
+        self.assertEqual(ok_errs, [])
+        self.assertEqual(ok_warns, [])
+
+        # 2. تحقق رسم المتطلبات السابقة والاعتماد المتبادل والفصل المماثل
+        univ = AcademicUnit.objects.create(
+            code="UNIV_VAL", arabic_name="جامعة التحقق", unit_type_1="academic", unit_type_2="university"
+        )
+        fac = AcademicUnit.objects.create(
+            code="FAC_VAL", arabic_name="كلية العلوم", unit_type_1="academic", unit_type_2="faculty", parent_unit_id=univ
+        )
+        dept = AcademicUnit.objects.create(
+            code="DEP_VAL", arabic_name="قسم الفيزياء", unit_type_1="academic", unit_type_2="department", parent_unit_id=fac
+        )
+        prog = AcademicProgram.objects.create(
+            academic_unit_id=dept, program_code="PHYS1", program_name="الفيزياء", duration_years=4
+        )
+        user = User.objects.create_user("val_u", "val@test.edu", "Pass@12345")
+        spec, cl1, lols = _seed_valid_spec_for_prog(prog, user, code_prefix="PH", credit_hours=3)
+        dom = spec.spec_domains.first()
+
+        cl_same_sem = CoursesLinking.objects.create(
+            program_specification_id=spec,
+            course_code="PH1102",
+            final_course_name="مختبر فيزياء",
+            domain_id=dom,
+            lecture_hours=1,
+            level_number=1,
+            semester_number=1,
+            order_in_domain=2,
+            pre_request=cl1,
+        )
+        prereq_errs = validate_course_prerequisites_graph([cl1, cl_same_sem])
+        self.assertTrue(len(prereq_errs) >= 1)
+
+        # إزالة المتطلب من نفس الفصل + إضافة متطلب دوري A->B->A
+        cl_same_sem.level_number = 2
+        cl_same_sem.save(update_fields=["level_number"])
+        cl1.pre_request = cl_same_sem
+        cl1.save(update_fields=["pre_request"])
+        cycle_errs = validate_course_prerequisites_graph([cl1, cl_same_sem])
+        self.assertTrue(len(cycle_errs) >= 1)
+        cl1.pre_request = None
+        cl1.save(update_fields=["pre_request"])
+        cl_same_sem.delete()
+
+        # 3. تحقق تطابق ساعات الاختياري (خيار بساعات مخالفة للخانة)
+        slot = CoursesLinking.objects.create(
+            program_specification_id=spec,
+            course_code="PH21E1",
+            final_course_name="اختياري 1",
+            elective_mode=CoursesLinking.ElectiveMode.PLAN_SLOT,
+            course_type=CoursesLinking.CourseType.ELECTIVE,
+            lecture_hours=3,
+            level_number=2,
+            semester_number=1,
+        )
+        opt_bad = CoursesLinking.objects.create(
+            program_specification_id=spec,
+            course_code="PH2102",
+            final_course_name="خيار بساعتين",
+            elective_mode=CoursesLinking.ElectiveMode.ELECTIVE_OPTION,
+            parent_elective_course=slot,
+            course_type=CoursesLinking.CourseType.ELECTIVE,
+            lecture_hours=2,
+            level_number=2,
+            semester_number=1,
+        )
+        elec_errs = validate_elective_slot_credits([cl1, slot, opt_bad])
+        self.assertTrue(len(elec_errs) >= 1)
+        opt_bad.lecture_hours = 3
+        opt_bad.save(update_fields=["lecture_hours"])
+        self.assertEqual(validate_elective_slot_credits([cl1, slot, opt_bad]), [])
+
+        # 4. قاعدة Gate 4 الصارمة: خيار اختياري واحد M/A لا يكفي؛ كل خيارات الخانة M/A يمرر؛ الإجباري يمرر
+        opt_2 = CoursesLinking.objects.create(
+            program_specification_id=spec,
+            course_code="PH2103",
+            final_course_name="خيار ثانٍ",
+            elective_mode=CoursesLinking.ElectiveMode.ELECTIVE_OPTION,
+            parent_elective_course=slot,
+            course_type=CoursesLinking.CourseType.ELECTIVE,
+            lecture_hours=3,
+            level_number=2,
+            semester_number=1,
+        )
+        spec.target_credit_hours = Decimal("6.00")
+        spec.save(update_fields=["target_credit_hours"])
+        pilo_a1 = lols[0]
+        # إزالة M/A عن المقرر الإجباري ووضعه على خيار اختياري واحد فقط -> تفشل Gate 4
+        MappingPILOsWithCourse.objects.filter(courses_linking_id=cl1, learning_outcomes_linking_id=pilo_a1).delete()
+        MappingPILOsWithCourse.objects.create(
+            courses_linking_id=opt_bad,
+            learning_outcomes_linking_id=pilo_a1,
+            level=MappingPILOsWithCourse.Level.ADVANCED,
+        )
+        audit_half = audit_program_validation_gates(spec)
+        self.assertFalse(audit_half["gates"][3]["passed"])
+
+        # تغطية الخيار الثاني أيضاً بـ M/A -> تنجح Gate 4 لأن كافة خيارات الخانة تغطي M/A
+        MappingPILOsWithCourse.objects.create(
+            courses_linking_id=opt_2,
+            learning_outcomes_linking_id=pilo_a1,
+            level=MappingPILOsWithCourse.Level.ADVANCED,
+        )
+        audit_all_opts = audit_program_validation_gates(spec)
+        self.assertTrue(audit_all_opts["gates"][3]["passed"])
+
+        # إعادة تغطية المقرر الإجباري واعتماد التوصيف للتحقق من CurriculumMap + calculate_course_cilos_attainment
+        MappingPILOsWithCourse.objects.create(
+            courses_linking_id=cl1,
+            learning_outcomes_linking_id=pilo_a1,
+            level=MappingPILOsWithCourse.Level.ADVANCED,
+        )
+        approve_and_promote_program_specification(spec, actor_user=user)
+        acad_c1 = AcadCourse.objects.get(course_code="PH1101")
+        acad_pilo_a1 = AcadProgramPILOs.objects.get(academic_program_id=prog, plo_code="A1")
+        cmap = CurriculumMap.objects.get(course=acad_c1, pilo=acad_pilo_a1)
+        cs = CourseSpecification.objects.create(
+            course_id=acad_c1, version_number=1, is_active=True, academic_year="2026/2027"
+        )
+        co = CourseOutcomes.objects.create(
+            course_id=acad_c1,
+            course_specification=cs,
+            learning_outcome_code="CLO1",
+            learning_outcome_text="يشرح ميكانيكا الكم",
+            curriculum_map_entry=cmap,
+        )
+        self.assertEqual(co.curriculum_map_id, cmap.pk)
+        self.assertEqual(co.curriculum_map.pilo.pk, acad_pilo_a1.pk)
+        res = calculate_course_cilos_attainment(acad_c1, program=prog)
+        self.assertIsNotNone(res)
+
+
+class GovernanceAndMultiFacultyRBACTests(TestCase):
+    """اختبارات الحوكمة الصارمة، إشعارات الكليات المتعددة، resolution_note، وسجل حذف الملاحظات."""
+
+    def test_governance_and_multi_faculty_rbac(self):
+        from django.contrib.admin.sites import AdminSite
+        from django.test import RequestFactory
+        from core.permissions import get_unit_role_recipients
+        from program_specs.admin import ProgramSpecificationAdmin
+        from program_specs.models import cleanup_reviewer_notes_for_instance
+
+        univ = AcademicUnit.objects.create(
+            code="UNIV_GOV", arabic_name="جامعة الحوكمة", unit_type_1="academic", unit_type_2="university"
+        )
+        fac_a = AcademicUnit.objects.create(
+            code="FAC_GA", arabic_name="كلية أ", unit_type_1="academic", unit_type_2="faculty", parent_unit_id=univ
+        )
+        fac_b = AcademicUnit.objects.create(
+            code="FAC_GB", arabic_name="كلية ب", unit_type_1="academic", unit_type_2="faculty", parent_unit_id=univ
+        )
+        dept_a = AcademicUnit.objects.create(
+            code="DEP_GA", arabic_name="قسم أ", unit_type_1="academic", unit_type_2="department", parent_unit_id=fac_a
+        )
+        dept_b = AcademicUnit.objects.create(
+            code="DEP_GB", arabic_name="قسم ب", unit_type_1="academic", unit_type_2="department", parent_unit_id=fac_b
+        )
+        prog_a = AcademicProgram.objects.create(
+            academic_unit_id=dept_a, program_code="GOVA", program_name="برنامج أ", duration_years=4
+        )
+        prog_b = AcademicProgram.objects.create(
+            academic_unit_id=dept_b, program_code="GOVB", program_name="برنامج ب", duration_years=4
+        )
+
+        mgr = User.objects.create_superuser("gov_mgr", "mgr@gov.edu", "Pass@12345")
+        spec_u = User.objects.create_user("gov_spec", "s@gov.edu", "Pass@12345")
+        spec_st = AcademicStaff.objects.create(
+            user=spec_u, full_name="موصّف", role=AcademicStaff.Role.PROGRAM_SPECIFIER, academic_unit=dept_a
+        )
+        spec_st.assigned_programs.add(prog_a, prog_b)
+
+        qa_local_u = User.objects.create_user("gov_qa_a", "qa_a@gov.edu", "Pass@12345")
+        qa_local = AcademicStaff.objects.create(
+            user=qa_local_u, full_name="ضابط كلية أ", role=AcademicStaff.Role.QA_OFFICER, academic_unit=fac_a
+        )
+        qa_central_u = User.objects.create_user("gov_qa_u", "qa_u@gov.edu", "Pass@12345")
+        qa_central = AcademicStaff.objects.create(
+            user=qa_central_u, full_name="ضابط مركزي", role=AcademicStaff.Role.QA_OFFICER, academic_unit=univ
+        )
+
+        spec_a, cl_a, _ = _seed_valid_spec_for_prog(prog_a, spec_u, code_prefix="GA")
+        spec_b, _, _ = _seed_valid_spec_for_prog(prog_b, spec_u, code_prefix="GB")
+
+        # 1. توجيه إشعارات ضابط الجودة للكلية أولاً مع Fallback للمركزي
+        recs_a = get_unit_role_recipients(spec_a, [AcademicStaff.Role.QA_OFFICER])
+        self.assertEqual(set(recs_a), {qa_local})
+        recs_b = get_unit_role_recipients(spec_b, [AcademicStaff.Role.QA_OFFICER])
+        self.assertEqual(set(recs_b), {qa_central})
+
+        # 2. persistence للـ resolution_note + AuditLog عند حذف سجل عليه ملاحظة
+        spec_a.status = ApprovalStatus.RETURNED_BY_HOD
+        spec_a.save(update_fields=["status"])
+        ct_dom = ContentType.objects.get_for_model(SpecDomain)
+        dom = spec_a.spec_domains.first()
+        rev_u = User.objects.create_user("gov_rev", "r@gov.edu", "Pass@12345")
+        note = ReviewerNote.objects.create(
+            program_specification=spec_a,
+            reviewer=rev_u,
+            content_type=ct_dom,
+            object_id=dom.pk,
+            clarity=ReviewerNote.ClarityChoice.UNCLEAR,
+            note_text="عدّل اسم المجال",
+        )
+        c_spec = Client()
+        c_spec.force_login(spec_u)
+        r_res = c_spec.post(
+            reverse("program_specs:api_resolve_reviewer_note", args=[spec_a.pk]),
+            data=json.dumps(
+                {
+                    "note_id": note.pk,
+                    "resolved": True,
+                    "resolution_note": "تم توضيح مسمى المجال وتدقيقه.",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(r_res.status_code, 200)
+        note.refresh_from_db()
+        self.assertTrue(note.is_resolved)
+        self.assertEqual(note.resolution_note, "تم توضيح مسمى المجال وتدقيقه.")
+
+        cleanup_reviewer_notes_for_instance(dom, spec=spec_a, actor_user=spec_u, item_label="المجال التجريبي")
+        self.assertFalse(ReviewerNote.objects.filter(pk=note.pk).exists())
+        self.assertTrue(
+            WorkflowAuditLog.objects.filter(
+                document_id=spec_a.pk,
+                notes__icontains="المجال التجريبي",
+            ).filter(notes__icontains="عدّل اسم المجال").exists()
+        )
+
+        # 3. تجميد الإصدار المعتمد والمؤرشف في Django Admin + رفض action_approve_versions من المسودة
+        rf = RequestFactory()
+        req = rf.get("/")
+        req.user = mgr
+        admin_inst = ProgramSpecificationAdmin(ProgramSpecification, AdminSite())
+
+        # مسودة قابلة للتعديل
+        spec_a.status = ApprovalStatus.DRAFT
+        spec_a.save(update_fields=["status"])
+        self.assertTrue(admin_inst.has_change_permission(req, spec_a))
+
+        # إحالة واعتماد
+        approve_and_promote_program_specification(spec_a, actor_user=qa_local_u)
+        spec_a.refresh_from_db()
+        self.assertEqual(spec_a.status, ApprovalStatus.APPROVED)
+        self.assertFalse(admin_inst.has_change_permission(req, spec_a))
+        self.assertFalse(admin_inst.has_delete_permission(req, spec_a))
+
+        spec_a.status = ApprovalStatus.ARCHIVED
+        spec_a.save(update_fields=["status"])
+        self.assertFalse(admin_inst.has_change_permission(req, spec_a))
+        self.assertFalse(admin_inst.has_delete_permission(req, spec_a))
+
+        # محاولة اعتماد مسودة من غير مخول أو قبل الإحالة تُرفض
+        c_mgr = Client()
+        c_mgr.force_login(mgr)
+        from django.contrib.messages.storage.fallback import FallbackStorage
+
+        post_req = rf.post("/")
+        post_req.user = spec_u
+        post_req.session = {}
+        setattr(post_req, "_messages", FallbackStorage(post_req))
+        admin_inst.action_approve_versions(post_req, ProgramSpecification.objects.filter(pk=spec_b.pk))
+        spec_b.refresh_from_db()
+        self.assertEqual(spec_b.status, ApprovalStatus.DRAFT)
+
+
+class UniversityScalePerformanceTests(TestCase):
+    """اختبارات الأداء على مستوى الجامعة (O(1) استعلامات ثابتة في اللوحات والترقيم والفلاتر)."""
+
+    def test_university_scale_performance(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        univ = AcademicUnit.objects.create(
+            code="UNIV_PERF", arabic_name="جامعة الأداء", unit_type_1="academic", unit_type_2="university"
+        )
+        fac1 = AcademicUnit.objects.create(
+            code="FAC_P1", arabic_name="كلية الطب", unit_type_1="academic", unit_type_2="faculty", parent_unit_id=univ
+        )
+        fac2 = AcademicUnit.objects.create(
+            code="FAC_P2", arabic_name="كلية الحاسب", unit_type_1="academic", unit_type_2="faculty", parent_unit_id=univ
+        )
+        dept1 = AcademicUnit.objects.create(
+            code="DEP_P1", arabic_name="قسم الطب", unit_type_1="academic", unit_type_2="department", parent_unit_id=fac1
+        )
+        dept2 = AcademicUnit.objects.create(
+            code="DEP_P2", arabic_name="قسم النظم", unit_type_1="academic", unit_type_2="department", parent_unit_id=fac2
+        )
+
+        mgr = User.objects.create_superuser("perf_mgr", "p@perf.edu", "Pass@12345")
+        for i in range(1, 3):
+            p = AcademicProgram.objects.create(
+                academic_unit_id=dept1 if i % 2 else dept2,
+                program_code=f"PRF{i}",
+                program_name=f"برنامج قياس {i}",
+                duration_years=4,
+            )
+            _seed_valid_spec_for_prog(
+                p, mgr, code_prefix=f"P{i}", status=ApprovalStatus.SUBMITTED_TO_HOD
+            )
+
+        client = Client()
+        client.force_login(mgr)
+        urls = [
+            reverse("program_specs:dashboard"),
+            reverse("academic_structure:programs_hub"),
+            reverse("program_specs:reviewer_dashboard"),
+            reverse("program_specs:qa_dashboard"),
+        ]
+
+        q_counts_small = {}
+        for u in urls:
+            with CaptureQueriesContext(connection) as ctx:
+                r = client.get(u)
+                self.assertEqual(r.status_code, 200)
+            q_counts_small[u] = len(ctx)
+
+        # إضافة 6 برامج إضافية عبر الكليتين والتأكد أن عدد الاستعلامات لا يتضاعف خطياً
+        for i in range(3, 9):
+            p = AcademicProgram.objects.create(
+                academic_unit_id=dept1 if i % 2 else dept2,
+                program_code=f"PRF{i}",
+                program_name=f"برنامج قياس {i}",
+                duration_years=4,
+            )
+            _seed_valid_spec_for_prog(
+                p, mgr, code_prefix=f"P{i}", status=ApprovalStatus.SUBMITTED_TO_QA_OFFICER
+            )
+
+        for u in urls:
+            with CaptureQueriesContext(connection) as ctx:
+                r = client.get(u)
+                self.assertEqual(r.status_code, 200)
+            # عدد الاستعلامات يجب أن يبقى ثابتاً O(1) لا يزيد بأكثر من استعلامين عند 4x زيادة في البرامج
+            self.assertLessEqual(
+                len(ctx) - q_counts_small[u],
+                2,
+                f"Query growth on {u}: small={q_counts_small[u]} large={len(ctx)}",
+            )
+
+        # فحص الفلاتر المترابطة والترقيم
+        r_fac1 = client.get(f"{reverse('program_specs:dashboard')}?faculty={fac1.pk}")
+        self.assertEqual(r_fac1.status_code, 200)
+        self.assertContains(r_fac1, "PRF1")
+        self.assertNotContains(r_fac1, "PRF2")
+
+        r_hub_f2 = client.get(f"{reverse('academic_structure:programs_hub')}?faculty={fac2.pk}")
+        self.assertEqual(r_hub_f2.status_code, 200)
+        self.assertContains(r_hub_f2, "PRF2")
+        self.assertNotContains(r_hub_f2, "PRF1")
+
+        r_rev_q = client.get(f"{reverse('program_specs:reviewer_dashboard')}?q=PRF1")
+        self.assertEqual(r_rev_q.status_code, 200)
+        self.assertContains(r_rev_q, "PRF1")
+        self.assertNotContains(r_rev_q, "PRF2")
+

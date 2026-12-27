@@ -14,6 +14,8 @@ import re
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
@@ -24,6 +26,7 @@ from academic_structure.models import (
     AssessmentStrategy,
     Course,
     CourseOffering,
+    CurriculumMap,
     Domain,
     FacilityRequired,
     GraduateAttribute,
@@ -32,33 +35,28 @@ from academic_structure.models import (
     ProgramObjective,
     ProgramPILOs,
     ProgramPolicy,
+    ProgramProjectAssessment,
     PromisingJob,
     StudyPlan,
     TeachingStrategy,
 )
 from academic_structure.services.study_plan_helpers import build_study_plan_context
-from academic_structure.views import (
+from core.caqa_context import (
     _build_caqa_10_row_structure,
     _parse_training_assessment_rows,
 )
 from core.context_processors import get_ssot_context, resolve_active_university
 from core.models import ApprovalStatus
-from core.services import audit_program_validation_gates, resolve_spec_signatories
-from program_specs.models import (
-    GraduateSpecification,
-    MappingPILOsWithCourse,
-    PILOStrategyAlignment,
-    ProgramSpecification,
-    ProjectAssessmentItem,
-)
-from program_specs.services.alignment_helpers import normalize_coverage_code
-from program_specs.services.annexes_docx import ANNEX_CATALOG_META
-from program_specs.services.workflow_permissions import (
+from core.permissions import (
     can_access_program,
     get_accessible_programs_qs,
     get_accessible_unit_ids,
     get_user_role_profile,
 )
+from core.services import resolve_spec_signatories
+from program_specs.models import ProgramSpecification
+from program_specs.services.dashboard_metrics import build_batched_specs_metrics
+from program_specs.services.annexes_docx import ANNEX_CATALOG_META
 
 
 _LEVEL_TITLES = {
@@ -134,7 +132,11 @@ def programs_hub_view(request):
     university = resolve_active_university()
     accessible_unit_ids = get_accessible_unit_ids(request.user)
 
-    programs = list(
+    faculty_id = (request.GET.get("faculty") or "").strip()
+    department_id = (request.GET.get("department") or "").strip()
+    search_q = (request.GET.get("q") or "").strip()
+
+    base_programs_qs = (
         get_accessible_programs_qs(request.user)
         .select_related(
             "academic_unit_id",
@@ -142,34 +144,44 @@ def programs_hub_view(request):
         )
         .order_by("order", "program_code", "pk")
     )
-    program_ids = [p.pk for p in programs]
 
-    # عزل شجرة الكليات والأقسام بصرامة ضمن نطاق صلاحية المستخدم فقط
+    total_programs_count = base_programs_qs.count()
+    approved_programs_count = (
+        ProgramSpecification.objects.filter(
+            academic_program_id__in=base_programs_qs,
+            status=ApprovalStatus.APPROVED,
+        )
+        .values("academic_program_id_id")
+        .distinct()
+        .count()
+    )
+
+    # عزل شجرة الكليات والأقسام بصرامة ضمن نطاق صلاحية المستخدم فقط (باستعلامات مجمّعة)
     if accessible_unit_ids is None:
         faculties = list(
             AcademicUnit.objects.filter(unit_type_2=AcademicUnit.UnitType2.FACULTY)
             .select_related("parent_unit_id")
             .order_by("order", "pk")
         )
-        departments = list(
-            AcademicUnit.objects.filter(unit_type_2=AcademicUnit.UnitType2.DEPARTMENT)
-            .select_related("parent_unit_id")
-            .order_by("order", "pk")
-        )
+        all_depts_qs = AcademicUnit.objects.filter(
+            unit_type_2=AcademicUnit.UnitType2.DEPARTMENT
+        ).select_related("parent_unit_id")
     else:
-        prog_dept_ids = {p.academic_unit_id_id for p in programs if p.academic_unit_id_id}
-        scoped_dept_ids = set(accessible_unit_ids) | prog_dept_ids
-        departments = list(
-            AcademicUnit.objects.filter(
-                unit_type_2=AcademicUnit.UnitType2.DEPARTMENT,
-                pk__in=scoped_dept_ids,
+        prog_dept_ids = set(
+            base_programs_qs.exclude(academic_unit_id_id__isnull=True).values_list(
+                "academic_unit_id_id", flat=True
             )
-            .select_related("parent_unit_id")
-            .order_by("order", "pk")
         )
-        scoped_fac_ids = set(accessible_unit_ids) | {
-            d.parent_unit_id_id for d in departments if d.parent_unit_id_id
-        }
+        scoped_dept_ids = set(accessible_unit_ids) | prog_dept_ids
+        all_depts_qs = AcademicUnit.objects.filter(
+            unit_type_2=AcademicUnit.UnitType2.DEPARTMENT,
+            pk__in=scoped_dept_ids,
+        ).select_related("parent_unit_id")
+        scoped_fac_ids = set(accessible_unit_ids) | set(
+            all_depts_qs.exclude(parent_unit_id_id__isnull=True).values_list(
+                "parent_unit_id_id", flat=True
+            )
+        )
         faculties = list(
             AcademicUnit.objects.filter(
                 unit_type_2=AcademicUnit.UnitType2.FACULTY,
@@ -178,10 +190,43 @@ def programs_hub_view(request):
             .select_related("parent_unit_id")
             .order_by("order", "pk")
         )
+    all_departments = list(all_depts_qs.order_by("order", "pk"))
+    departments = (
+        [d for d in all_departments if str(d.parent_unit_id_id) == faculty_id]
+        if faculty_id.isdigit()
+        else all_departments
+    )
 
-    # تقييد الاستعلامات بالبرامج المصرح للمستخدم بالوصول إليها فقط
+    filtered_qs = base_programs_qs
+    if faculty_id.isdigit():
+        fid = int(faculty_id)
+        filtered_qs = filtered_qs.filter(
+            Q(academic_unit_id_id=fid) | Q(academic_unit_id__parent_unit_id_id=fid)
+        )
+    if department_id.isdigit():
+        filtered_qs = filtered_qs.filter(academic_unit_id_id=int(department_id))
+    if search_q:
+        filtered_qs = filtered_qs.filter(
+            Q(program_code__icontains=search_q)
+            | Q(program_name__icontains=search_q)
+            | Q(english_name__icontains=search_q)
+        )
+
+    paginator = Paginator(filtered_qs, 24)
+    page_obj = paginator.get_page(request.GET.get("page"))
+    programs = list(page_obj.object_list)
+    program_ids = [p.pk for p in programs]
+
     latest_spec_by_prog: dict[int, ProgramSpecification] = {}
     approved_spec_by_prog: dict[int, ProgramSpecification] = {}
+    plans_by_prog: dict[int, StudyPlan] = {}
+    offerings_cnt_by_plan: dict[int, int] = {}
+    domains_cnt_by_prog: dict[int, int] = {}
+    scales_cnt_by_prog: dict[int, int] = {}
+    strats_cnt_by_prog: dict[int, int] = {}
+    pilos_cnt_by_prog: dict[int, int] = {}
+    pos_cnt_by_prog: dict[int, int] = {}
+
     if program_ids:
         for sp in ProgramSpecification.objects.filter(
             academic_program_id_id__in=program_ids
@@ -190,35 +235,44 @@ def programs_hub_view(request):
             if sp.status == ApprovalStatus.APPROVED:
                 approved_spec_by_prog.setdefault(sp.academic_program_id_id, sp)
 
-    plans_by_prog: dict[int, StudyPlan] = {}
-    if program_ids:
         for pl in StudyPlan.objects.filter(
             academic_program_id_id__in=program_ids
         ).order_by("-is_active", "-pk"):
             plans_by_prog.setdefault(pl.academic_program_id_id, pl)
 
+        plan_ids = [pl.pk for pl in plans_by_prog.values()]
+        if plan_ids:
+            offerings_cnt_by_plan = {
+                row["study_plan_id"]: row["cnt"]
+                for row in CourseOffering.objects.filter(study_plan_id__in=plan_ids)
+                .exclude(course__elective_mode=Course.ElectiveMode.ELECTIVE_OPTION)
+                .values("study_plan_id")
+                .annotate(cnt=Count("pk"))
+            }
+
+        def _count_by_prog(model_cls):
+            return {
+                row["academic_program_id_id"]: row["cnt"]
+                for row in model_cls.objects.filter(academic_program_id_id__in=program_ids)
+                .values("academic_program_id_id")
+                .annotate(cnt=Count("pk"))
+            }
+
+        domains_cnt_by_prog = _count_by_prog(Domain)
+        scales_cnt_by_prog = _count_by_prog(ProgramGradingScale)
+        strats_cnt_by_prog = _count_by_prog(TeachingStrategy)
+        pilos_cnt_by_prog = _count_by_prog(ProgramPILOs)
+        pos_cnt_by_prog = _count_by_prog(ProgramObjective)
+
+    primary_specs = list(latest_spec_by_prog.values())
+    metrics_by_spec = build_batched_specs_metrics(primary_specs)
+
     cards = []
-    approved_programs_count = 0
     for prog in programs:
         plan = plans_by_prog.get(prog.pk)
-        offerings_cnt = (
-            CourseOffering.objects.filter(study_plan=plan)
-            .exclude(course__elective_mode=Course.ElectiveMode.ELECTIVE_OPTION)
-            .count()
-            if plan
-            else 0
-        )
-        domains_cnt = Domain.objects.filter(academic_program_id=prog).count()
-        scales_cnt = ProgramGradingScale.objects.filter(academic_program_id=prog).count()
-        strats_cnt = TeachingStrategy.objects.filter(academic_program_id=prog).count()
-        approved_pilos_cnt = ProgramPILOs.objects.filter(academic_program_id=prog).count()
-        approved_pos_cnt = ProgramObjective.objects.filter(academic_program_id=prog).count()
-
         approved_spec = approved_spec_by_prog.get(prog.pk)
         primary_spec = latest_spec_by_prog.get(prog.pk)
-        if approved_spec is not None:
-            approved_programs_count += 1
-        audit = audit_program_validation_gates(primary_spec) if primary_spec else None
+        spec_metric = metrics_by_spec.get(primary_spec.pk) if primary_spec else None
 
         dept = prog.academic_unit_id
         fac = dept.parent_unit_id if dept else None
@@ -229,17 +283,20 @@ def programs_hub_view(request):
                 "department": dept,
                 "faculty": fac,
                 "active_plan": plan,
-                "offerings_count": offerings_cnt,
-                "domains_count": domains_cnt,
-                "scales_count": scales_cnt,
-                "strategies_count": strats_cnt,
-                "approved_pilos_count": approved_pilos_cnt,
-                "approved_pos_count": approved_pos_cnt,
+                "offerings_count": offerings_cnt_by_plan.get(plan.pk, 0) if plan else 0,
+                "domains_count": domains_cnt_by_prog.get(prog.pk, 0),
+                "scales_count": scales_cnt_by_prog.get(prog.pk, 0),
+                "strategies_count": strats_cnt_by_prog.get(prog.pk, 0),
+                "approved_pilos_count": pilos_cnt_by_prog.get(prog.pk, 0),
+                "approved_pos_count": pos_cnt_by_prog.get(prog.pk, 0),
                 "approved_spec": approved_spec,
                 "primary_spec": primary_spec,
-                "audit": audit,
+                "audit": spec_metric.get("audit") if spec_metric else None,
             }
         )
+
+    params = request.GET.copy()
+    params.pop("page", None)
 
     context = get_ssot_context()
     context.update(
@@ -248,9 +305,18 @@ def programs_hub_view(request):
             "university_unit": university,
             "faculties": faculties,
             "departments": departments,
+            "all_departments": all_departments,
             "program_cards": cards,
+            "page_obj": page_obj,
+            "filters": {
+                "faculty": faculty_id,
+                "department": department_id,
+                "q": search_q,
+            },
+            "query_prefix": params.urlencode(),
             "approved_programs_count": approved_programs_count,
-            "total_programs_count": len(cards),
+            "total_programs_count": total_programs_count,
+            "filtered_programs_count": paginator.count,
         }
     )
     return render(request, "academic_structure/portal/programs_hub.html", context)
@@ -290,9 +356,7 @@ def program_setup_view(request, program_id: int):
         messages.info(request, _READONLY_GOVERNANCE_MSG)
         return redirect(tab_url)
 
-    dept = program.academic_unit_id
-    faculty = dept.parent_unit_id if dept else None
-    univ = (faculty.parent_unit_id if faculty else None) or resolve_active_university()
+    dept, faculty, univ = program.get_hierarchy_chain()
 
     primary_spec = (
         ProgramSpecification.objects.filter(academic_program_id=program)
@@ -329,19 +393,18 @@ def program_setup_view(request, program_id: int):
     )
 
     if active_tab == "identity":
-        project_items = (
-            list(
-                ProjectAssessmentItem.objects.filter(
-                    program_specification=approved_spec
-                ).order_by("display_order", "pk")
+        project_items = list(
+            ProgramProjectAssessment.objects.filter(academic_program=program).order_by(
+                "display_order", "pk"
             )
-            if approved_spec
-            else []
         )
         total_project_marks = sum(pi.marks_distribution for pi in project_items) if project_items else 0
+        training_raw = program.training_assessment or (
+            approved_spec.training_assessment if approved_spec else ""
+        )
         training_rows = (
-            _parse_training_assessment_rows(approved_spec.training_assessment, is_arabic=True)
-            if approved_spec
+            _parse_training_assessment_rows(training_raw, is_arabic=True)
+            if training_raw
             else []
         )
         prep_team = list(approved_spec.preparation_team.all()) if approved_spec else []
@@ -399,13 +462,13 @@ def program_setup_view(request, program_id: int):
         )
         official_pilos = list(
             ProgramPILOs.objects.filter(academic_program_id=program)
-            .prefetch_related("objectives")
+            .prefetch_related("objectives", "teaching_strategies", "assessment_strategies")
             .order_by("pilos_type", "order", "plo_code", "pk")
         )
         official_gas = list(
-            GraduateAttribute.objects.filter(academic_program_id=program).order_by(
-                "order", "attribute_code", "pk"
-            )
+            GraduateAttribute.objects.filter(academic_program_id=program)
+            .prefetch_related("pilos")
+            .order_by("order", "attribute_code", "pk")
         )
         teaching_strategies = list(
             TeachingStrategy.objects.filter(academic_program_id=program).order_by("order", "pk")
@@ -419,20 +482,10 @@ def program_setup_view(request, program_id: int):
             linked_po_ids = {o.pk for o in p.objectives.all()}
             p.po_flags = [po.pk in linked_po_ids for po in official_pos]
 
-        # 2. مصفوفة GA × PILO مقصورة حصراً على الإصدار المعتمد approved_spec
-        ga_pilo_map: dict[int, set[int]] = {}
-        if approved_spec is not None:
-            for gs in (
-                GraduateSpecification.objects.filter(program_specification_id=approved_spec)
-                .prefetch_related("pilos")
-            ):
-                if gs.graduate_attribute_id:
-                    ga_pilo_map[gs.graduate_attribute_id] = {
-                        p.pk for p in gs.pilos.all()
-                    }
+        # 2. مصفوفة GA × PILO مباشرة من GraduateAttribute.pilos المُرَحّلة في academic_structure
         ga_pilo_rows = []
         for ga in official_gas:
-            linked_p_ids = ga_pilo_map.get(ga.pk, set())
+            linked_p_ids = {p.pk for p in ga.pilos.all()}
             ga_pilo_rows.append(
                 {
                     "ga": ga,
@@ -440,21 +493,11 @@ def program_setup_view(request, program_id: int):
                 }
             )
 
-        # 3. مصفوفة PILO × استراتيجيات التدريس والتقييم مقصورة حصراً على approved_spec
-        psa_by_pilo: dict[int, PILOStrategyAlignment] = {}
-        if approved_spec is not None:
-            for psa in (
-                PILOStrategyAlignment.objects.filter(program_specification=approved_spec)
-                .prefetch_related("teaching_strategies", "assessment_strategies")
-            ):
-                if psa.pilo_id:
-                    psa_by_pilo[psa.pilo_id] = psa
-
+        # 3. مصفوفة PILO × استراتيجيات التدريس والتقييم مباشرة من ProgramPILOs المُرَحّلة
         pilo_strategy_rows = []
         for p in official_pilos:
-            psa = psa_by_pilo.get(p.pk)
-            ts_ids = {t.pk for t in psa.teaching_strategies.all()} if psa else set()
-            as_ids = {a.pk for a in psa.assessment_strategies.all()} if psa else set()
+            ts_ids = {t.pk for t in p.teaching_strategies.all()}
+            as_ids = {a.pk for a in p.assessment_strategies.all()}
             pilo_strategy_rows.append(
                 {
                     "pilo": p,
@@ -554,7 +597,7 @@ def program_setup_view(request, program_id: int):
                 }
             )
 
-        # خريطة المنهج المعتمدة (مقصورة حصراً على approved_spec وشاملةً لمقررات الخطة + الخيارات الاختيارية)
+        # خريطة المنهج المعتمدة مباشرة من academic_structure.CurriculumMap للخطة النشطة
         official_pilos = list(
             ProgramPILOs.objects.filter(academic_program_id=program).order_by(
                 "pilos_type", "order", "plo_code", "pk"
@@ -563,15 +606,13 @@ def program_setup_view(request, program_id: int):
         pilo_ids = [p.pk for p in official_pilos]
         all_course_ids = [c.pk for c in all_plan_and_option_courses]
         approved_cells: dict[tuple[int, int], str] = {}
-        if approved_spec is not None and pilo_ids and all_course_ids:
-            for m in MappingPILOsWithCourse.objects.filter(
-                learning_outcomes_linking_id__program_specification_id=approved_spec,
+        if active_plan is not None and pilo_ids and all_course_ids:
+            for m in CurriculumMap.objects.filter(
+                study_plan=active_plan,
                 course_id__in=all_course_ids,
                 pilo_id__in=pilo_ids,
-                course__isnull=False,
-                pilo__isnull=False,
             ):
-                approved_cells[(m.course_id, m.pilo_id)] = normalize_coverage_code(m.level)
+                approved_cells[(m.course_id, m.pilo_id)] = m.level
 
         official_cmap_rows = []
         for crs in all_plan_and_option_courses:

@@ -958,7 +958,7 @@ class App1PortalAndStudyPlanBuilderTests(TestCase):
             registration_status=AcademicStaff.RegistrationStatus.APPROVED,
         )
         spec_a_user = User.objects.create_user("spec_a_iso", "speca@univ.edu", "Pass@1234")
-        AcademicStaff.objects.create(
+        spec_a_staff = AcademicStaff.objects.create(
             user=spec_a_user,
             full_name="د. موصّف الذكاء",
             role=AcademicStaff.Role.PROGRAM_SPECIFIER,
@@ -973,6 +973,7 @@ class App1PortalAndStudyPlanBuilderTests(TestCase):
             degree_awarded="بكالوريوس الطب والجراحة",
             duration_years=6,
         )
+        spec_a_staff.assigned_programs.add(prog_a)
         prog_b = AcademicProgram.objects.create(
             academic_unit_id=dept_b,
             program_code="BS_BUS",

@@ -31,13 +31,10 @@
         </div>
 
         <div class="aq-ws-controls" style="display:flex; gap:8px; flex-wrap:wrap;">
-            <a href="{% url 'academic_structure:programs_hub' %}" class="aq-btn aq-btn-outline aq-btn-sm">
-                &rarr; كل البرامج المعتمدة
-            </a>
             {% if aq_role and aq_role.can_specifier %}
                 {% if primary_spec %}
-                <a href="{% url 'program_specs:wizard_step' primary_spec.pk 1 %}" class="aq-btn aq-btn-primary aq-btn-sm">
-                    فتح ورشة التوصيف (v{{ primary_spec.version_number }}) &larr;
+                <a href="{% url 'program_specs:wizard_step' primary_spec.pk 1 %}" class="aq-btn aq-btn-outline aq-btn-sm">
+                    ورشة التوصيف (v{{ primary_spec.version_number }}) &larr;
                 </a>
                 {% else %}
                 <form method="post" action="{% url 'program_specs:create_spec_version' program.pk %}" style="margin:0;">
@@ -47,11 +44,6 @@
                     </button>
                 </form>
                 {% endif %}
-            {% endif %}
-            {% if aq_role and aq_role.is_manager %}
-            <a href="{% url 'system_admin:dashboard' %}?tab=programs" class="aq-btn aq-btn-outline aq-btn-sm">
-                إدارة البرنامج (/manage/)
-            </a>
             {% endif %}
         </div>
     </div>

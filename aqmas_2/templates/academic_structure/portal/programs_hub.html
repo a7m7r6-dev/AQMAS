@@ -3,37 +3,18 @@
 {% block title %}السجل الأكاديمي الرسمي المعتمد — {{ ssot_university_ar|default:"AQMAS" }}{% endblock %}
 
 {% block content %}
-<section class="aq-card" style="background: linear-gradient(135deg, #0f2942, #1b4472); color:#ffffff; border:none;">
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:20px; flex-wrap:wrap;">
-        <div style="max-width:760px;">
-            <span class="aq-pill-gold" style="margin-bottom:8px;">{{ ssot_council_ar|default:"السجل الأكاديمي الرسمي المعتمد" }}</span>
-            <h1 style="color:#ffffff; font-size:24px; margin:0 0 8px;">السجل الأكاديمي الرسمي المعتمد ومركز الوثائق</h1>
-            <p style="color:#dbeafe; margin:0; font-size:14.5px; line-height:1.7;">
-                يعرض هذا السجل النسخ النهائية المعتمدة والمُرحّلة تلقائياً من ورشة توصيف البرامج بعد اعتمادها من ضابط الجودة، للقراءة والمعاينة وتصدير الوثائق الرسمية ضمن نطاق وحدتك الأكاديمية فقط.
-            </p>
-            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; font-size:13px;">
-                <span class="aq-badge" style="background:rgba(255,255,255,0.16); color:#ffffff;">إجمالي البرامج ضمن نطاقك: {{ total_programs_count }}</span>
-                <span class="aq-badge" style="background:rgba(16,185,129,0.28); color:#ecfdf5;">برامج معتمدة رسمياً: {{ approved_programs_count }}</span>
-            </div>
-        </div>
-
-        <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            {% if aq_role and aq_role.is_manager %}
-            <a href="{% url 'system_admin:dashboard' %}?tab=programs" class="aq-btn aq-btn-gold">
-                إدارة البرامج والهيكل التنظيمي &larr;
-            </a>
-            {% endif %}
-            {% if aq_role and aq_role.can_specifier %}
-            <a href="{% url 'program_specs:dashboard' %}" class="aq-btn aq-btn-success">
-                ورشة توصيف البرامج &larr;
-            </a>
-            {% endif %}
-            <button type="button" class="aq-btn aq-btn-outline" style="background:rgba(255,255,255,0.12); color:#ffffff; border-color:rgba(255,255,255,0.32);" data-toggle-panel="aq-hierarchy-readonly-box">
-                الهيكل التنظيمي ({{ faculties|length }} كليات / {{ departments|length }} أقسام)
-            </button>
+<div class="aq-page-bar">
+    <div class="aq-page-bar-title">
+        <h1>السجل الأكاديمي الرسمي المعتمد</h1>
+        <div class="aq-stat-strip">
+            <span class="aq-stat-chip">البرامج: <strong>{{ total_programs_count }}</strong></span>
+            <span class="aq-stat-chip is-emerald">المعتمدة رسمياً: <strong>{{ approved_programs_count }}</strong></span>
         </div>
     </div>
-</section>
+    <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="aq-hierarchy-readonly-box">
+        الهيكل التنظيمي ({{ faculties|length }} كليات / {{ departments|length }} أقسام)
+    </button>
+</div>
 
 <!-- شجرة الجامعة والكليات والأقسام ضمن نطاق صلاحية المستخدم (للقراءة فقط) -->
 <section id="aq-hierarchy-readonly-box" class="aq-card" style="display:none; border-right:5px solid var(--aq-gold-500);">
@@ -87,6 +68,42 @@
     </div>
 </section>
 
+<!-- شريط التصفية والبحث في السجل الرسمي المعتمد -->
+<section class="aq-card" style="padding:10px 14px; margin-bottom:12px;">
+    <form method="get" action="" style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+        {% if faculties %}
+        <div class="aq-field" style="min-width:170px; flex:1; margin:0;">
+            <label class="aq-label">الكلية</label>
+            <select name="faculty" class="aq-select">
+                <option value="">جميع الكليات</option>
+                {% for f in faculties %}
+                <option value="{{ f.pk }}" {% if filters.faculty == f.pk|stringformat:"s" %}selected{% endif %}>{{ f.arabic_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+        {% if departments %}
+        <div class="aq-field" style="min-width:170px; flex:1; margin:0;">
+            <label class="aq-label">القسم العلمي</label>
+            <select name="department" class="aq-select">
+                <option value="">جميع الأقسام</option>
+                {% for d in departments %}
+                <option value="{{ d.pk }}" {% if filters.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.arabic_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+        <div class="aq-field" style="min-width:190px; flex:1.3; margin:0;">
+            <label class="aq-label">بحث في البرامج</label>
+            <input type="text" name="q" value="{{ filters.q|default:'' }}" class="aq-input" placeholder="رمز أو اسم البرنامج...">
+        </div>
+        <div style="display:flex; gap:6px;">
+            <button type="submit" class="aq-btn aq-btn-primary aq-btn-sm">تصفية</button>
+            <a href="{% url 'academic_structure:programs_hub' %}" class="aq-btn aq-btn-outline aq-btn-sm">الكل</a>
+        </div>
+    </form>
+</section>
+
 <!-- بطاقات البرامج الأكاديمية في السجل الرسمي المعتمد -->
 {% for item in program_cards %}
 <section class="aq-prog-card">
@@ -112,72 +129,50 @@
                 {% endif %}
             </div>
 
-            <div class="aq-grid-2" style="max-width:780px;">
-                <div style="background:var(--aq-navy-50); border:1px solid var(--aq-border); padding:11px 14px; border-radius:10px;">
-                    <div style="font-weight:800; font-size:13px; color:var(--aq-navy-900); margin-bottom:4px;">
-                        ملخص السجل الأكاديمي المُرحّل
-                    </div>
-                    <div style="font-size:13px; color:var(--aq-ink-soft);">
-                        الأهداف: <strong>{{ item.approved_pos_count }}</strong> ·
-                        المخرجات (PILOs): <strong>{{ item.approved_pilos_count }}</strong> ·
-                        مقررات الخطة: <strong>{{ item.offerings_count }}</strong> ·
-                        المجالات: <strong>{{ item.domains_count }}</strong>
-                    </div>
-                </div>
-
-                <div style="background:{% if item.approved_spec %}var(--aq-emerald-50){% else %}var(--aq-surface-alt){% endif %}; border:1px solid var(--aq-border); padding:11px 14px; border-radius:10px;">
-                    <div style="font-weight:800; font-size:13px; color:var(--aq-navy-900); margin-bottom:4px;">
-                        حالة الاعتماد والوثائق الرسمية
-                    </div>
-                    {% if item.approved_spec %}
-                    <div style="font-size:13px; color:#065f46;">
-                        الإصدار المعتمد <strong>v{{ item.approved_spec.version_number }}</strong> — العام الجامعي {{ item.approved_spec.academic_year|default:"—" }}
-                    </div>
-                    {% elif item.primary_spec and item.audit %}
-                    <div style="font-size:13px; color:var(--aq-ink-soft);">
-                        آخر مسودة: v{{ item.primary_spec.version_number }} ({{ item.primary_spec.get_status_display }}) — بوابات الجودة: <strong>{{ item.audit.summary.passed_count }}/{{ item.audit.summary.total_gates }}</strong>
-                    </div>
-                    {% else %}
-                    <div style="font-size:13px; color:var(--aq-muted);">لا توجد وثيقة توصيف لهذا البرنامج بعد</div>
-                    {% endif %}
-                </div>
+            <div style="background:var(--aq-navy-50); border:1px solid var(--aq-border); padding:9px 13px; border-radius:9px; font-size:13px; color:var(--aq-ink-soft); display:inline-flex; gap:10px; flex-wrap:wrap;">
+                <span>الأهداف: <strong>{{ item.approved_pos_count }}</strong></span>
+                <span>·</span>
+                <span>المخرجات (PILOs): <strong>{{ item.approved_pilos_count }}</strong></span>
+                <span>·</span>
+                <span>مقررات الخطة: <strong>{{ item.offerings_count }}</strong></span>
+                <span>·</span>
+                <span>المجالات: <strong>{{ item.domains_count }}</strong></span>
+                {% if not item.approved_spec and item.primary_spec and item.audit %}
+                <span>·</span>
+                <span>آخر مسودة: v{{ item.primary_spec.version_number }} ({{ item.audit.summary.passed_count }}/{{ item.audit.summary.total_gates }})</span>
+                {% endif %}
             </div>
         </div>
 
-        <div class="aq-prog-actions" style="display:flex; flex-direction:column; gap:8px; min-width:260px;">
-            <a href="{% url 'academic_structure:program_setup' item.program.pk %}?tab=identity" class="aq-btn aq-btn-primary">
-                فتح السجل الرسمي المعتمد &larr;
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; flex-shrink:0;">
+            <a href="{% url 'academic_structure:program_setup' item.program.pk %}?tab=identity" class="aq-btn aq-btn-primary aq-btn-sm">
+                فتح السجل الرسمي &larr;
             </a>
 
             {% if item.approved_spec %}
-            <a href="{% url 'academic_structure:program_setup' item.program.pk %}?tab=documents" class="aq-btn aq-btn-success">
-                مركز الوثائق الرسمية (CAQA والملاحق) &larr;
+            <a href="{% url 'academic_structure:program_setup' item.program.pk %}?tab=documents" class="aq-btn aq-btn-soft aq-btn-sm">
+                الوثائق الرسمية
             </a>
             {% endif %}
 
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                <a href="{% url 'academic_structure:program_setup' item.program.pk %}?tab=plan" class="aq-btn aq-btn-outline aq-btn-sm" style="flex:1;">
-                    الخطة وخريطة المنهج
-                </a>
-                <a href="{% url 'academic_structure:print_academic_program' item.program.pk %}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm" style="flex:1;">
-                    بطاقة المخرجات
-                </a>
-            </div>
-
-            {% if aq_role and aq_role.can_specifier %}
-                {% if item.primary_spec %}
-                <a href="{% url 'program_specs:wizard_step' item.primary_spec.pk 1 %}" class="aq-btn aq-btn-outline aq-btn-sm">
-                    الانتقال لورشة التوصيف (v{{ item.primary_spec.version_number }}) &larr;
-                </a>
-                {% else %}
-                <form method="post" action="{% url 'program_specs:create_spec_version' item.program.pk %}" style="margin:0;">
-                    {% csrf_token %}
-                    <button type="submit" class="aq-btn aq-btn-gold aq-btn-sm aq-btn-block">
-                        بدء إعداد مسودة توصيف في ورشة التوصيف &larr;
-                    </button>
-                </form>
-                {% endif %}
-            {% endif %}
+            <details class="aq-menu">
+                <summary class="aq-btn aq-btn-outline aq-btn-sm">المزيد ▾</summary>
+                <div class="aq-menu-panel">
+                    <a href="{% url 'academic_structure:program_setup' item.program.pk %}?tab=plan" class="aq-menu-item">الخطة وخريطة المنهج</a>
+                    <a href="{% url 'academic_structure:print_academic_program' item.program.pk %}" target="_blank" class="aq-menu-item">بطاقة المخرجات</a>
+                    {% if aq_role and aq_role.can_specifier %}
+                    <div class="aq-menu-sep"></div>
+                        {% if item.primary_spec %}
+                        <a href="{% url 'program_specs:wizard_step' item.primary_spec.pk 1 %}" class="aq-menu-item">ورشة التوصيف (v{{ item.primary_spec.version_number }})</a>
+                        {% else %}
+                        <form method="post" action="{% url 'program_specs:create_spec_version' item.program.pk %}" style="margin:0;">
+                            {% csrf_token %}
+                            <button type="submit" class="aq-menu-item">بدء مسودة توصيف جديدة</button>
+                        </form>
+                        {% endif %}
+                    {% endif %}
+                </div>
+            </details>
         </div>
     </div>
 </section>
@@ -192,4 +187,5 @@
     {% endif %}
 </section>
 {% endfor %}
+{% include "core/_pagination.html" %}
 {% endblock %}

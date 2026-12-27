@@ -9,7 +9,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from core.context_processors import get_ssot_context
-from program_specs.services.workflow_permissions import get_user_role_profile
+from core.permissions import get_user_role_profile
 
 
 def _default_home_for_user(user) -> str:

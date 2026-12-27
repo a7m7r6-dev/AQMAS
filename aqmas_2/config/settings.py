@@ -104,3 +104,7 @@ SECURE_SSL_REDIRECT = False
 SECURE_HSTS_SECONDS = 0
 SESSION_COOKIE_SECURE = False
 CSRF_COOKIE_SECURE = False
+
+# دعم النماذج المجمعة الكبيرة للخطة الدراسية وخريطة المنهج (50+ مقرراً × ~20 حقلاً)
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024

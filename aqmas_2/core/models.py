@@ -102,22 +102,41 @@ class BaseModel(models.Model):
 
 
 class ApprovalStatus(models.TextChoices):
-    """حالات دورة المراجعة والاعتماد التراتبية لوثائق البرامج (الموصّف ➔ المراجع ➔ ضابط الجودة)."""
+    """
+    حالات دورة المراجعة والاعتماد لوثائق التوصيف.
+    الحالات الرسمية الـ 7 لسير العمل في program_specs:
+      draft -> submitted_hod -> returned_hod -> submitted_qa -> returned_qa -> approved -> archived
+    (مع الإبقاء على القيم الإرثية في التعداد للتوافق مع قاعدة البيانات والترحيلات السابقة).
+    """
 
     DRAFT = "draft", "مسودة قيد الإعداد (عند الموصّف)"
     SUBMITTED_TO_HOD = "submitted_hod", "مرفوعة للمراجع الأكاديمي (Reviewer)"
     RETURNED_BY_HOD = "returned_hod", "مُعادة من المراجع الأكاديمي للتعديل"
     SUBMITTED_TO_QA_OFFICER = "submitted_qa", "مُحالة لضابط الجودة (Quality Officer) للاعتماد"
     RETURNED_BY_QA_OFFICER = "returned_qa", "مُعادة من ضابط الجودة للتصحيح"
-    SUBMITTED_TO_QA_DEAN = "submitted_dean", "مُحالة للاعتماد النهائي (ضابط الجودة)"
-    RETURNED_BY_QA_DEAN = "returned_dean", "مُعادة للتصحيح والمواءمة"
-    UNDER_REVIEW = "under_review", "قيد المراجعة (Under Review)"
-    RETURNED = "returned", "مُرجَع للتعديل (Returned)"
+    SUBMITTED_TO_QA_DEAN = "submitted_dean", "مُحالة للاعتماد النهائي (إرثي)"
+    RETURNED_BY_QA_DEAN = "returned_dean", "مُعادة للتصحيح والمواءمة (إرثي)"
+    UNDER_REVIEW = "under_review", "قيد المراجعة (إرثي)"
+    RETURNED = "returned", "مُرجَع للتعديل (إرثي)"
     APPROVED = "approved", "معتمدة نهائياً ومُرقّاة (Approved & Locked)"
     ARCHIVED = "archived", "مؤرشفة (Archived)"
-    STAFF_PENDING = "staff_pending", "طلب تسجيل: قيد المراجعة والاعتماد"
-    STAFF_APPROVED = "staff_approved", "طلب تسجيل: معتمد ومفعّل"
-    STAFF_REJECTED = "staff_rejected", "طلب تسجيل: مرفوض للتعديل"
+    STAFF_PENDING = "staff_pending", "طلب تسجيل: قيد المراجعة والاعتماد (إرثي)"
+    STAFF_APPROVED = "staff_approved", "طلب تسجيل: معتمد ومفعّل (إرثي)"
+    STAFF_REJECTED = "staff_rejected", "طلب تسجيل: مرفوض للتعديل (إرثي)"
+
+    @classmethod
+    def active_choices(cls):
+        """الحالات النشطة الـ 7 لسير العمل فقط (دون القيم الإرثية في فلاتر الواجهة)."""
+        active_values = (
+            cls.DRAFT,
+            cls.SUBMITTED_TO_HOD,
+            cls.RETURNED_BY_HOD,
+            cls.SUBMITTED_TO_QA_OFFICER,
+            cls.RETURNED_BY_QA_OFFICER,
+            cls.APPROVED,
+            cls.ARCHIVED,
+        )
+        return [(c.value, c.label) for c in active_values]
 
 
 class VersionedDocument(BaseModel):
@@ -678,69 +697,6 @@ class WorkflowNotification(BaseModel):
 
     def __str__(self):
         return f"[{self.get_category_display()}] {self.title} -> {self.recipient}"
-
-
-class ProgramReviewNote(BaseModel):
-    """
-    ملاحظات المراجعة والمحادثة الرسمية المنظمة حول وثيقة توصيف برنامج أكاديمي (app1 & app2).
-    تتيح للموصّف والمراجع وضابط الجودة والمدير تبادل الملاحظات مرتبطة بكل قسم/خطوة من الوثيقة ومتابعة معالجتها.
-    """
-
-    class SectionTag(models.TextChoices):
-        GENERAL = "general", "عام — الهوية والوثيقة كاملة"
-        STEP_1 = "step_1", "خطوة 1: الهوية والأهداف والمرافق والتقييم"
-        STEP_2 = "step_2", "خطوة 2: المخرجات (PILOs) والاستراتيجيات وسمات الخريج"
-        STEP_3 = "step_3", "خطوة 3: المرجعيات والموائمات المنظمة"
-        STEP_4 = "step_4", "خطوة 4: الخطة الدراسية والمقررات وخريطة المنهج"
-        STEP_5 = "step_5", "خطوة 5: الملاحق المرجعية (1–19)"
-        DECISION = "decision", "قرار مراجعة / اعتماد رسمي"
-
-    program_spec = models.ForeignKey(
-        "program_specs.ProgramSpecification",
-        on_delete=models.CASCADE,
-        related_name="review_thread_notes",
-        verbose_name="وثيقة توصيف البرنامج",
-    )
-    author = models.ForeignKey(
-        AcademicStaff,
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="authored_review_notes",
-        verbose_name="كاتب الملاحظة",
-    )
-    target_role = models.CharField(
-        max_length=30,
-        blank=True,
-        default="",
-        verbose_name="موجّهة إلى دور",
-    )
-    section = models.CharField(
-        max_length=25,
-        choices=SectionTag.choices,
-        default=SectionTag.GENERAL,
-        verbose_name="القسم المرتبط",
-    )
-    note_text = models.TextField(verbose_name="نص الملاحظة")
-    is_resolved = models.BooleanField(default=False, verbose_name="تمت المعالجة")
-    resolved_by = models.ForeignKey(
-        AcademicStaff,
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        related_name="resolved_review_notes",
-        verbose_name="أُغلقت بواسطة",
-    )
-    resolved_at = models.DateTimeField(null=True, blank=True, verbose_name="تاريخ المعالجة")
-
-    class Meta(BaseModel.Meta):
-        ordering = ["-created", "-pk"]
-        verbose_name = "ملاحظة مراجعة برنامج"
-        verbose_name_plural = "ملاحظات المراجعة والتواصل على البرامج"
-
-    def __str__(self):
-        author_lbl = self.author.full_name if self.author else "النظام"
-        return f"{self.program_spec} | {author_lbl} ({self.get_section_display()})"
 
 
 

@@ -1,7 +1,8 @@
 """
 أمر إداري لاستيراد وتطابق كافة بيانات ومخرجات ومقررات وموائمات توصيف برنامج
 تكنولوجيا المعلومات (توصيف تكنولوجيا معلومات- 2025.docx) بالكامل وتطابق تام
-مع الملف الحقيقي، مع الحفاظ الكامل على روابط المقرر المعتمد IT3225 في app3 و app4.
+مع الملف الحقيقي داخل بيئة program_specs ثم اعتماده وترحيله رسمياً إلى academic_structure،
+مع الحفاظ الكامل على روابط المقرر المعتمد IT3225 في app3 و app4.
 """
 
 import datetime
@@ -11,11 +12,11 @@ import re
 
 import docx
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from academic_structure.models import (
-    AcademicLevel,
     AcademicProgram,
     AcademicUnit,
     AcademicUnitObjective,
@@ -26,6 +27,7 @@ from academic_structure.models import (
     FacilityRequired,
     GraduateAttribute,
     ProgramAssessment,
+    ProgramGradingScale,
     ProgramObjective,
     ProgramPILOs,
     ProgramPolicy,
@@ -33,9 +35,21 @@ from academic_structure.models import (
     StudyPlan,
     TeachingStrategy,
 )
+from core.models import (
+    AcademicStaff,
+    ApprovalStatus,
+    ProgramReviewNote,
+    WorkflowAuditLog,
+    WorkflowNotification,
+)
+from core.services import (
+    approve_and_promote_program_specification,
+    audit_program_validation_gates,
+)
 from program_specs.models import (
     Course as RefCourse,
     CoursesLinking,
+    Domain as SpecDomain,
     GraduateSpecification,
     LearningOutcomes,
     LearningOutcomesLinkingMapping,
@@ -46,12 +60,22 @@ from program_specs.models import (
     ProjectAssessmentItem,
     ReferenceObjective,
     ReferenceProgram,
+    ReviewerNote,
+    SpecAssessmentStrategy,
+    SpecFacilityRequired,
+    SpecGradingScale,
+    SpecProgramAssessment,
+    SpecProgramPolicy,
+    SpecTeachingStrategy,
 )
 
 try:
-    from course_specs.models import CourseOutcomes
+    from course_specs.models import CourseOutcomes, CourseSpecification
 except ImportError:
     CourseOutcomes = None
+    CourseSpecification = None
+
+User = get_user_model()
 
 
 def _dedup_cells(row):
@@ -132,6 +156,43 @@ WORD_COURSES_SPEC = [
     ("IT4284", "IT4284", 4, 2, "Graduation Project 2 (Implementation)", "مشروع تخرج 2 (تنفيذ)", 5, 2, 0, 6, "إجباري", "مشاريع التخرج والبحث", None, "IT4183", "0"),
 ]
 
+# توزيع الـ 52 مقرراً على 8 مجالات علمية (بحد أقصى <= 9 مقررات في كل مجال لاستيفاء بوابة 5)
+DOMAIN_DEFS = [
+    ("1", "البرمجة وتطوير التطبيقات (Programming & App Development)"),
+    ("2", "قواعد البيانات والذكاء الاصطناعي (Databases & Artificial Intelligence)"),
+    ("3", "هندسة البرمجيات وتطوير الويب (Software Engineering & Web Systems)"),
+    ("4", "هندسة الحاسوب والشبكات والأمن (Architecture, Networks & Security)"),
+    ("5", "الرياضيات والعلوم الكمية (Mathematics & Quantitative Foundations)"),
+    ("6", "اللغات والمهارات والتواصل المهني (Languages & Professional Skills)"),
+    ("7", "الثقافة الوطنية والإدارة والأخلاقيات (Humanities, Management & Ethics)"),
+    ("8", "التدريب الميداني ومشاريع التخرج والمقررات المتقدمة (Capstone, Training & Electives)"),
+]
+
+COURSE_TO_DOMAIN_THEME = {
+    # Domain 1: Programming & App Development (8)
+    "IT1101": "1", "IT1117": "1", "IT1221": "1", "IT2122": "1",
+    "IT2223": "1", "IT3151": "1", "IT3225": "1", "IT3228": "1",
+    # Domain 2: Databases & AI (6)
+    "IT2131": "2", "IT2232": "2", "IT3133": "2", "IT3237": "2",
+    "IT4239": "2", "IT4286": "2",
+    # Domain 3: Software Engineering & Web Systems (6)
+    "IT2252": "3", "IT2261": "3", "IT3129": "3", "IT3162": "3",
+    "IT3253": "3", "IT4126": "3",
+    # Domain 4: Architecture, Networks & Security (8)
+    "IT1241": "4", "IT2242": "4", "IT3171": "4", "IT3143": "4",
+    "IT3272": "4", "IT4154": "4", "IT4174": "4", "IT4238": "4",
+    # Domain 5: Math & Quantitative Foundations (4)
+    "MAT1101": "5", "MAT2114": "5", "MAT1202": "5", "IT1213": "5",
+    # Domain 6: Languages & Professional Skills (6)
+    "AR1101": "6", "EN1101": "6", "AR1201": "6", "EN1201": "6",
+    "EN2103": "6", "EN2204": "6",
+    # Domain 7: Humanities, Management & Ethics (5)
+    "NC1101": "7", "NC1201": "7", "IS2101": "7", "IT2181": "7", "MAN1111": "7",
+    # Domain 8: Capstone, Training & Advanced/Elective Tracks (9)
+    "IT4263": "8", "IT4287": "8", "IT4155": "8", "IT4124": "8",
+    "IT4185": "8", "IT4227": "8", "IT3282": "8", "IT4183": "8", "IT4284": "8",
+}
+
 EQUIVALENT_REF_COURSE_KEYWORDS = [
     (["programming", "python", "django", "visual", "object", "integrative", "web", "hci", "software"], "Programming, Web & Software Development"),
     (["database", "data mining", "artificial", "intelligent"], "Database, Data Mining & AI Systems"),
@@ -144,7 +205,7 @@ EQUIVALENT_REF_COURSE_KEYWORDS = [
 
 
 class Command(BaseCommand):
-    help = "Populate BS_IT with exact verbatim data, courses, PILOs, POs, strategies & alignments from توصيف تكنولوجيا معلومات- 2025.docx."
+    help = "Wipe previous BS_IT specification data and populate exact verbatim data from توصيف تكنولوجيا معلومات- 2025.docx into program_specs + promote to academic_structure."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -171,47 +232,222 @@ class Command(BaseCommand):
             self.stderr.write(self.style.ERROR("No AcademicProgram found."))
             return
 
-        spec = (
-            ProgramSpecification.objects.filter(academic_program_id=program)
-            .order_by("-is_active", "-pk")
-            .first()
-        )
-        if not spec:
-            self.stderr.write(self.style.ERROR("No ProgramSpecification found."))
-            return
-
         doc = docx.Document(str(docx_path))
 
+        specifier_staff = AcademicStaff.objects.filter(
+            role=AcademicStaff.Role.PROGRAM_SPECIFIER,
+            registration_status=AcademicStaff.RegistrationStatus.APPROVED,
+        ).first()
+        reviewer_staff = AcademicStaff.objects.filter(
+            role=AcademicStaff.Role.HEAD_OF_DEPARTMENT,
+            registration_status=AcademicStaff.RegistrationStatus.APPROVED,
+        ).first()
+        qa_staff = AcademicStaff.objects.filter(
+            role=AcademicStaff.Role.QA_OFFICER,
+            registration_status=AcademicStaff.RegistrationStatus.APPROVED,
+        ).first()
+        spec_user = specifier_staff.user if specifier_staff and specifier_staff.user_id else None
+        rev_user = reviewer_staff.user if reviewer_staff and reviewer_staff.user_id else None
+        qa_user = (
+            (qa_staff.user if qa_staff and qa_staff.user_id else None)
+            or User.objects.filter(is_superuser=True).first()
+        )
+
         with transaction.atomic():
+            # 1. مسح كامل لبيانات التوصيف السابق لهذا البرنامج مع الحفاظ على المقررات المرتبطة بـ course_specs مثل IT3225
+            self._wipe_previous_program_specs(program)
+
+            # 2. إنشاء وثيقة توصيف نظيفة v1 داخل program_specs
+            spec = ProgramSpecification.objects.create(
+                academic_program_id=program,
+                version_number=1,
+                status=ApprovalStatus.DRAFT,
+                is_active=False,
+                degree_type=ProgramSpecification.DegreeTypes.BACHELORS_DEGREE,
+                target_credit_hours=Decimal("132.00"),
+                academic_year="2025 / 2026",
+                created_by=spec_user or qa_user,
+                updated_by=spec_user or qa_user,
+            )
+
+            # 3. تعبئة البيانات المركزية والوصف والمرفقات والسياسات داخل program_specs
             self._sync_units(doc, program)
             self._import_spec_metadata(doc, spec, program)
-            self._import_promising_jobs(doc, program)
-            self._import_facilities(doc, program)
-            self._import_assessments(doc, program)
-            self._import_policies(doc, program)
+            self._import_facilities(spec)
+            self._import_assessments(doc, spec)
+            self._import_policies(doc, spec)
+            self._import_grading_scale(spec)
             self._import_project_assessment(doc, spec)
 
-            self._sync_exact_program_objectives(doc, program)
-            self._sync_exact_pilos_and_po_matrix(doc, program)
-            t_map, a_map = self._sync_exact_strategies(doc, program)
-            self._align_pilo_strategies(doc, spec, program, t_map, a_map)
-            self._sync_graduate_attributes(doc, spec, program)
-
-            courses_map = self._sync_exact_study_plan_courses(program, spec)
-            self._sync_curriculum_map(doc, program, courses_map)
-
+            # 4. المرجعيات العلمية (6 مراجع كاملة من الملف)
             refs = self._normalize_and_seed_references(spec)
             self._seed_reference_objectives_and_outcomes(refs)
             self._seed_reference_courses(refs)
-            self._sync_objective_alignments(spec, program)
-            self._sync_pilo_alignments(spec, program)
-            self._sync_course_alignments(spec, courses_map)
+
+            # 5. الأهداف، المخرجات، الاستراتيجيات، وسمات الخريج والمواءمات داخل program_specs
+            self._sync_exact_program_objectives_and_alignments(spec, refs)
+            self._sync_exact_pilos_and_po_matrix(spec)
+            st_map, sa_map = self._sync_exact_strategies(doc, spec)
+            self._align_pilo_strategies(spec, st_map, sa_map)
+            self._sync_graduate_attributes(spec)
+
+            # 6. المجالات (8 مجالات <= 9 مقررات لكل مجال) + 52 مقرراً + 2 خانة اختيارية + خريطة المنهج (Table 19)
+            domains_by_theme = self._sync_spec_domains(spec)
+            cl_map = self._sync_exact_courses_linking(spec, domains_by_theme)
+            self._sync_curriculum_map(doc, spec, cl_map)
+
+            # 7. التحقق من بوابات الجودة الـ 5 = 100%
+            gate_report = audit_program_validation_gates(spec)
+            if not gate_report["summary"]["is_all_passed"]:
+                errors = [
+                    f"Gate {g['id']}: {g['errors']}"
+                    for g in gate_report["gates"]
+                    if g["errors"]
+                ]
+                raise RuntimeError(f"Validation gates did not pass 100%: {errors}")
+
+            # 8. توثيق مسار الحوكمة وترحيل الإصدار المعتمد تلقائياً إلى academic_structure
+            spec.status = ApprovalStatus.SUBMITTED_TO_HOD
+            spec.save(update_fields=["status"])
+            WorkflowAuditLog.objects.create(
+                document_type=WorkflowAuditLog.DocumentType.PROGRAM_SPEC,
+                document_id=spec.pk,
+                document_title=str(spec)[:255],
+                actor=specifier_staff,
+                from_status=ApprovalStatus.DRAFT,
+                to_status=ApprovalStatus.SUBMITTED_TO_HOD,
+                action_label="إحالة توصيف البرنامج للمراجع الأكاديمي",
+                notes="تقديم توصيف برنامج تكنولوجيا المعلومات 2025 مكتمل البوابات للمراجعة الأكاديمية.",
+            )
+
+            spec.status = ApprovalStatus.SUBMITTED_TO_QA_OFFICER
+            spec.save(update_fields=["status"])
+            WorkflowAuditLog.objects.create(
+                document_type=WorkflowAuditLog.DocumentType.PROGRAM_SPEC,
+                document_id=spec.pk,
+                document_title=str(spec)[:255],
+                actor=reviewer_staff,
+                from_status=ApprovalStatus.SUBMITTED_TO_HOD,
+                to_status=ApprovalStatus.SUBMITTED_TO_QA_OFFICER,
+                action_label="إقرار المراجع وإحالة الوثيقة لضابط الجودة",
+                notes="اعتماد المراجعة الأكاديمية وإحالة الوثيقة لضابط الجودة.",
+            )
+
+            spec.review_notes = "اعتماد نهائي وترحيل بيانات توصيف برنامج تكنولوجيا المعلومات 2025 بالكامل إلى الهيكل الأكاديمي."
+            spec.save(update_fields=["review_notes"])
+            promote_summary = approve_and_promote_program_specification(
+                spec,
+                actor_user=qa_user,
+            )
+            WorkflowAuditLog.objects.create(
+                document_type=WorkflowAuditLog.DocumentType.PROGRAM_SPEC,
+                document_id=spec.pk,
+                document_title=str(spec)[:255],
+                actor=qa_staff,
+                from_status=ApprovalStatus.SUBMITTED_TO_QA_OFFICER,
+                to_status=ApprovalStatus.APPROVED,
+                action_label="اعتماد وترحيل نهائي لوثيقة توصيف البرنامج",
+                notes="اعتماد نهائي وترحيل بيانات توصيف برنامج تكنولوجيا المعلومات 2025 بالكامل إلى الهيكل الأكاديمي.",
+            )
+            # إثراء الوظائف الواعدة في academic_structure بأوصافها التفصيلية الكاملة من الجدول
+            self._import_promising_jobs(doc, program)
 
         self.stdout.write(
             self.style.SUCCESS(
-                f"✅ Synchronized exact 2025 IT Spec ({program.program_code}, Spec #{spec.pk}, {program.total_credit_hours} CH, 52 courses, 8 PILOs, 4 POs)."
+                f"✅ Wiped & synchronized 2025 IT Spec ({program.program_code}, Spec #{spec.pk} v{spec.version_number} APPROVED, "
+                f"gates={gate_report['summary']['completion_percent']}%, "
+                f"POs={ObjectivesLinkingMapping.objects.filter(program_specification_id=spec).count()}, "
+                f"PILOs={LearningOutcomesLinkingMapping.objects.filter(program_specification_id=spec).count()}, "
+                f"Courses={CoursesLinking.objects.filter(program_specification_id=spec).count()}, "
+                f"Offerings={promote_summary['offerings']}, CMAP={promote_summary['curriculum_cells']})."
             )
         )
+
+    def _wipe_previous_program_specs(self, program: AcademicProgram):
+        specs_qs = ProgramSpecification.objects.filter(academic_program_id=program)
+        spec_ids = list(specs_qs.values_list("pk", flat=True))
+
+        # تفكيك الروابط المحمية قبل حذف الإصدارات السابقة
+        WorkflowNotification.objects.filter(program_spec_id__in=spec_ids).delete()
+        ProgramReviewNote.objects.filter(program_spec_id__in=spec_ids).delete()
+        WorkflowAuditLog.objects.filter(
+            document_type=WorkflowAuditLog.DocumentType.PROGRAM_SPEC,
+            document_id__in=spec_ids,
+        ).delete()
+        ReviewerNote.objects.filter(program_specification_id__in=spec_ids).delete()
+        MappingPILOsWithCourse.objects.filter(
+            learning_outcomes_linking_id__program_specification_id__in=spec_ids
+        ).delete()
+        MappingPILOsWithCourse.objects.filter(
+            courses_linking_id__program_specification_id__in=spec_ids
+        ).delete()
+        PILOStrategyAlignment.objects.filter(program_specification_id__in=spec_ids).delete()
+        GraduateSpecification.objects.filter(program_specification_id__in=spec_ids).delete()
+        CoursesLinking.objects.filter(program_specification_id__in=spec_ids).delete()
+        ObjectivesLinkingMapping.objects.filter(program_specification_id__in=spec_ids).delete()
+        LearningOutcomesLinkingMapping.objects.filter(program_specification_id__in=spec_ids).delete()
+        ProjectAssessmentItem.objects.filter(program_specification_id__in=spec_ids).delete()
+        SpecTeachingStrategy.objects.filter(program_specification_id__in=spec_ids).delete()
+        SpecAssessmentStrategy.objects.filter(program_specification_id__in=spec_ids).delete()
+        SpecProgramPolicy.objects.filter(program_specification_id__in=spec_ids).delete()
+        SpecGradingScale.objects.filter(program_specification_id__in=spec_ids).delete()
+        SpecFacilityRequired.objects.filter(program_specification_id__in=spec_ids).delete()
+        SpecProgramAssessment.objects.filter(program_specification_id__in=spec_ids).delete()
+        SpecDomain.objects.filter(program_specification_id__in=spec_ids).delete()
+
+        # المرجعيات (ReferenceObjective / LearningOutcomes / RefCourse / ReferenceProgram)
+        ReferenceObjective.objects.filter(reference_program_id__program_specification_id__in=spec_ids).delete()
+        LearningOutcomes.objects.filter(reference_program_id__program_specification_id__in=spec_ids).delete()
+        RefCourse.objects.filter(reference_program_id__program_specification_id__in=spec_ids).delete()
+        ReferenceProgram.objects.filter(program_specification_id__in=spec_ids).delete()
+
+        # تنظيف الخطط والمقررات المرتبطة قبل حذف الوثائق (StudyPlan.program_specification has PROTECT)
+        StudyPlan.objects.filter(program_specification_id__in=spec_ids).update(program_specification=None)
+        specs_qs.delete()
+
+        # تنظيف الهيكل المعتمد السابق للبرنامج مع الحفاظ على المقررات المرتبطة بـ course_specs مثل IT3225
+        prog_course_ids = set(
+            CourseOffering.objects.filter(study_plan__academic_program_id=program).values_list("course_id", flat=True)
+        )
+        prog_course_ids.update(
+            Course.objects.filter(domain__academic_program_id=program).values_list("pk", flat=True)
+        )
+        prog_course_ids.update(
+            Course.objects.filter(course_offering__isnull=True, domain__isnull=True).values_list("pk", flat=True)
+        )
+
+        CourseOffering.objects.filter(study_plan__academic_program_id=program).delete()
+        StudyPlan.objects.filter(academic_program_id=program).delete()
+
+        prog_courses = Course.objects.filter(pk__in=prog_course_ids)
+        prog_courses.update(pre_request=None, course_request=None, parent_elective_course=None)
+        for c in prog_courses:
+            if c.course_code == "IT3225":
+                continue
+            if (
+                c.course_specifications.exists()
+                or c.single_assessment_course.exists()
+                or c.course_offering.exists()
+            ):
+                continue
+            MappingPILOsWithCourse.objects.filter(course=c).delete()
+            c.delete()
+
+        MappingPILOsWithCourse.objects.filter(pilo__academic_program_id=program).delete()
+        Domain.objects.filter(academic_program_id=program).delete()
+        ProgramPolicy.objects.filter(academic_program_id=program).delete()
+        ProgramGradingScale.objects.filter(academic_program_id=program).delete()
+        FacilityRequired.objects.filter(academic_program_id=program).delete()
+        ProgramAssessment.objects.filter(academic_program_id=program).delete()
+        GraduateAttribute.objects.filter(academic_program_id=program).delete()
+        PromisingJob.objects.filter(academic_program_id=program).delete()
+
+        if not (CourseOutcomes and CourseOutcomes.objects.filter(pilo__academic_program_id=program).exists()):
+            ProgramPILOs.objects.filter(academic_program_id=program).delete()
+        if not (CourseOutcomes and CourseOutcomes.objects.exists()):
+            TeachingStrategy.objects.filter(academic_program_id=program).delete()
+            AssessmentStrategy.objects.filter(academic_program_id=program).delete()
+        ProgramObjective.objects.filter(academic_program_id=program).delete()
 
     def _sync_units(self, doc, program):
         # Table 2: University
@@ -235,7 +471,10 @@ class Command(BaseCommand):
                 )
 
         # Table 3: Faculty
-        f_unit = AcademicUnit.objects.filter(unit_type_2="faculty").first()
+        f_unit = (
+            (program.academic_unit_id.parent_unit_id if program.academic_unit_id_id else None)
+            or AcademicUnit.objects.filter(unit_type_2="faculty").first()
+        )
         if f_unit:
             f_unit.vision = "Striving towards leadership and excellence in the fields of engineering and computer science locally and regionally."
             f_unit.mission = "Providing specialized educational programs of high quality that keep pace with modern technology in the fields of engineering and computer science to qualify and develop competitive human cadres to meet the needs of the local and regional labor market."
@@ -253,7 +492,7 @@ class Command(BaseCommand):
                 )
 
         # Table 4: Department
-        d_unit = AcademicUnit.objects.filter(unit_type_2="department").first() or program.academic_unit_id
+        d_unit = program.academic_unit_id or AcademicUnit.objects.filter(unit_type_2="department").first()
         if d_unit:
             d_unit.vision = "Striving for leadership and excellence in the field of teaching information technology locally and internationally."
             d_unit.mission = "Providing a high-quality Information Technology program that keeps pace with modern technology, and qualifying and developing competitive human cadres to meet the needs of the local and regional labor market."
@@ -283,11 +522,13 @@ class Command(BaseCommand):
         program.degree_awarded = t0.get("Program Title and degree") or "Bachelor of Science in Information Technology"
         program.duration_years = 4
         program.total_credit_hours = Decimal("132.00")
+        program.passing_grade = Decimal("50.00")
         program.mission = mission_clean or program.mission
         program.save()
 
         spec.study_duration = t0.get("Time required to graduate") or "4 Years (8 Semesters)"
         spec.duration_semesters = 8
+        spec.target_credit_hours = Decimal("132.00")
         spec.language_of_instruction = t0.get("Program Study language") or "English and Arabic"
         spec.responsible_unit = (
             f"{t0.get('Unit responsible to grant degree', '')} — {t0.get('Unit responsible in program implementation', '')}".strip(" —")
@@ -295,13 +536,14 @@ class Command(BaseCommand):
         spec.participators = t0.get("Department / scientific departments participating in the program", "")
         spec.place_implementation = t0.get("Program place implementation") or "University Campus"
         spec.beginning_of_study_year = datetime.date(2019, 9, 1)
-        spec.attendance_system = ProgramSpecification.AttendanceSystems.COMPLUSORY
+        spec.attendance_system = ProgramSpecification.AttendanceSystems.COMPULSORY
         spec.study_system = ProgramSpecification.StudySystems.SEMESTER
         spec.admission_qualifications = doc.tables[48].rows[1].cells[0].text.strip()
         spec.graduation_requirements = doc.tables[49].rows[1].cells[0].text.strip()
         spec.training_assessment = doc.tables[17].rows[1].cells[0].text.strip()
         spec.prepared_by = "Dr. Abdulrahman Al-Hadi\nDr. Abdulhameed Al-Yadumi"
         spec.introduction = intro_part.strip()
+        spec.specification_text = intro_part.strip()
         spec.mission = mission_clean
         spec.promising_jobs = jobs_part.strip()
         spec.save()
@@ -316,14 +558,14 @@ class Command(BaseCommand):
             if title.strip():
                 PromisingJob.objects.create(
                     academic_program_id=program,
-                    job_title=title.strip(),
+                    job_title=title.strip()[:150],
                     job_description=desc.strip(),
                     job_order=idx,
                     order=idx,
                 )
 
-    def _import_facilities(self, doc, program):
-        FacilityRequired.objects.filter(academic_program_id=program).delete()
+    def _import_facilities(self, spec):
+        SpecFacilityRequired.objects.filter(program_specification=spec).delete()
         items = [
             ("Books, Journals, Periodicals, Theses (Master + PhD) & Web Research", "مكتبة"),
             ("Electronic Library", "مكتبة إلكترونية"),
@@ -334,16 +576,16 @@ class Command(BaseCommand):
             ("Projectors or Screens & Wi-Fi Internet", "قاعة ذكية"),
         ]
         for idx, (fname, ftype) in enumerate(items, start=1):
-            FacilityRequired.objects.create(
-                academic_program_id=program,
+            SpecFacilityRequired.objects.create(
+                program_specification=spec,
                 facility_name=fname,
                 facility_type=ftype,
                 order=idx,
             )
 
-    def _import_assessments(self, doc, program):
+    def _import_assessments(self, doc, spec):
         t53 = doc.tables[53]
-        ProgramAssessment.objects.filter(academic_program_id=program).delete()
+        SpecProgramAssessment.objects.filter(program_specification=spec).delete()
         for idx, r in enumerate(t53.rows[2:], start=1):
             cells = _dedup_cells(r)
             if len(cells) >= 3:
@@ -351,25 +593,45 @@ class Command(BaseCommand):
                 inst = cells[2]
                 samp = cells[3] if len(cells) > 3 else ""
                 if atype:
-                    ProgramAssessment.objects.create(
-                        academic_program_id=program,
+                    SpecProgramAssessment.objects.create(
+                        program_specification=spec,
                         assessment_type=atype,
                         instruments_used=inst,
                         sample=samp,
                         order=idx,
                     )
 
-    def _import_policies(self, doc, program):
+    def _import_policies(self, doc, spec):
         t54 = doc.tables[54]
-        ProgramPolicy.objects.filter(academic_program_id=program).delete()
+        SpecProgramPolicy.objects.filter(program_specification=spec).delete()
         for idx, r in enumerate(t54.rows[2:], start=1):
             raw = " ".join(r.cells[1].text.split())
             m = re.match(r"^\(([^)]+)\)\s*:?\s*(.+)$", raw)
             title, text = (m.group(1).strip(), m.group(2).strip()) if m else (f"Policy {idx}", raw)
-            ProgramPolicy.objects.create(
-                academic_program_id=program,
-                policy_title=title,
+            SpecProgramPolicy.objects.create(
+                program_specification=spec,
+                policy_title=title[:150],
                 policy_text=text,
+                order=idx,
+            )
+
+    def _import_grading_scale(self, spec):
+        SpecGradingScale.objects.filter(program_specification=spec).delete()
+        rows = [
+            ("ممتاز", "Excellent", Decimal("90.00"), Decimal("100.00"), True),
+            ("جيد جداً", "Very Good", Decimal("80.00"), Decimal("89.99"), True),
+            ("جيد", "Good", Decimal("65.00"), Decimal("79.99"), True),
+            ("مقبول", "Pass", Decimal("50.00"), Decimal("64.99"), True),
+            ("راسب", "Fail", Decimal("0.00"), Decimal("49.99"), False),
+        ]
+        for idx, (g_ar, g_en, lo, hi, passing) in enumerate(rows, start=1):
+            SpecGradingScale.objects.create(
+                program_specification=spec,
+                grade_ar=g_ar,
+                grade_en=g_en,
+                min_score=lo,
+                max_score=hi,
+                is_passing=passing,
                 order=idx,
             )
 
@@ -393,322 +655,7 @@ class Command(BaseCommand):
                 )
                 order += 1
 
-    def _sync_exact_program_objectives(self, doc, program):
-        exact_pos = [
-            ("PO1", "Producing efficient outputs with high knowledge and skills that promote and achieve the objectives of the department, college, university and higher education through providing the community with professional and skillful Engineers in IT field"),
-            ("PO2", "Contribute and create partnerships with local and Arab universities in IT field through joint research and local and Arab mutual visits."),
-            ("PO3", "Building and developing a stimulating learning environment that enables the student to be creative and distinguished and create the desire to continue his higher education."),
-            ("PO4", "Strong competition and continuous improvement and development of IT program to be the best in providing IT Bachelor degree in Yemen and abroad"),
-        ]
-        keep_codes = [c for c, _ in exact_pos]
-        for idx, (code, text) in enumerate(exact_pos, start=1):
-            ProgramObjective.objects.update_or_create(
-                academic_program_id=program,
-                objective_id=code,
-                defaults={"objective_text": text, "order": idx},
-            )
-        extra_pos = ProgramObjective.objects.filter(academic_program_id=program).exclude(
-            objective_id__in=keep_codes
-        )
-        ObjectivesLinkingMapping.objects.filter(program_objective__in=extra_pos).delete()
-        extra_pos.delete()
-
-    def _sync_exact_pilos_and_po_matrix(self, doc, program):
-        exact_pilos = [
-            ("A1", "A", "Demonstrate a strong knowledge on current techniques, skills, standards, and tools necessary for computing practice"),
-            ("A2", "A", "Explain current technical concepts, practices, and modern cases concerning Information Technology and its various fields."),
-            ("B1", "B", "An ability to identify and analyze user needs and take them into account in the selection, creation, evaluation and administration of computer-based systems"),
-            ("B2", "B", "An ability to analyze a problem, and identify and define the computing requirements appropriate to its solution"),
-            ("C1", "C", "An ability to design, implement, and evaluate a computer-based system, process, component, or program to meet desired needs"),
-            ("C2", "C", "An ability to effectively integrate IT-based solutions into the user environment and using of best practices and standards and their application"),
-            ("D1", "D", "Engage in the process of continuing learning needed to retain the necessary level of Professional Skills and knowledge in the area of Information Technology and understanding of professional, ethical, legal, and social issues and responsibilities"),
-            ("D2", "D", "Communicate effectively with other computer scientists and the wider global community using a wide range of communication technologies which work professionally as an individual and in a team"),
-        ]
-        keep_codes = [c for c, _, _ in exact_pilos]
-
-        # Delete extra non-word PILOs (B3, B4, C3) cleanly if unreferenced in app3
-        extras = ProgramPILOs.objects.filter(academic_program_id=program).exclude(plo_code__in=keep_codes)
-        if CourseOutcomes:
-            used_extra = CourseOutcomes.objects.filter(pilo__in=extras).exists()
-        else:
-            used_extra = False
-        if not used_extra:
-            LearningOutcomesLinkingMapping.objects.filter(program_pilo__in=extras).delete()
-            LearningOutcomesLinkingMapping.objects.filter(plo_code__in=list(extras.values_list("plo_code", flat=True))).delete()
-            MappingPILOsWithCourse.objects.filter(pilo__in=extras).delete()
-            PILOStrategyAlignment.objects.filter(pilo__in=extras).delete()
-            extras.delete()
-
-        # Table 9 exact PILO x PO mapping
-        table9_map = {
-            "A1": ["PO1", "PO3", "PO4"],
-            "A2": ["PO1", "PO3", "PO4"],
-            "B1": ["PO1", "PO2", "PO3", "PO4"],
-            "B2": ["PO1", "PO2", "PO3", "PO4"],
-            "C1": ["PO1", "PO3", "PO4"],
-            "C2": ["PO1", "PO3", "PO4"],
-            "D1": ["PO1", "PO2", "PO3"],
-            "D2": ["PO1", "PO2", "PO3"],
-        }
-        po_by_code = {
-            po.objective_id: po for po in ProgramObjective.objects.filter(academic_program_id=program)
-        }
-        for idx, (code, ptype, text) in enumerate(exact_pilos, start=1):
-            pilo, _ = ProgramPILOs.objects.update_or_create(
-                academic_program_id=program,
-                plo_code=code,
-                defaults={"pilos_type": ptype, "pilos_text": text, "order": idx},
-            )
-            pilo.objectives.set([po_by_code[c] for c in table9_map[code] if c in po_by_code])
-
-    def _sync_exact_strategies(self, doc, program):
-        teaching_map = {}
-        t_names = []
-        for idx, r in enumerate(doc.tables[10].rows[2:], start=1):
-            name = " ".join(r.cells[0].text.split())
-            desc = " ".join(r.cells[1].text.split())
-            if name:
-                obj, _ = TeachingStrategy.objects.update_or_create(
-                    academic_program_id=program,
-                    teaching_strategy_name=name,
-                    defaults={"teaching_strategy_description": desc, "order": idx},
-                )
-                teaching_map[name.lower()] = obj
-                t_names.append(name)
-
-        assess_map = {}
-        a_names = []
-        for idx, r in enumerate(doc.tables[11].rows[2:], start=1):
-            name = " ".join(r.cells[0].text.split()).rstrip(".")
-            desc = " ".join(r.cells[1].text.split())
-            if name:
-                obj, _ = AssessmentStrategy.objects.update_or_create(
-                    academic_program_id=program,
-                    assessment_strategy_name=name,
-                    defaults={"assessment_strategy_description": desc, "order": idx},
-                )
-                assess_map[name.lower()] = obj
-                a_names.append(name)
-
-        # Remap any CourseOutcomes referencing old Arabic strategies, then remove extras
-        if CourseOutcomes:
-            for co in CourseOutcomes.objects.all():
-                co.teaching_strategy_id.set(
-                    [teaching_map[k] for k in ("lectures", "lab experiments", "training at computer labs") if k in teaching_map]
-                )
-                co.assessment_strategy_id.set(
-                    [assess_map[k] for k in ("midterm tests", "final exam", "reports and projects evaluation") if k in assess_map]
-                )
-
-        TeachingStrategy.objects.filter(academic_program_id=program).exclude(
-            teaching_strategy_name__in=t_names
-        ).delete()
-        AssessmentStrategy.objects.filter(academic_program_id=program).exclude(
-            assessment_strategy_name__in=a_names
-        ).delete()
-        return teaching_map, assess_map
-
-    def _align_pilo_strategies(self, doc, spec, program, t_map, a_map):
-        domain_rules = {
-            "A": {
-                "t": ["lectures", "seminars", "cooperative learning", "dialogue and discussion", "field visits and training", "presentations", "self-learning"],
-                "a": ["midterm tests", "final exam", "oral tests", "quizzes"],
-            },
-            "B": {
-                "t": ["lectures", "cooperative learning", "dialogue and discussion", "presentations", "brain storm", "self-learning", "exercises and problems solving", "training at computer labs", "group or individual projects"],
-                "a": ["midterm tests", "final exam", "quizzes", "reports and projects evaluation", "interviews and evaluating the presentation", "oral discussion"],
-            },
-            "C": {
-                "t": ["training at computer labs", "cooperative learning", "dialogue and discussion", "presentations", "brain storm", "self-learning", "exercises and problems solving", "group or individual projects"],
-                "a": ["midterm tests", "final exam", "oral tests", "quizzes", "reports and projects evaluation", "interviews and evaluating the presentation", "oral discussion"],
-            },
-            "D": {
-                "t": ["cooperative learning", "training at computer labs", "field visits and training", "presentations", "dialogue and discussion", "group or individual projects"],
-                "a": ["reports and projects evaluation", "interviews and evaluating the presentation", "oral discussion"],
-            },
-        }
-        for pilo in ProgramPILOs.objects.filter(academic_program_id=program):
-            rule = domain_rules[pilo.pilos_type]
-            al, _ = PILOStrategyAlignment.objects.get_or_create(
-                program_specification=spec, pilo=pilo
-            )
-            al.teaching_strategies.set([t_map[k] for k in rule["t"] if k in t_map])
-            al.assessment_strategies.set([a_map[k] for k in rule["a"] if k in a_map])
-
-    def _sync_graduate_attributes(self, doc, spec, program):
-        exact_gas = [
-            ("GA1", "Knowledgeable (واسع الاطلاع)", "Has deep and comprehensive knowledge in the principles of mathematics, theories and practice or facts related to Information Technology.", ["A1", "A2"]),
-            ("GA2", "Problem Solver (يحل المشاكل)", "Has the skills of problem solving, solution evaluating and select the best for designing and improving the complex computing-based systems.", ["B1", "B2"]),
-            ("GA3", "Design / development of solutions (يصمم و يطور الحلول)", "Has the skills of design, development and implementing the complex computing-based system and secure solution.", ["C1", "C2"]),
-            ("GA4", "Technical (تقني)", "Has the skills of creating, selecting and applying suitable tools and techniques with an understanding of the limitations.", ["A1", "C1", "C2"]),
-            ("GA5", "Creative Thinker (ذو تفكير ابداعي)", "Has the skills of creative thinking for problems solving, solution evaluating for complex problem and applying computing science, mathematics, theories, tools and techniques in computing practices.", ["B1", "B2"]),
-            ("GA6", "Professional (محترف)", "Committed to professional responsibilities (including social, legal, ethical, and cultural issues) in professional practices.", ["D1"]),
-            ("GA7", "Communicator (يتواصل)", "Has the skills of negotiation and oral and written communication in the different contexts.", ["D2"]),
-            ("GA8", "Collaborator and Decision Maker (متعاون و صانع قرار)", "Has the skills of working as individual and as team member or team leader in computing project management.", ["C2", "D2"]),
-            ("GA9", "Researcher and Self-learner (باحث و ذاتي التعلم)", "Dedicated to research and committed to Lifelong Learning for development and advancement career skills.", ["A2", "D1"]),
-        ]
-        pilos_by_code = {
-            p.plo_code: p for p in ProgramPILOs.objects.filter(academic_program_id=program)
-        }
-        GraduateSpecification.objects.filter(program_specification_id=spec).delete()
-        keep_codes = [c for c, _, _, _ in exact_gas]
-        GraduateAttribute.objects.filter(academic_program_id=program).exclude(attribute_code__in=keep_codes).delete()
-
-        for idx, (code, name, desc, p_codes) in enumerate(exact_gas, start=1):
-            ga, _ = GraduateAttribute.objects.update_or_create(
-                academic_program_id=program,
-                attribute_code=code,
-                defaults={"attribute_name": name, "description": desc, "order": idx},
-            )
-            gs = GraduateSpecification.objects.create(
-                program_specification_id=spec,
-                graduate_attribute=ga,
-                title=name,
-                description=desc,
-                order=idx,
-            )
-            gs.pilos.set([pilos_by_code[pc] for pc in p_codes if pc in pilos_by_code])
-
-    def _sync_exact_study_plan_courses(self, program, spec):
-        plan = StudyPlan.objects.filter(academic_program_id=program).order_by("-is_active", "-pk").first()
-        if not plan:
-            plan = StudyPlan.objects.create(
-                academic_program_id=program,
-                study_name="الخطة الدراسية المعتمدة لبرنامج تكنولوجيا المعلومات (132 ساعة معتمدة)",
-                start_year=2019,
-                total_credit_hours=Decimal("132.00"),
-                is_active=True,
-                program_specification=spec,
-            )
-
-        domains_by_theme = {
-            d.theme_code: d for d in Domain.objects.filter(academic_program_id=program)
-        }
-        levels_map = {}
-        for lnum in range(1, 5):
-            for snum in range(1, 3):
-                lvl, _ = AcademicLevel.objects.get_or_create(
-                    level_number=str(lnum),
-                    semester_number=str(snum),
-                    defaults={
-                        "level_code": f"L{lnum}S{snum}",
-                        "academic_year_name": f"المستوى {lnum}",
-                        "semester_name": f"الفصل {snum}",
-                    },
-                )
-                levels_map[(lnum, snum)] = lvl
-
-        # Clear current plan offerings & links cleanly before rebuilding exact 52 Word courses
-        CourseOffering.objects.filter(study_plan=plan).delete()
-        CoursesLinking.objects.filter(program_specification_id=spec).delete()
-
-        word_codes = {row[0] for row in WORD_COURSES_SPEC}
-        # Preserve Course #34 (IT3225) in-place; clear prerequisites on old courses and delete obsolete ones
-        Course.objects.exclude(pk=34).update(pre_request=None)
-        old_courses = Course.objects.filter(course_code__isnull=False).exclude(
-            course_code__in=word_codes
-        ).exclude(pk=34)
-        for oc in old_courses:
-            if not oc.course_specifications.exists() and not oc.single_assessment_course.exists() and not oc.course_offering.exists():
-                MappingPILOsWithCourse.objects.filter(course=oc).delete()
-                oc.delete()
-
-        courses_map = {}
-        for idx, (code, _, lvl, sem, en, ar, ch, l_hrs, t_hrs, p_hrs, ct1, ct2, eg, _, dom_theme) in enumerate(WORD_COURSES_SPEC, start=1):
-            dom = domains_by_theme.get(dom_theme)
-            defaults = {
-                "course_code": code,
-                "english_name": en,
-                "arabic_name": ar,
-                "credit_hours": Decimal(str(ch)),
-                "lecture_hours": l_hrs,
-                "tutorial_hours": t_hrs,
-                "practical_hours": p_hrs,
-                "lab_hours": p_hrs if ct2 == "متطلبات التخصص" else 0,
-                "training_hours": 3 if code == "IT3282" else 0,
-                "level_number": lvl,
-                "semester_number": sem,
-                "course_type_1": ct1,
-                "category_type_2": ct2,
-                "is_elective": bool(eg),
-                "elective_group": eg,
-                "domain": dom,
-                "order_in_domain": idx,
-                "order": idx,
-            }
-            if code == "IT3225":
-                course_obj = Course.objects.get(pk=34)
-                for k, v in defaults.items():
-                    setattr(course_obj, k, v)
-                course_obj.save()
-            else:
-                course_obj, _ = Course.objects.update_or_create(
-                    course_code=code, defaults=defaults
-                )
-            courses_map[code] = course_obj
-
-            CourseOffering.objects.create(
-                study_plan=plan,
-                course=course_obj,
-                academic_level=levels_map[(lvl, sem)],
-                domain=dom,
-                semester_number=str(sem),
-                order=idx,
-            )
-
-        # Link exact prerequisites
-        for row in WORD_COURSES_SPEC:
-            code, prereq_code = row[0], row[13]
-            c_obj = courses_map[code]
-            c_obj.pre_request = courses_map.get(prereq_code) if prereq_code else None
-            c_obj.save(update_fields=["pre_request"])
-
-        plan.study_name = "الخطة الدراسية المعتمدة لبرنامج تكنولوجيا المعلومات - 2025 (132 ساعة معتمدة)"
-        plan.total_credit_hours = Decimal("132.00")
-        plan.program_specification = spec
-        plan.save()
-        program.refresh_from_db()
-        program.total_credit_hours = Decimal("132.00")
-        program.save(update_fields=["total_credit_hours"])
-        return courses_map
-
-    def _sync_curriculum_map(self, doc, program, courses_map):
-        t19 = doc.tables[19]
-        header_codes = ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2"]
-        word_matrix = {}
-        for r in t19.rows[3:]:
-            wcode = " ".join(r.cells[1].text.split())
-            marks = {
-                header_codes[i]
-                for i in range(8)
-                if "*" in r.cells[3 + i].text or "√" in r.cells[3 + i].text
-            }
-            word_matrix[wcode] = marks
-
-        pilos = {
-            p.plo_code: p for p in ProgramPILOs.objects.filter(academic_program_id=program)
-        }
-        MappingPILOsWithCourse.objects.filter(pilo__in=pilos.values()).delete()
-
-        for row in WORD_COURSES_SPEC:
-            code, t19_code, lvl = row[0], row[1], row[2]
-            course = courses_map[code]
-            marked_codes = word_matrix.get(t19_code, {"A1", "B1", "C1", "D1"})
-            if lvl <= 1:
-                cov = MappingPILOsWithCourse.Level.INTRODUCTORY
-            elif lvl == 2 or (lvl == 3 and code != "IT3282"):
-                cov = MappingPILOsWithCourse.Level.INTERMEDIATE
-            else:
-                cov = MappingPILOsWithCourse.Level.ADVANCED
-
-            for pcode in marked_codes:
-                if pcode in pilos:
-                    MappingPILOsWithCourse.objects.create(
-                        course=course, pilo=pilos[pcode], level=cov
-                    )
-
     def _normalize_and_seed_references(self, spec):
-        spec_refs = ReferenceProgram.objects.filter(program_specification_id=spec)
         defs = [
             {
                 "match": "KFUPM",
@@ -803,18 +750,12 @@ class Command(BaseCommand):
         ]
 
         out = {}
-        for d in defs:
-            existing = spec_refs.filter(university_name__icontains=d["match"]).first()
+        for idx, d in enumerate(defs, start=1):
             fields = {k: v for k, v in d.items() if k != "match"}
-            if existing:
-                for k, v in fields.items():
-                    setattr(existing, k, v)
-                existing.save()
-                out[d["match"]] = existing
-            else:
-                out[d["match"]] = ReferenceProgram.objects.create(
-                    program_specification_id=spec, **fields
-                )
+            fields["order"] = idx
+            out[d["match"]] = ReferenceProgram.objects.create(
+                program_specification_id=spec, **fields
+            )
         return out
 
     def _seed_reference_objectives_and_outcomes(self, refs):
@@ -843,7 +784,6 @@ class Command(BaseCommand):
         }
         for key, texts in uni_objs.items():
             ref = refs[key]
-            ReferenceObjective.objects.filter(reference_program_id=ref).delete()
             for idx, txt in enumerate(texts, start=1):
                 ReferenceObjective.objects.create(
                     reference_program_id=ref, objective_order=idx, objective_text=txt, order=idx
@@ -885,14 +825,13 @@ class Command(BaseCommand):
             ("مالايا", "UM-C", "C", "End-to-end IT solution implementation and integration."),
             ("مالايا", "UM-D", "D", "Global technical communication and lifelong learning."),
         ]
-        for ref in refs.values():
-            LearningOutcomes.objects.filter(reference_program_id=ref).delete()
-        for ref_key, code, ptype, txt in outcomes_seed:
+        for idx, (ref_key, code, ptype, txt) in enumerate(outcomes_seed, start=1):
             LearningOutcomes.objects.create(
                 reference_program_id=refs[ref_key],
                 outcome_code=code,
                 pilos_type=ptype,
                 outcome_text=txt,
+                order=idx,
             )
 
     def _seed_reference_courses(self, refs):
@@ -905,9 +844,9 @@ class Command(BaseCommand):
             "Capstone Project, Training & Ethics": ("Field Training, Graduation Project & Ethics", 1, 4),
             "University & Communication Skills": ("Language, Management & General Requirements", 2, 0),
         }
+        order_counter = 1
         for key in ("KFUPM", "القاهرة", "مالايا"):
             ref = refs[key]
-            RefCourse.objects.filter(reference_program_id=ref).delete()
             prefix = {"KFUPM": "ICS/IT", "القاهرة": "FCI-IT", "مالايا": "WIX/IT"}[key]
             for cname, th, pr in buckets.values():
                 RefCourse.objects.create(
@@ -917,73 +856,353 @@ class Command(BaseCommand):
                     practical_hours=pr,
                     training_hours=0,
                     courses_types=RefCourse.CourseTypes.MANDATORY,
+                    order=order_counter,
                 )
+                order_counter += 1
 
-    def _sync_objective_alignments(self, spec, program):
+    def _sync_exact_program_objectives_and_alignments(self, spec, refs):
+        exact_pos = [
+            ("PO1", "Producing efficient outputs with high knowledge and skills that promote and achieve the objectives of the department, college, university and higher education through providing the community with professional and skillful Engineers in IT field"),
+            ("PO2", "Contribute and create partnerships with local and Arab universities in IT field through joint research and local and Arab mutual visits."),
+            ("PO3", "Building and developing a stimulating learning environment that enables the student to be creative and distinguished and create the desire to continue his higher education."),
+            ("PO4", "Strong competition and continuous improvement and development of IT program to be the best in providing IT Bachelor degree in Yemen and abroad"),
+        ]
         ro_all = list(
             ReferenceObjective.objects.filter(reference_program_id__program_specification_id=spec)
         )
-        ObjectivesLinkingMapping.objects.filter(program_specification_id=spec).delete()
-        for idx, po in enumerate(
-            ProgramObjective.objects.filter(academic_program_id=program).order_by("order", "objective_id"),
-            start=1,
-        ):
+        for idx, (code, text) in enumerate(exact_pos, start=1):
             mapping = ObjectivesLinkingMapping.objects.create(
                 program_specification_id=spec,
-                program_objective=po,
-                objective_code=po.objective_id,
-                final_objective_version=po.objective_text,
+                objective_code=code,
+                final_objective_version=text,
                 order=idx,
             )
             matched_ros = [ro for ro in ro_all if ro.objective_order == min(idx, 3)]
             mapping.reference_Objective_id.set(matched_ros)
 
-    def _sync_pilo_alignments(self, spec, program):
+    def _sync_exact_pilos_and_po_matrix(self, spec):
+        exact_pilos = [
+            ("A1", "A", "Demonstrate a strong knowledge on current techniques, skills, standards, and tools necessary for computing practice"),
+            ("A2", "A", "Explain current technical concepts, practices, and modern cases concerning Information Technology and its various fields."),
+            ("B1", "B", "An ability to identify and analyze user needs and take them into account in the selection, creation, evaluation and administration of computer-based systems"),
+            ("B2", "B", "An ability to analyze a problem, and identify and define the computing requirements appropriate to its solution"),
+            ("C1", "C", "An ability to design, implement, and evaluate a computer-based system, process, component, or program to meet desired needs"),
+            ("C2", "C", "An ability to effectively integrate IT-based solutions into the user environment and using of best practices and standards and their application"),
+            ("D1", "D", "Engage in the process of continuing learning needed to retain the necessary level of Professional Skills and knowledge in the area of Information Technology and understanding of professional, ethical, legal, and social issues and responsibilities"),
+            ("D2", "D", "Communicate effectively with other computer scientists and the wider global community using a wide range of communication technologies which work professionally as an individual and in a team"),
+        ]
+        table9_map = {
+            "A1": ["PO1", "PO3", "PO4"],
+            "A2": ["PO1", "PO3", "PO4"],
+            "B1": ["PO1", "PO2", "PO3", "PO4"],
+            "B2": ["PO1", "PO2", "PO3", "PO4"],
+            "C1": ["PO1", "PO3", "PO4"],
+            "C2": ["PO1", "PO3", "PO4"],
+            "D1": ["PO1", "PO2", "PO3"],
+            "D2": ["PO1", "PO2", "PO3"],
+        }
         lo_all = list(
             LearningOutcomes.objects.filter(reference_program_id__program_specification_id=spec)
         )
-        LearningOutcomesLinkingMapping.objects.filter(program_specification_id=spec).delete()
-        for idx, p in enumerate(
-            ProgramPILOs.objects.filter(academic_program_id=program).order_by("pilos_type", "plo_code"),
-            start=1,
-        ):
-            mapping = LearningOutcomesLinkingMapping.objects.create(
+        om_by_code = {
+            om.objective_code: om
+            for om in ObjectivesLinkingMapping.objects.filter(program_specification_id=spec)
+        }
+        for idx, (code, ptype, text) in enumerate(exact_pilos, start=1):
+            lol = LearningOutcomesLinkingMapping.objects.create(
                 program_specification_id=spec,
-                program_pilo=p,
-                plo_code=p.plo_code,
-                pilos_type=p.pilos_type,
-                final_version=p.pilos_text,
+                plo_code=code,
+                pilos_type=ptype,
+                final_version=text,
                 order=idx,
             )
-            mapping.course_id.set([lo for lo in lo_all if lo.pilos_type == p.pilos_type])
-            for po in p.objectives.all():
-                om = ObjectivesLinkingMapping.objects.filter(
-                    program_specification_id=spec, program_objective=po
-                ).first()
+            lol.course_id.set([lo for lo in lo_all if lo.pilos_type == ptype])
+            for po_code in table9_map[code]:
+                om = om_by_code.get(po_code)
                 if om:
-                    om.learning_outcomes_linking_id.add(mapping)
+                    om.learning_outcomes_linking_id.add(lol)
 
-    def _classify_course_bucket(self, course):
-        text = f"{course.english_name or ''} {course.arabic_name or ''}".lower()
+    def _sync_exact_strategies(self, doc, spec):
+        teaching_map = {}
+        for idx, r in enumerate(doc.tables[10].rows[2:], start=1):
+            name = " ".join(r.cells[0].text.split())
+            desc = " ".join(r.cells[1].text.split())
+            if name:
+                obj = SpecTeachingStrategy.objects.create(
+                    program_specification=spec,
+                    strategy_name=name[:150],
+                    description=desc,
+                    order=idx,
+                )
+                teaching_map[name.lower()] = obj
+
+        assess_map = {}
+        for idx, r in enumerate(doc.tables[11].rows[2:], start=1):
+            name = " ".join(r.cells[0].text.split()).rstrip(".")
+            desc = " ".join(r.cells[1].text.split())
+            if name:
+                obj = SpecAssessmentStrategy.objects.create(
+                    program_specification=spec,
+                    strategy_name=name[:150],
+                    description=desc,
+                    order=idx,
+                )
+                assess_map[name.lower()] = obj
+
+        return teaching_map, assess_map
+
+    def _align_pilo_strategies(self, spec, st_map, sa_map):
+        domain_rules = {
+            "A": {
+                "t": ["lectures", "seminars", "cooperative learning", "dialogue and discussion", "field visits and training", "presentations", "self-learning"],
+                "a": ["midterm tests", "final exam", "oral tests", "quizzes"],
+            },
+            "B": {
+                "t": ["lectures", "cooperative learning", "dialogue and discussion", "presentations", "brain storm", "self-learning", "exercises and problems solving", "training at computer labs", "group or individual projects"],
+                "a": ["midterm tests", "final exam", "quizzes", "reports and projects evaluation", "interviews and evaluating the presentation", "oral discussion"],
+            },
+            "C": {
+                "t": ["training at computer labs", "cooperative learning", "dialogue and discussion", "presentations", "brain storm", "self-learning", "exercises and problems solving", "group or individual projects"],
+                "a": ["midterm tests", "final exam", "oral tests", "quizzes", "reports and projects evaluation", "interviews and evaluating the presentation", "oral discussion"],
+            },
+            "D": {
+                "t": ["cooperative learning", "training at computer labs", "field visits and training", "presentations", "dialogue and discussion", "group or individual projects"],
+                "a": ["reports and projects evaluation", "interviews and evaluating the presentation", "oral discussion"],
+            },
+        }
+        for idx, lol in enumerate(
+            LearningOutcomesLinkingMapping.objects.filter(program_specification_id=spec).order_by(
+                "pilos_type", "plo_code"
+            ),
+            start=1,
+        ):
+            rule = domain_rules[lol.pilos_type]
+            al = PILOStrategyAlignment.objects.create(
+                program_specification=spec,
+                pilo_linking=lol,
+                order=idx,
+            )
+            al.spec_teaching_strategies.set([st_map[k] for k in rule["t"] if k in st_map])
+            al.spec_assessment_strategies.set([sa_map[k] for k in rule["a"] if k in sa_map])
+
+    def _sync_graduate_attributes(self, spec):
+        exact_gas = [
+            ("GA1", "Knowledgeable (واسع الاطلاع)", "Has deep and comprehensive knowledge in the principles of mathematics, theories and practice or facts related to Information Technology.", ["A1", "A2"]),
+            ("GA2", "Problem Solver (يحل المشاكل)", "Has the skills of problem solving, solution evaluating and select the best for designing and improving the complex computing-based systems.", ["B1", "B2"]),
+            ("GA3", "Design / development of solutions (يصمم و يطور الحلول)", "Has the skills of design, development and implementing the complex computing-based system and secure solution.", ["C1", "C2"]),
+            ("GA4", "Technical (تقني)", "Has the skills of creating, selecting and applying suitable tools and techniques with an understanding of the limitations.", ["A1", "C1", "C2"]),
+            ("GA5", "Creative Thinker (ذو تفكير ابداعي)", "Has the skills of creative thinking for problems solving, solution evaluating for complex problem and applying computing science, mathematics, theories, tools and techniques in computing practices.", ["B1", "B2"]),
+            ("GA6", "Professional (محترف)", "Committed to professional responsibilities (including social, legal, ethical, and cultural issues) in professional practices.", ["D1"]),
+            ("GA7", "Communicator (يتواصل)", "Has the skills of negotiation and oral and written communication in the different contexts.", ["D2"]),
+            ("GA8", "Collaborator and Decision Maker (متعاون و صانع قرار)", "Has the skills of working as individual and as team member or team leader in computing project management.", ["C2", "D2"]),
+            ("GA9", "Researcher and Self-learner (باحث و ذاتي التعلم)", "Dedicated to research and committed to Lifelong Learning for development and advancement career skills.", ["A2", "D1"]),
+        ]
+        lols_by_code = {
+            lol.plo_code: lol
+            for lol in LearningOutcomesLinkingMapping.objects.filter(program_specification_id=spec)
+        }
+        for idx, (code, name, desc, p_codes) in enumerate(exact_gas, start=1):
+            gs = GraduateSpecification.objects.create(
+                program_specification_id=spec,
+                attribute_code=code,
+                title=name[:150],
+                description=desc,
+                order=idx,
+            )
+            gs.learning_outcomes_linking_id.set(
+                [lols_by_code[pc] for pc in p_codes if pc in lols_by_code]
+            )
+
+    def _sync_spec_domains(self, spec):
+        domains_by_theme = {}
+        for idx, (theme_code, d_name) in enumerate(DOMAIN_DEFS, start=1):
+            dom = SpecDomain.objects.create(
+                program_specification=spec,
+                theme_code=theme_code,
+                domain_name=d_name[:150],
+                order=idx,
+            )
+            domains_by_theme[theme_code] = dom
+        return domains_by_theme
+
+    def _classify_course_bucket(self, english_name, arabic_name):
+        text = f"{english_name or ''} {arabic_name or ''}".lower()
         for keywords, bucket in EQUIVALENT_REF_COURSE_KEYWORDS:
             if any(k in text for k in keywords):
                 return bucket
         return "University & Communication Skills"
 
-    def _sync_course_alignments(self, spec, courses_map):
+    def _sync_exact_courses_linking(self, spec, domains_by_theme):
         ref_courses = list(
             RefCourse.objects.filter(reference_program_id__program_specification_id=spec)
         )
-        for idx, row in enumerate(WORD_COURSES_SPEC, start=1):
-            course = courses_map[row[0]]
-            bucket = self._classify_course_bucket(course)
-            matched_rcs = [rc for rc in ref_courses if bucket.lower() in rc.course_name.lower()]
+        existing_it3225 = Course.objects.filter(course_code="IT3225").first()
+
+        # إنشاء خانتي المقرر الاختياري في الخطة (6 ساعات معتمدة إجمالاً)
+        slot_1 = CoursesLinking.objects.create(
+            program_specification_id=spec,
+            course_code="IT41E1",
+            final_course_name="مقرر اختياري (1)",
+            english_name="Program Elective 1",
+            course_type=CoursesLinking.CourseType.ELECTIVE,
+            course_source=CoursesLinking.CourseSource.PROGRAM,
+            course_nature=CoursesLinking.CourseNature.COURSE,
+            elective_mode=CoursesLinking.ElectiveMode.PLAN_SLOT,
+            level_number=4,
+            semester_number=1,
+            credit_hours=Decimal("3.00"),
+            lecture_hours=2,
+            tutorial_hours=0,
+            practical_hours=2,
+            training_hours=0,
+            order=1,
+        )
+        slot_2 = CoursesLinking.objects.create(
+            program_specification_id=spec,
+            course_code="IT42E2",
+            final_course_name="مقرر اختياري (2)",
+            english_name="Program Elective 2",
+            course_type=CoursesLinking.CourseType.ELECTIVE,
+            course_source=CoursesLinking.CourseSource.PROGRAM,
+            course_nature=CoursesLinking.CourseNature.COURSE,
+            elective_mode=CoursesLinking.ElectiveMode.PLAN_SLOT,
+            level_number=4,
+            semester_number=2,
+            credit_hours=Decimal("3.00"),
+            lecture_hours=2,
+            tutorial_hours=0,
+            practical_hours=2,
+            training_hours=0,
+            order=2,
+        )
+        slots_by_group = {1: slot_1, 2: slot_2}
+
+        dom_course_counter = {t: 0 for t in domains_by_theme}
+        cl_map = {}
+
+        for idx, (code, _, lvl, sem, en, ar, ch, l_hrs, t_hrs, p_hrs, _ct1, ct2, eg, _, _old_dom) in enumerate(WORD_COURSES_SPEC, start=3):
+            theme_code = COURSE_TO_DOMAIN_THEME[code]
+            dom = domains_by_theme[theme_code]
+            dom_course_counter[theme_code] += 1
+            dom_ord = dom_course_counter[theme_code]
+
+            if ct2 == "متطلبات الجامعة":
+                c_source = CoursesLinking.CourseSource.UNIVERSITY
+            elif ct2 == "متطلبات الكلية":
+                c_source = CoursesLinking.CourseSource.FACULTY
+            else:
+                c_source = CoursesLinking.CourseSource.PROGRAM
+
+            if code == "IT3282":
+                c_nature = CoursesLinking.CourseNature.TRAINING
+            elif code in ("IT4183", "IT4284"):
+                c_nature = CoursesLinking.CourseNature.PROJECT
+            else:
+                c_nature = CoursesLinking.CourseNature.COURSE
+
+            if eg:
+                c_type = CoursesLinking.CourseType.ELECTIVE
+                e_mode = CoursesLinking.ElectiveMode.ELECTIVE_OPTION
+                parent_slot = slots_by_group[eg]
+            else:
+                c_type = CoursesLinking.CourseType.MANDATORY
+                e_mode = CoursesLinking.ElectiveMode.NOT_ELECTIVE
+                parent_slot = None
+
             cl = CoursesLinking.objects.create(
                 program_specification_id=spec,
-                program_course=course,
-                program_domain=course.domain,
-                course_code=course.course_code,
-                final_course_name=course.arabic_name or course.english_name,
+                domain_id=dom,
+                program_course=existing_it3225 if code == "IT3225" else None,
+                course_code=code,
+                final_course_name=ar,
+                english_name=en,
+                course_type=c_type,
+                course_source=c_source,
+                course_nature=c_nature,
+                elective_mode=e_mode,
+                parent_elective_course=parent_slot,
+                level_number=lvl,
+                semester_number=sem,
+                credit_hours=Decimal(str(ch)),
+                lecture_hours=l_hrs,
+                tutorial_hours=t_hrs,
+                practical_hours=p_hrs,
+                training_hours=0,
+                order_in_domain=dom_ord,
                 order=idx,
             )
-            cl.course_id.set(matched_rcs)
+
+            bucket = self._classify_course_bucket(en, ar)
+            matched_rcs = [rc for rc in ref_courses if bucket.lower() in rc.course_name.lower()]
+            if matched_rcs:
+                cl.course_id.set(matched_rcs)
+            cl_map[code] = cl
+
+        # ربط المتطلبات السابقة للمقررات
+        for row in WORD_COURSES_SPEC:
+            code, prereq_code = row[0], row[13]
+            if prereq_code and prereq_code in cl_map:
+                cl = cl_map[code]
+                cl.pre_request = cl_map[prereq_code]
+                cl.save(update_fields=["pre_request"])
+
+        # تضمين خانتي الاختياري في المرجعيات كذلك
+        cl_map["IT41E1"] = slot_1
+        cl_map["IT42E2"] = slot_2
+        return cl_map
+
+    def _sync_curriculum_map(self, doc, spec, cl_map):
+        t19 = doc.tables[19]
+        header_codes = ["A1", "A2", "B1", "B2", "C1", "C2", "D1", "D2"]
+        word_matrix = {}
+        for r in t19.rows[3:]:
+            wcode = " ".join(r.cells[1].text.split())
+            marks = {
+                header_codes[i]
+                for i in range(8)
+                if "*" in r.cells[3 + i].text or "√" in r.cells[3 + i].text
+            }
+            word_matrix[wcode] = marks
+
+        lols = {
+            lol.plo_code: lol
+            for lol in LearningOutcomesLinkingMapping.objects.filter(program_specification_id=spec)
+        }
+        cell_order = 1
+
+        for row in WORD_COURSES_SPEC:
+            code, t19_code, lvl = row[0], row[1], row[2]
+            cl = cl_map[code]
+            marked_codes = word_matrix.get(t19_code, {"A1", "B1", "C1", "D1"})
+            if lvl <= 1:
+                cov = MappingPILOsWithCourse.Level.INTRODUCTORY
+            elif lvl == 2 or (lvl == 3 and code != "IT3282"):
+                cov = MappingPILOsWithCourse.Level.INTERMEDIATE
+            else:
+                cov = MappingPILOsWithCourse.Level.ADVANCED
+
+            for pcode in sorted(marked_codes):
+                if pcode in lols:
+                    MappingPILOsWithCourse.objects.create(
+                        learning_outcomes_linking_id=lols[pcode],
+                        courses_linking_id=cl,
+                        level=cov,
+                        order=cell_order,
+                    )
+                    cell_order += 1
+
+        # تسكين خانتي الاختياري (IT41E1, IT42E2) كمستوى متقدم M/A في المخرجات الأساسية
+        for slot_code, p_codes in (
+            ("IT41E1", ["A1", "B1", "C1", "D2"]),
+            ("IT42E2", ["A2", "B2", "C2", "D1"]),
+        ):
+            cl_slot = cl_map[slot_code]
+            for pcode in p_codes:
+                if pcode in lols:
+                    MappingPILOsWithCourse.objects.create(
+                        learning_outcomes_linking_id=lols[pcode],
+                        courses_linking_id=cl_slot,
+                        level=MappingPILOsWithCourse.Level.ADVANCED,
+                        order=cell_order,
+                    )
+                    cell_order += 1

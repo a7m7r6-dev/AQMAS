@@ -39,13 +39,17 @@ docs/*
 *.doc
 
 # ========================================================
-# Database & Local State
+# Database, Static Build & Local State
 # ========================================================
 *.sqlite3
+*.db
 db.sqlite3
+staticfiles/
+media/
 *.log
 .env
 .env.local
+scratch/
 
 # Temporary files
 .git_test_tmp.txt

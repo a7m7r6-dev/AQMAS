@@ -27,18 +27,22 @@
         </div>
 
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-            <a href="{% url 'program_specs:spec_caqa_ar' spec.pk %}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">معاينة الوثيقة (عربي)</a>
-            <a href="{% url 'program_specs:spec_caqa_en' spec.pk %}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">English</a>
-            <a href="{% url 'print_program_specification' spec.pk %}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">تقرير المواءمات</a>
+            <details class="aq-menu">
+                <summary class="aq-btn aq-btn-outline aq-btn-sm">معاينة الوثيقة ▾</summary>
+                <div class="aq-menu-panel">
+                    <a href="{% url 'program_specs:spec_caqa_ar' spec.pk %}" target="_blank" class="aq-menu-item">النسخة العربية (CAQA)</a>
+                    <a href="{% url 'program_specs:spec_caqa_en' spec.pk %}" target="_blank" class="aq-menu-item">النسخة الإنجليزية (CAQA)</a>
+                    <a href="{% url 'print_program_specification' spec.pk %}" target="_blank" class="aq-menu-item">تقرير المواءمات الشامل</a>
+                </div>
+            </details>
             {% if spec.status == 'approved' %}
-            <a href="{% url 'academic_structure:program_setup' program.pk %}" class="aq-btn aq-btn-success aq-btn-sm">السجل الرسمي المعتمد</a>
+            <a href="{% url 'academic_structure:program_setup' program.pk %}" class="aq-btn aq-btn-soft aq-btn-sm">السجل الرسمي المعتمد</a>
             {% endif %}
-            <a href="{% url 'program_specs:reviewer_dashboard' %}" class="aq-btn aq-btn-outline aq-btn-sm">&rarr; اللوحة</a>
         </div>
     </div>
 
     <!-- شريط عدادات التقييم الحية -->
-    <div class="aq-gov-kpi-row">
+    <div class="aq-gov-kpi-row" style="padding:8px 16px; border-bottom:1px solid var(--aq-border); margin-top:0;">
         <div class="aq-stat-chip">
             السجلات المقيّمة: <strong id="aq-rev-total-eval">{{ review_summary.total_evaluated }}</strong>
         </div>
@@ -48,26 +52,23 @@
         <div class="aq-stat-chip">
             ملاحظات معالَجة: <strong id="aq-rev-resolved">{{ review_summary.resolved_count }}</strong>
         </div>
-        <div class="aq-stat-chip">
-            بوابات الجودة: <strong dir="ltr">{{ audit.summary.passed_count }}/{{ audit.summary.total_gates }}</strong>
-        </div>
     </div>
 
     <!-- تبويبات الأقسام -->
-    <nav class="aq-subtabs" style="margin-top:12px;" aria-label="أقسام التوصيف">
-        <button type="button" class="aq-subtab js-rev-sec-tab {% if active_sec == 'all' %}is-active{% endif %}" data-rev-sec="all">
-            الكل
-        </button>
+    <nav class="aq-subtabs" style="margin:0; border:none; border-radius:0; border-bottom:1px solid var(--aq-border); background:var(--aq-surface-alt);" aria-label="أقسام التوصيف">
         {% for sec in sections %}
         <button type="button" class="aq-subtab js-rev-sec-tab {% if active_sec == sec.key %}is-active{% endif %}" data-rev-sec="{{ sec.key }}">
             {{ sec.title }}
             <span class="aq-subtab-count">{{ sec.count }}</span>
         </button>
         {% endfor %}
+        <button type="button" class="aq-subtab js-rev-sec-tab {% if active_sec == 'all' %}is-active{% endif %}" data-rev-sec="all">
+            الكل
+        </button>
     </nav>
 
     <!-- شريط التصفية الأكاديمية بمعايير التقييم الثلاثة والملاحظات -->
-    <div class="aq-tag-filter-bar" id="aq-criteria-filter-bar">
+    <div class="aq-tag-filter-bar" id="aq-criteria-filter-bar" style="margin-top:0; padding:8px 16px; border-top:none;">
         <span style="font-size:12.5px; font-weight:700; color:var(--aq-muted);">تصفية حسب التقييم:</span>
         <button type="button" class="aq-tag-filter-btn is-active js-criteria-filter" data-criteria-filter="all">الكل</button>
         <button type="button" class="aq-tag-filter-btn is-neg-btn js-criteria-filter" data-criteria-filter="negative">
@@ -135,8 +136,13 @@
                             <span class="aq-badge aq-badge-success js-rev-resolved-pill">تمت معالجتها من الموصّف ✓</span>
                             {% endif %}
                         </div>
+                        {% if item.resolution_note %}
+                        <div style="font-size:12px; color:var(--aq-emerald-700); margin-top:4px;">
+                            <strong>توضيح الموصّف للمعالجة:</strong> {{ item.resolution_note }}
+                        </div>
+                        {% endif %}
                         {% if item.body %}
-                        <div class="aq-rev-item-text">{{ item.body }}</div>
+                        <div class="aq-rev-item-text" dir="auto">{{ item.body }}</div>
                         {% endif %}
                         {% if item.meta %}
                         <div class="aq-rev-item-meta">

@@ -287,29 +287,23 @@ a:hover {
 }
 
 .aq-topbar-inner {
-    max-width: 1320px;
+    max-width: 1380px;
     margin: 0 auto;
-    padding: 0 24px;
-    min-height: 58px;
+    padding: 0 18px;
+    min-height: 54px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    flex-wrap: wrap;
-}
-
-.aq-topbar-start {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    min-width: 0;
+    gap: 12px;
+    flex-wrap: nowrap;
 }
 
 .aq-brand {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
+    gap: 9px;
     color: #ffffff;
+    flex-shrink: 0;
 }
 
 .aq-brand:hover {
@@ -317,62 +311,115 @@ a:hover {
 }
 
 .aq-brand-logo {
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
     object-fit: contain;
     background: #ffffff;
-    border-radius: 8px;
-    padding: 3px;
+    border-radius: 7px;
+    padding: 2px;
     flex-shrink: 0;
 }
 
 .aq-brand-title {
     font-family: var(--aq-font-display);
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 700;
     color: #ffffff;
     line-height: 1.2;
+    white-space: nowrap;
 }
 
-.aq-brand-sub {
-    font-size: 11.5px;
-    color: #cbd5e1;
-    line-height: 1.25;
+.aq-top-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
 }
 
-.aq-breadcrumb {
+.aq-topbar-utils {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+}
+
+.aq-icon-trigger {
+    padding: 5px 8px;
+    min-height: 34px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.aq-user-menu {
+    position: relative;
+}
+
+.aq-user-trigger {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding-right: 14px;
-    border-right: 1px solid rgba(255, 255, 255, 0.16);
-    font-size: 13px;
-    color: #cbd5e1;
+    gap: 6px;
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    padding: 5px 11px;
+    min-height: 34px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    color: #f8fafc;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    max-width: 170px;
+    transition: background 0.14s ease, border-color 0.14s ease;
 }
 
-.aq-breadcrumb a {
-    color: #cbd5e1;
+.aq-user-trigger:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.30);
+}
+
+.aq-user-name-short {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.aq-user-panel {
+    width: 245px;
+    padding: 6px;
+    z-index: 960;
+}
+
+.aq-user-panel-head {
+    padding: 7px 10px 6px;
+}
+
+.aq-context-crumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    color: var(--aq-muted);
+    margin-bottom: 10px;
+}
+
+.aq-context-crumb a {
+    color: var(--aq-navy-700);
     font-weight: 600;
 }
 
-.aq-breadcrumb a:hover {
-    color: #ffffff;
+.aq-context-crumb a:hover {
+    text-decoration: underline;
 }
 
-.aq-breadcrumb-sep {
-    color: rgba(255, 255, 255, 0.35);
+.aq-crumb-sep {
+    color: var(--aq-border-strong);
 }
 
-.aq-breadcrumb-current {
-    color: #ffffff;
+.aq-crumb-current {
+    color: var(--aq-ink-soft);
     font-weight: 700;
-}
-
-.aq-topbar-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
 }
 
 .aq-logout-form {
@@ -485,26 +532,28 @@ a:hover {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    padding: 6px 11px;
+    padding: 5px 10px;
+    min-height: 34px;
     border-radius: 7px;
     font-size: 12.5px;
     font-weight: 600;
     color: #cbd5e1;
     background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    border: 1px solid transparent;
+    white-space: nowrap;
     transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .aq-top-link:hover {
-    background: rgba(255, 255, 255, 0.12);
-    border-color: rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.11);
+    border-color: rgba(255, 255, 255, 0.18);
     color: #ffffff;
 }
 
 .aq-container {
-    max-width: 1320px;
+    max-width: 1380px;
     margin: 0 auto;
-    padding: 18px 24px 36px;
+    padding: 14px 20px 28px;
 }
 
 /* ==========================================================================
@@ -516,16 +565,16 @@ a:hover {
     border: 1px solid var(--aq-border);
     border-radius: var(--aq-radius-lg);
     box-shadow: var(--aq-shadow-xs);
-    margin-bottom: 18px;
+    margin-bottom: 12px;
     overflow: hidden;
 }
 
 .aq-ws-head {
-    padding: 13px 20px;
+    padding: 10px 16px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
+    gap: 10px;
     flex-wrap: wrap;
     border-bottom: 1px solid var(--aq-border);
     background: #ffffff;
@@ -740,9 +789,9 @@ a.aq-step-item:hover {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 10px;
     flex-wrap: wrap;
-    margin-bottom: 18px;
+    margin-bottom: 12px;
 }
 
 .aq-page-bar-title {
@@ -753,7 +802,7 @@ a.aq-step-item:hover {
 }
 
 .aq-page-bar-title h1 {
-    font-size: 20px;
+    font-size: 18.5px;
     font-weight: 800;
 }
 
@@ -790,8 +839,8 @@ a.aq-step-item:hover {
     background: var(--aq-surface);
     border: 1px solid var(--aq-border);
     border-radius: var(--aq-radius-lg);
-    padding: 18px 20px;
-    margin-bottom: 16px;
+    padding: 15px 18px;
+    margin-bottom: 12px;
     box-shadow: var(--aq-shadow-xs);
 }
 
@@ -799,10 +848,10 @@ a.aq-step-item:hover {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
     flex-wrap: wrap;
-    padding-bottom: 12px;
-    margin-bottom: 16px;
+    padding-bottom: 9px;
+    margin-bottom: 12px;
     border-bottom: 1px solid var(--aq-border);
 }
 
@@ -813,31 +862,31 @@ a.aq-step-item:hover {
 }
 
 .aq-card-head h2 {
-    font-size: 16px;
+    font-size: 15.5px;
     font-weight: 800;
 }
 
 .aq-card-head h3 {
-    font-size: 15px;
+    font-size: 14.5px;
     font-weight: 700;
 }
 
 .aq-subtabs {
     display: flex;
-    gap: 6px;
+    gap: 5px;
     flex-wrap: wrap;
-    margin-bottom: 16px;
+    margin-bottom: 12px;
     background: var(--aq-surface);
-    padding: 5px;
+    padding: 4px;
     border-radius: var(--aq-radius-md);
     border: 1px solid var(--aq-border);
 }
 
 .aq-subtab {
-    padding: 8px 14px;
-    border-radius: 8px;
+    padding: 6px 12px;
+    border-radius: 7px;
     font-weight: 700;
-    font-size: 13.5px;
+    font-size: 13px;
     color: var(--aq-ink-soft);
     background: transparent;
     border: 1px solid transparent;
@@ -845,7 +894,7 @@ a.aq-step-item:hover {
     transition: all 0.14s ease;
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
 }
 
 .aq-subtab:hover {
@@ -961,6 +1010,11 @@ a.aq-step-item:hover {
     line-height: 1.65;
 }
 
+.aq-select {
+    padding-left: 28px;
+    text-overflow: ellipsis;
+}
+
 .aq-input:focus,
 .aq-select:focus,
 .aq-textarea:focus {
@@ -973,8 +1027,8 @@ a.aq-step-item:hover {
     background: var(--aq-surface-alt);
     border: 1px solid var(--aq-border);
     border-radius: var(--aq-radius-md);
-    padding: 14px 16px;
-    margin-bottom: 16px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
 }
 
 /* الأزرار */
@@ -1052,6 +1106,38 @@ a.aq-step-item:hover {
     background: var(--aq-navy-50);
     border-color: var(--aq-navy-700);
     color: var(--aq-navy-900);
+}
+
+.aq-btn-soft {
+    background: var(--aq-navy-50);
+    color: var(--aq-navy-800);
+    border-color: #d6e2f0;
+}
+
+.aq-btn-soft:hover {
+    background: var(--aq-navy-100);
+    border-color: var(--aq-navy-700);
+    color: var(--aq-navy-900);
+}
+
+.aq-btn:focus-visible,
+.aq-top-link:focus-visible,
+.aq-subtab:focus-visible,
+.aq-tag-filter-btn:focus-visible,
+.aq-user-trigger:focus-visible,
+summary:focus-visible {
+    outline: 2px solid var(--aq-navy-700);
+    outline-offset: 2px;
+}
+
+.aq-topbar :focus-visible {
+    outline-color: #fde68a;
+}
+
+.aq-bidi,
+.aq-rev-item-text,
+.aq-rev-item-title {
+    unicode-bidi: plaintext;
 }
 
 .aq-btn-danger-ghost {
@@ -1326,7 +1412,7 @@ details.aq-menu > summary::-webkit-details-marker {
 
 .aq-empty-state {
     text-align: center;
-    padding: 28px 18px;
+    padding: 20px 16px;
     color: var(--aq-muted);
     font-size: 13.5px;
     border: 1px dashed var(--aq-border-strong);
@@ -1377,7 +1463,11 @@ details.aq-menu > summary::-webkit-details-marker {
 .aq-programs-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+    gap: 14px;
+}
+
+.aq-programs-grid:has(> :only-child) {
+    grid-template-columns: 1fr;
 }
 
 .aq-prog-card {
@@ -1891,16 +1981,21 @@ details.aq-menu > summary::-webkit-details-marker {
 
 .aq-gate-row {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
-    gap: 14px;
-    flex-wrap: wrap;
-    padding: 13px 16px;
+    gap: 12px;
+    flex-wrap: nowrap;
+    padding: 10px 14px;
     border-radius: var(--aq-radius-md);
     border: 1px solid var(--aq-border);
     border-right: 4px solid var(--aq-border-strong);
     background: #ffffff;
-    margin-bottom: 10px;
+    margin-bottom: 7px;
+}
+
+.aq-gate-row > .aq-badge,
+.aq-gate-row > a.aq-btn {
+    flex-shrink: 0;
 }
 
 .aq-gate-row.is-passed {
@@ -2006,6 +2101,17 @@ details.aq-menu > summary::-webkit-details-marker {
    ========================================================================== */
 
 @media (max-width: 1080px) {
+    .aq-topbar-inner {
+        flex-wrap: wrap;
+        padding: 6px 14px;
+    }
+    .aq-top-nav {
+        order: 3;
+        width: 100%;
+        justify-content: flex-start;
+        overflow-x: auto;
+        padding-bottom: 2px;
+    }
     .aq-stepper {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
@@ -2404,6 +2510,10 @@ button:disabled.aq-btn {
 .aq-spec-locked-wrap .aq-richtext-editor {
     background: var(--aq-surface-alt);
     cursor: default;
+}
+
+.aq-spec-locked-wrap .js-locked-hide {
+    display: none !important;
 }
 
 .aq-subtab-count {

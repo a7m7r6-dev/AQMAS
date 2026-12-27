@@ -10,10 +10,22 @@
 from __future__ import annotations
 
 from django.contrib.contenttypes.models import ContentType
-from django.urls import reverse
 
-from academic_structure.models import AcademicProgram, AcademicUnit
-from core.models import AcademicStaff, ApprovalStatus
+from core.permissions import (
+    can_access_assessment,
+    can_access_course,
+    can_access_course_spec,
+    can_access_program,
+    can_access_spec,
+    can_edit_spec,
+    get_accessible_courses_qs,
+    get_accessible_programs_qs,
+    get_accessible_specs_qs,
+    get_accessible_unit_ids,
+    get_unit_role_recipients,
+    get_unit_subtree_ids,
+    get_user_role_profile,
+)
 from program_specs.models import (
     CoursesLinking,
     Domain as SpecDomain,
@@ -50,288 +62,6 @@ REVIEWABLE_MODELS: dict[str, tuple[type, str, str]] = {
     "graduatespecification": (GraduateSpecification, "program_specification_id_id", "سمات الخريج (GAs)"),
     "courseslinking": (CoursesLinking, "program_specification_id_id", "المقررات الدراسية"),
 }
-
-
-def get_user_role_profile(user) -> dict:
-    """استخراج ملف دور المستخدم وصلاحياته والرابط الرئيسي المناسب لدوره."""
-    if not user or not getattr(user, "is_authenticated", False):
-        return {
-            "role_key": "anonymous",
-            "role_label": "زائر",
-            "staff": None,
-            "scope_unit": None,
-            "scope_label": "",
-            "is_manager": False,
-            "is_specifier": False,
-            "is_reviewer": False,
-            "is_qa_officer": False,
-            "is_instructor": False,
-            "can_specifier": False,
-            "can_reviewer": False,
-            "can_qa": False,
-            "can_assessments": False,
-            "home_url": reverse("aqmas_login"),
-        }
-
-    staff = getattr(user, "academic_staff", None)
-    is_approved_staff = bool(staff is not None and staff.is_approved)
-    staff_role = staff.role if is_approved_staff else ""
-
-    is_manager = bool(
-        getattr(user, "is_superuser", False)
-        or (is_approved_staff and staff_role == AcademicStaff.Role.QA_DEAN)
-    )
-    is_specifier = bool(
-        is_approved_staff and staff_role == AcademicStaff.Role.PROGRAM_SPECIFIER
-    )
-    is_reviewer = bool(
-        is_approved_staff and staff_role == AcademicStaff.Role.HEAD_OF_DEPARTMENT
-    )
-    is_qa_officer = bool(
-        is_approved_staff and staff_role == AcademicStaff.Role.QA_OFFICER
-    )
-    is_instructor = bool(
-        is_approved_staff and staff_role == AcademicStaff.Role.COURSE_INSTRUCTOR
-    )
-    has_course_teaching = bool(
-        is_approved_staff
-        and staff is not None
-        and (
-            staff.teaching_assignments.filter(is_active=True).exists()
-            or staff.assigned_courses.exists()
-        )
-    )
-
-    can_specifier = is_manager or is_specifier
-    can_reviewer = is_manager or is_reviewer
-    can_qa = is_manager or is_qa_officer
-    can_assessments = is_manager or is_reviewer or is_instructor or has_course_teaching
-
-    scope_unit = (
-        staff.academic_unit
-        if (is_approved_staff and staff and staff.academic_unit_id)
-        else None
-    )
-    if is_manager:
-        role_key = "manager"
-        role_label = "مدير النظام / الإشراف الأكاديمي"
-        scope_label = "الجامعة كاملة"
-        home_url = reverse("system_admin:dashboard")
-    elif is_qa_officer:
-        role_key = "qa_officer"
-        role_label = "ضابط الجودة"
-        if scope_unit and scope_unit.unit_type_2 != AcademicUnit.UnitType2.UNIVERSITY:
-            scope_label = scope_unit.arabic_name
-        else:
-            scope_label = "الجامعة كاملة"
-        home_url = reverse("program_specs:qa_dashboard")
-    elif is_reviewer:
-        role_key = "reviewer"
-        role_label = "المراجع الأكاديمي"
-        scope_label = scope_unit.arabic_name if scope_unit else "بدون وحدة مسندة"
-        home_url = reverse("program_specs:reviewer_dashboard")
-    elif is_specifier:
-        role_key = "specifier"
-        role_label = "موصّف البرنامج"
-        if scope_unit:
-            scope_label = scope_unit.arabic_name
-        elif staff and staff.assigned_programs.exists():
-            scope_label = "برامج مسندة"
-        else:
-            scope_label = "بدون وحدة مسندة"
-        home_url = reverse("program_specs:dashboard")
-    elif is_instructor:
-        role_key = "instructor"
-        role_label = "أستاذ المقرر"
-        scope_label = scope_unit.arabic_name if scope_unit else "المقررات المسندة"
-        home_url = reverse("assessments:teacher_dashboard")
-    else:
-        role_key = "unassigned"
-        role_label = (
-            "حساب غير معتمد"
-            if (staff is not None and not staff.is_approved)
-            else "بدون صلاحية مسندة"
-        )
-        scope_label = "بدون صلاحية"
-        home_url = reverse("academic_structure:programs_hub")
-
-    return {
-        "role_key": role_key,
-        "role_label": role_label,
-        "staff": staff,
-        "scope_unit": scope_unit,
-        "scope_label": scope_label,
-        "is_manager": is_manager,
-        "is_specifier": is_specifier,
-        "is_reviewer": is_reviewer,
-        "is_qa_officer": is_qa_officer,
-        "is_instructor": is_instructor,
-        "can_specifier": can_specifier,
-        "can_reviewer": can_reviewer,
-        "can_qa": can_qa,
-        "can_assessments": can_assessments,
-        "home_url": home_url,
-    }
-
-
-def get_unit_subtree_ids(unit: AcademicUnit | None) -> set[int]:
-    """إرجاع معرّف الوحدة الأكاديمية وكافة الوحدات الفرعية التابعة لها (كلية ➔ أقسامها)."""
-    if unit is None:
-        return set()
-    children_map: dict[int | None, list[int]] = {}
-    for uid, pid in AcademicUnit.objects.values_list("pk", "parent_unit_id"):
-        children_map.setdefault(pid, []).append(uid)
-
-    visited: set[int] = set()
-    stack = [unit.pk]
-    while stack:
-        curr = stack.pop()
-        if curr in visited:
-            continue
-        visited.add(curr)
-        stack.extend(children_map.get(curr, []))
-    return visited
-
-
-def get_accessible_unit_ids(user) -> set[int] | None:
-    """
-    تحديد معرّفات الوحدات الأكاديمية المسموح للمستخدم بالوصول إليها:
-    - None يعني وصولاً شاملاً للجامعة (مدير النظام أو ضابط الجودة المركزي).
-    - set() فارغة تعني عدم وجود وحدة مسندة (حجب افتراضي آمن Fail-Closed).
-    """
-    prof = get_user_role_profile(user)
-    if prof["is_manager"]:
-        return None
-    staff = prof["staff"]
-    if staff is None or not staff.is_approved:
-        return set()
-    unit = staff.academic_unit if staff.academic_unit_id else None
-    if prof["is_qa_officer"]:
-        if unit is None or unit.unit_type_2 == AcademicUnit.UnitType2.UNIVERSITY:
-            return None
-        return get_unit_subtree_ids(unit)
-    if unit is not None:
-        return get_unit_subtree_ids(unit)
-    return set()
-
-
-def get_accessible_programs_qs(user):
-    """إرجاع QuerySet البرامج الأكاديمية المصرح لهذا المستخدم برؤيتها والتعامل معها فقط."""
-    prof = get_user_role_profile(user)
-    if prof["is_manager"]:
-        return AcademicProgram.objects.all()
-
-    staff = prof["staff"]
-    if staff is None or not staff.is_approved:
-        return AcademicProgram.objects.none()
-
-    if prof["is_specifier"]:
-        assigned_ids = list(staff.assigned_programs.values_list("pk", flat=True))
-        if assigned_ids:
-            return AcademicProgram.objects.filter(pk__in=assigned_ids)
-        unit_ids = get_accessible_unit_ids(user)
-        if unit_ids:
-            return AcademicProgram.objects.filter(academic_unit_id_id__in=unit_ids)
-        return AcademicProgram.objects.none()
-
-    if not (prof["is_qa_officer"] or prof["is_reviewer"] or prof["is_instructor"]):
-        return AcademicProgram.objects.none()
-
-    unit_ids = get_accessible_unit_ids(user)
-    if unit_ids is None:
-        return AcademicProgram.objects.all()
-    if unit_ids:
-        return AcademicProgram.objects.filter(academic_unit_id_id__in=unit_ids)
-    return AcademicProgram.objects.none()
-
-
-def get_accessible_specs_qs(user):
-    """إرجاع QuerySet وثائق توصيف البرامج المصرح للمستخدم بالوصول إليها وفق نطاق وحدته."""
-    prof = get_user_role_profile(user)
-    if prof["is_manager"]:
-        return ProgramSpecification.objects.all()
-    return ProgramSpecification.objects.filter(
-        academic_program_id__in=get_accessible_programs_qs(user)
-    )
-
-
-def can_access_program(user, program: AcademicProgram | None) -> bool:
-    if program is None or not user or not getattr(user, "is_authenticated", False):
-        return False
-    prof = get_user_role_profile(user)
-    if prof["is_manager"]:
-        return True
-    return get_accessible_programs_qs(user).filter(pk=program.pk).exists()
-
-
-def can_access_spec(user, spec: ProgramSpecification | None) -> bool:
-    if spec is None or not user or not getattr(user, "is_authenticated", False):
-        return False
-    return can_access_program(user, spec.academic_program_id)
-
-
-def get_unit_role_recipients(spec: ProgramSpecification, target_roles: list[str]) -> list[AcademicStaff]:
-    """استرجاع الأعضاء الأكاديميين المستهدفين بالإشعار ضمن نطاق وحدة/برنامج هذه الوثيقة فقط."""
-    from core.context_processors import resolve_active_university
-
-    program = spec.academic_program_id
-    if program is None:
-        return []
-    # استخراج سلسلة الوحدات الصاعدة للبرنامج (القسم ➔ الكلية ➔ الجامعة)
-    ancestor_unit_ids: set[int] = set()
-    curr = program.academic_unit_id
-    while curr is not None and curr.pk not in ancestor_unit_ids:
-        ancestor_unit_ids.add(curr.pk)
-        curr = curr.parent_unit_id
-
-    root_univ = resolve_active_university()
-    univ_unit_ids: set[int] = {root_univ.pk} if root_univ is not None else set()
-
-    candidates = (
-        AcademicStaff.objects.filter(
-            role__in=target_roles,
-            registration_status=AcademicStaff.RegistrationStatus.APPROVED,
-        )
-        .select_related("academic_unit")
-        .prefetch_related("assigned_programs")
-    )
-    matched: list[AcademicStaff] = []
-    for st in candidates:
-        if st.role == AcademicStaff.Role.QA_DEAN:
-            matched.append(st)
-        elif st.role == AcademicStaff.Role.QA_OFFICER:
-            if (
-                not st.academic_unit_id
-                or st.academic_unit_id in ancestor_unit_ids
-                or st.academic_unit_id in univ_unit_ids
-                or (
-                    st.academic_unit is not None
-                    and st.academic_unit.unit_type_2 == AcademicUnit.UnitType2.UNIVERSITY
-                )
-            ):
-                matched.append(st)
-        elif st.role == AcademicStaff.Role.PROGRAM_SPECIFIER:
-            assigned_ids = {p.pk for p in st.assigned_programs.all()}
-            if program.pk in assigned_ids or (not assigned_ids and st.academic_unit_id in ancestor_unit_ids):
-                matched.append(st)
-        else:
-            if st.academic_unit_id in ancestor_unit_ids:
-                matched.append(st)
-    return matched
-
-
-def can_edit_spec(user, spec: ProgramSpecification) -> bool:
-    """
-    سياسة التعديل الصارمة:
-    - المراجع وضابط الجودة لا يعدّلان محتوى التوصيف إطلاقاً.
-    - الموصّف (أو المدير) يعدّل فقط عندما تكون الوثيقة ضمن نطاق وحدته وفي حالة مسودة أو مُرجَعة للتعديل.
-    """
-    prof = get_user_role_profile(user)
-    if not prof["can_specifier"]:
-        return False
-    if not can_access_spec(user, spec):
-        return False
-    return bool(spec.is_editable_by_author)
 
 
 def resolve_reviewable_target(spec: ProgramSpecification, content_type_id: int, object_id: int):
@@ -503,6 +233,7 @@ def build_reviewable_sections(spec: ProgramSpecification, review_summary: dict |
             "has_negative": note.has_negative_criterion if note else False,
             "has_open_issue": note.has_open_issue if note else False,
             "is_resolved": note.is_resolved if note else False,
+            "resolution_note": (note.resolution_note or "") if note else "",
         }
 
     # 1. الهوية والرسالة ومشروع التخرج

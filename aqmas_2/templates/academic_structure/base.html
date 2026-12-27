@@ -448,8 +448,6 @@
                         <img src="{{ aqmas_ministry_logo_url }}" alt="{{ hdr_country_en|default:'Ministry Logo' }}" class="callig-img">
                     {% elif calligraphy_b64 %}
                         <img src="{{ calligraphy_b64 }}" alt="{{ hdr_country_en|default:'Ministry Logo' }}" class="callig-img">
-                    {% else %}
-                        <img src="{% static 'images/republic_calligraphy.jpg' %}" alt="{{ hdr_country_en|default:'Ministry Logo' }}" class="callig-img">
                     {% endif %}
                     {% if ssot_logo_b64 %}
                         <img src="{{ ssot_logo_b64 }}" {% if aqmas_university_logo_url %}data-logo-url="{{ aqmas_university_logo_url }}"{% endif %} alt="{{ hdr_univ_en|default:'University Logo' }}" class="logo-img">

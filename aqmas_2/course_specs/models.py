@@ -173,29 +173,46 @@ class CourseOutcomes(BaseModel):
         related_name="course_outcomes",
         verbose_name="مخرج البرنامج المرتبط (PILO)",
     )
+    curriculum_map_entry = models.ForeignKey(
+        "academic_structure.CurriculumMap",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="course_outcomes",
+        verbose_name="خريطة المنهج الرسمية المعتمدة",
+    )
     mapping_pilos_with_course = models.ForeignKey(
         "program_specs.MappingPILOsWithCourse",
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
         related_name="course_outcomes",
-        verbose_name="موائمة المقرر مع مخرج البرنامج",
+        verbose_name="موائمة المقرر مع مخرج البرنامج (إرثي)",
     )
 
     @property
     def curriculum_map(self):
-        if not self.pilo_id and not self.mapping_pilos_with_course_id:
+        if (
+            not self.curriculum_map_entry_id
+            and not self.pilo_id
+            and not self.mapping_pilos_with_course_id
+        ):
             return None
 
         class _CmapWrapper:
             def __init__(self, cilo):
-                self.pilo = cilo.pilo
-                self.course = cilo.course_id
-                self.level = (
-                    cilo.mapping_pilos_with_course.level
-                    if cilo.mapping_pilos_with_course
-                    else (cilo.link_type or "I")
-                )
+                if cilo.curriculum_map_entry_id and cilo.curriculum_map_entry:
+                    self.pilo = cilo.curriculum_map_entry.pilo
+                    self.course = cilo.curriculum_map_entry.course
+                    self.level = cilo.curriculum_map_entry.level
+                else:
+                    self.pilo = cilo.pilo
+                    self.course = cilo.course_id
+                    self.level = (
+                        cilo.mapping_pilos_with_course.level
+                        if cilo.mapping_pilos_with_course
+                        else (cilo.link_type or "I")
+                    )
 
             def __bool__(self):
                 return bool(self.pilo)
@@ -204,7 +221,11 @@ class CourseOutcomes(BaseModel):
 
     @property
     def curriculum_map_id(self):
-        return self.mapping_pilos_with_course_id or self.pilo_id
+        return (
+            self.curriculum_map_entry_id
+            or self.mapping_pilos_with_course_id
+            or self.pilo_id
+        )
 
     teaching_strategy_id = models.ManyToManyField(
         TeachingStrategy,

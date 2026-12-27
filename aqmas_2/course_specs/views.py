@@ -3,6 +3,7 @@
 """
 
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, render
 
@@ -18,6 +19,7 @@ from course_specs.models import (
 )
 from core import context_processors as core_ctx
 from core.models import InstitutionProfile
+from core.permissions import can_access_course_spec, get_accessible_courses_qs
 from core.services import calculate_course_cilos_attainment
 
 
@@ -58,10 +60,12 @@ def print_course_specification(request, spec_id=None):
     )
     if spec_id:
         spec = get_object_or_404(spec_qs, pk=spec_id)
+        if not can_access_course_spec(request.user, spec):
+            raise PermissionDenied("غير مصرح لك بالوصول إلى توصيف مقرر خارج نطاق صلاحيتك.")
     else:
-        spec = spec_qs.first()
+        spec = spec_qs.filter(course_id__in=get_accessible_courses_qs(request.user)).first()
         if not spec:
-            raise Http404("لا يوجد توصيف مقرر متاح للطباعة حالياً.")
+            raise Http404("لا يوجد توصيف مقرر متاح للطباعة ضمن نطاق صلاحيتك.")
 
     course = spec.course_id
     offering, program, dept, faculty, univ = _resolve_course_offering_and_hierarchy(course)
@@ -179,8 +183,16 @@ def export_course_specification_docx(request, spec_id=None):
         spec = get_object_or_404(
             CourseSpecification.objects.select_related("course_id"), pk=spec_id
         )
+        if not can_access_course_spec(request.user, spec):
+            raise PermissionDenied("غير مصرح لك بتصدير توصيف مقرر خارج نطاق صلاحيتك.")
     else:
-        spec = CourseSpecification.objects.select_related("course_id").first()
+        spec = (
+            CourseSpecification.objects.select_related("course_id")
+            .filter(course_id__in=get_accessible_courses_qs(request.user))
+            .first()
+        )
+        if not spec:
+            raise Http404("لا يوجد توصيف مقرر متاح للتصدير ضمن نطاق صلاحيتك.")
 
     docx_buffer = generate_course_specification_docx(spec_id=spec.pk if spec else None)
     file_name = "Course_Specification.docx"

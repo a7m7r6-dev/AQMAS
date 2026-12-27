@@ -68,22 +68,22 @@
 
             <div class="aq-field">
                 <label class="aq-label">مدة الدراسة</label>
-                <input type="text" name="study_duration" value="{{ spec.study_duration|default:'' }}" class="aq-input" placeholder="مدة الدراسة...">
+                <input type="text" name="study_duration" value="{{ spec.study_duration|default:'' }}" class="aq-input" dir="auto" placeholder="مدة الدراسة...">
             </div>
 
             <div class="aq-field">
                 <label class="aq-label">لغة التدريس</label>
-                <input type="text" name="language_of_instruction" value="{{ spec.language_of_instruction|default:'' }}" class="aq-input" placeholder="لغة التدريس...">
+                <input type="text" name="language_of_instruction" value="{{ spec.language_of_instruction|default:'' }}" class="aq-input" dir="auto" placeholder="لغة التدريس...">
             </div>
 
             <div class="aq-field">
                 <label class="aq-label">الوحدة الأكاديمية المسؤولة</label>
-                <input type="text" name="responsible_unit" value="{{ spec.responsible_unit|default:'' }}" class="aq-input" placeholder="الوحدة المسؤولة...">
+                <input type="text" name="responsible_unit" value="{{ spec.responsible_unit|default:'' }}" class="aq-input" dir="auto" placeholder="الوحدة المسؤولة...">
             </div>
 
             <div class="aq-field">
                 <label class="aq-label">مكان التنفيذ</label>
-                <input type="text" name="place_implementation" value="{{ spec.place_implementation|default:'' }}" class="aq-input" placeholder="مكان التنفيذ...">
+                <input type="text" name="place_implementation" value="{{ spec.place_implementation|default:'' }}" class="aq-input" dir="auto" placeholder="مكان التنفيذ...">
             </div>
 
             <div class="aq-field">
@@ -91,7 +91,7 @@
                     <span>طبيعة البرنامج</span>
                     <span class="aq-info-tip" tabindex="0" data-tip="تحديد ما إذا كان البرنامج منفرداً ومستقلاً أو مشتركاً بين أقسام أو كليات.">i</span>
                 </label>
-                <input type="text" name="program_type" value="{{ spec.program_type|default:'' }}" class="aq-input" placeholder="طبيعة البرنامج...">
+                <input type="text" name="program_type" value="{{ spec.program_type|default:'' }}" class="aq-input" dir="auto" placeholder="طبيعة البرنامج...">
             </div>
 
             <div class="aq-field">
@@ -101,7 +101,7 @@
 
             <div class="aq-field">
                 <label class="aq-label">الجهات المشاركة</label>
-                <input type="text" name="participators" value="{{ spec.participators|default:'' }}" class="aq-input" placeholder="الجهات المشاركة...">
+                <input type="text" name="participators" value="{{ spec.participators|default:'' }}" class="aq-input" dir="auto" placeholder="الجهات المشاركة...">
             </div>
 
             <div class="aq-field">
@@ -141,7 +141,7 @@
                     <span>رسالة البرنامج <span class="aq-req">*</span></span>
                     <span class="aq-info-tip" tabindex="0" data-tip="فقرة موجزة تبيّن الغاية الأكاديمية للبرنامج والفئة المستهدفة وأثره في المجتمع وسوق العمل.">i</span>
                 </label>
-                <textarea name="mission" class="aq-textarea" rows="3" placeholder="رسالة البرنامج..." required>{{ spec.mission|default:'' }}</textarea>
+                <textarea name="mission" class="aq-textarea" rows="3" dir="auto" placeholder="رسالة البرنامج..." required>{{ spec.mission|default:'' }}</textarea>
             </div>
 
             <div class="aq-field">
@@ -149,7 +149,7 @@
                     <span>مقدمة البرنامج <span class="aq-req">*</span></span>
                     <span class="aq-info-tip" tabindex="0" data-tip="نبذة تعريفية عن أهمية التخصص ومجالاته العلمية وحاجة المجتمع لخريجيه.">i</span>
                 </label>
-                <textarea name="introduction" class="aq-textarea" rows="3" placeholder="مقدمة البرنامج..." required>{{ spec.introduction|default:spec.specification_text|default:'' }}</textarea>
+                <textarea name="introduction" class="aq-textarea" rows="3" dir="auto" placeholder="مقدمة البرنامج..." required>{{ spec.introduction|default:spec.specification_text|default:'' }}</textarea>
             </div>
 
             <div class="aq-field">
@@ -157,7 +157,7 @@
                     <span>شروط القبول والتحويل</span>
                     <span class="aq-info-tip" tabindex="0" data-tip="اكتب كل شرط في سطر مستقل ليظهر مرقّماً في الوثيقة الرسمية.">i</span>
                 </label>
-                <textarea name="admission_qualifications" class="aq-textarea" rows="3" placeholder="شروط القبول...">{{ spec.admission_qualifications|default:'' }}</textarea>
+                <textarea name="admission_qualifications" class="aq-textarea" rows="3" dir="auto" placeholder="شروط القبول...">{{ spec.admission_qualifications|default:'' }}</textarea>
             </div>
 
             <div class="aq-field">
@@ -165,7 +165,7 @@
                     <span>متطلبات التخرج</span>
                     <span class="aq-info-tip" tabindex="0" data-tip="الضوابط والساعات والمقررات اللازمة لنيل الدرجة العلمية، كل بند في سطر.">i</span>
                 </label>
-                <textarea name="graduation_requirements" class="aq-textarea" rows="3" placeholder="متطلبات التخرج...">{{ spec.graduation_requirements|default:'' }}</textarea>
+                <textarea name="graduation_requirements" class="aq-textarea" rows="3" dir="auto" placeholder="متطلبات التخرج...">{{ spec.graduation_requirements|default:'' }}</textarea>
             </div>
 
             <div class="aq-field">
@@ -173,7 +173,7 @@
                     <span>المجالات المهنية للخريجين</span>
                     <span class="aq-info-tip" tabindex="0" data-tip="اكتب كل مجال وظيفي في سطر مستقل بصيغة (المسمى: وصف موجز).">i</span>
                 </label>
-                <textarea name="promising_jobs" class="aq-textarea" rows="3" placeholder="مجالات العمل...">{{ spec.promising_jobs|default:'' }}</textarea>
+                <textarea name="promising_jobs" class="aq-textarea" rows="3" dir="auto" placeholder="مجالات العمل...">{{ spec.promising_jobs|default:'' }}</textarea>
             </div>
 
             <div class="aq-field">
@@ -181,7 +181,7 @@
                     <span>آلية تقييم التدريب الميداني</span>
                     <span class="aq-info-tip" tabindex="0" data-tip="اكتب كل معيار تقييم في سطر مستقل بصيغة (المعيار: التوضيح والدرجة).">i</span>
                 </label>
-                <textarea name="training_assessment" class="aq-textarea" rows="3" placeholder="آلية التقييم...">{{ spec.training_assessment|default:'' }}</textarea>
+                <textarea name="training_assessment" class="aq-textarea" rows="3" dir="auto" placeholder="آلية التقييم...">{{ spec.training_assessment|default:'' }}</textarea>
             </div>
         </div>
     </section>
@@ -195,7 +195,7 @@
             </div>
             <div style="display:flex; align-items:center; gap:8px;">
                 <span id="aq-project-marks-total" class="aq-badge aq-badge-navy">{{ project_total_marks }} / 100</span>
-                <button type="button" id="aq-add-project-item-btn" class="aq-btn aq-btn-outline aq-btn-sm">+ إضافة بند</button>
+                <button type="button" id="aq-add-project-item-btn" class="aq-btn aq-btn-outline aq-btn-sm js-locked-hide">+ إضافة بند</button>
             </div>
         </div>
 
@@ -219,7 +219,7 @@
                             <input type="number" name="proj_item_marks" value="{{ item.marks_distribution|unlocalize }}" min="0" max="100" class="aq-input" style="text-align:center;" placeholder="الدرجة...">
                         </td>
                         <td style="text-align:center;">
-                            <button type="button" class="aq-btn aq-btn-sm aq-btn-danger-ghost js-remove-proj-row">حذف</button>
+                            <button type="button" class="aq-btn aq-btn-sm aq-btn-danger-ghost js-remove-proj-row js-locked-hide">حذف</button>
                         </td>
                     </tr>
                     {% endfor %}
@@ -238,11 +238,9 @@
         <div class="aq-card-head">
             <div class="aq-card-title-row">
                 <h2>4. لجنة إعداد وتطوير التوصيف</h2>
-                <span class="aq-info-tip" tabindex="0" data-tip="حدّد أعضاء لجنة إعداد وثيقة التوصيف أو سجّل عضواً جديداً.">i</span>
+                <span class="aq-info-tip" tabindex="0" data-tip="حدّد أعضاء لجنة إعداد وثيقة التوصيف من الكوادر المعتمدة في النطاق.">i</span>
             </div>
-            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-open-modal="aq-quick-staff-modal">
-                + إضافة عضو
-            </button>
+            <span style="font-size:12px; color:var(--aq-muted);">تُدار قائمة الكوادر الأكاديمية مركزياً من بوابة إدارة النظام والهيكل</span>
         </div>
 
         {% if all_staff_members %}
@@ -261,60 +259,27 @@
         </div>
         {% else %}
         <div class="aq-empty-state" style="margin-bottom:14px; padding:16px;">
-            لا يوجد أعضاء مسجلون في القائمة حالياً.
+            لا يوجد أعضاء مسجلون في القائمة حالياً؛ يمكن لمدير النظام إضافتهم من بوابة إدارة النظام.
         </div>
         {% endif %}
 
-        <div class="aq-field">
-            <label class="aq-label">جهة الإعداد</label>
-            <input type="text" name="prepared_by" value="{{ spec.prepared_by|default:'' }}" class="aq-input" placeholder="جهة الإعداد...">
+        {% if not spec.preparation_team.exists and spec.prepared_by %}
+        <div style="padding:8px 12px; border-radius:8px; background:#f8fafc; border:1px solid var(--aq-border); font-size:12.5px; color:var(--aq-muted);">
+            <strong>جهة الإعداد المسجلة سابقاً:</strong> {{ spec.prepared_by|linebreaksbr }}
         </div>
+        {% endif %}
     </section>
 
     <div class="aq-step-footer-nav">
         <a href="{% url 'program_specs:dashboard' %}" class="aq-btn aq-btn-outline">&rarr; الرئيسية</a>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            {% if spec_editable %}
             <button type="submit" name="go_next" value="0" formnovalidate class="aq-btn aq-btn-outline">حفظ</button>
             <button type="submit" name="go_next" value="1" class="aq-btn aq-btn-primary">حفظ والمتابعة &larr;</button>
+            {% else %}
+            <a href="{% url 'program_specs:wizard_step' spec.pk 2 %}" class="aq-btn aq-btn-primary">المرحلة التالية: البنية التأسيسية &larr;</a>
+            {% endif %}
         </div>
     </div>
 </form>
-
-<!-- نافذة تسجيل عضو لجنة جديد -->
-<div id="aq-quick-staff-modal" class="aq-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="aq-staff-modal-title">
-    <div class="aq-modal" style="max-width:560px;">
-        <div class="aq-modal-head">
-            <h2 id="aq-staff-modal-title">إضافة عضو لجنة إعداد</h2>
-            <button type="button" class="aq-modal-close" data-close-modal aria-label="إغلاق">×</button>
-        </div>
-        <div class="aq-modal-body">
-            <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 1 %}">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="quick_add_staff">
-                <div class="aq-grid-2">
-                    <div class="aq-field">
-                        <label class="aq-label">الاسم الكامل <span class="aq-req">*</span></label>
-                        <input type="text" name="staff_full_name" class="aq-input" placeholder="الاسم الكامل..." required>
-                    </div>
-                    <div class="aq-field">
-                        <label class="aq-label">الرتبة العلمية</label>
-                        <input type="text" name="staff_academic_rank" class="aq-input" placeholder="الرتبة العلمية...">
-                    </div>
-                    <div class="aq-field">
-                        <label class="aq-label">المؤهل العلمي</label>
-                        <input type="text" name="staff_qualification" class="aq-input" placeholder="المؤهل العلمي...">
-                    </div>
-                    <div class="aq-field">
-                        <label class="aq-label">التخصص الدقيق</label>
-                        <input type="text" name="staff_specialization" class="aq-input" placeholder="التخصص الدقيق...">
-                    </div>
-                </div>
-                <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px; padding-top:12px; border-top:1px solid var(--aq-border);">
-                    <button type="button" class="aq-btn aq-btn-outline" data-close-modal>إلغاء</button>
-                    <button type="submit" class="aq-btn aq-btn-success">حفظ وإدراج في اللجنة</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
 {% endblock %}

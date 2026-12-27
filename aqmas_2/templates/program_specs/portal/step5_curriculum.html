@@ -268,6 +268,55 @@
     {% endif %}
 </section>
 
+{% if spec_editable and shared_catalog_courses %}
+<details class="aq-card" style="border-right:4px solid var(--aq-gold-500);">
+    <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:10px; font-weight:800; color:var(--aq-navy-900);">
+        <span>استيراد مقرر مشترك معتمد من كتالوج الجامعة أو نفس الكلية ({{ shared_catalog_courses|length }})</span>
+        <span class="aq-badge aq-badge-gold">متاح للاستيراد +</span>
+    </summary>
+    <form method="post" action="{% url 'program_specs:wizard_step' spec.pk 5 %}" class="aq-form-panel" style="margin-top:14px; margin-bottom:0;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="import_shared_course">
+        <input type="hidden" name="subtab" value="courses">
+        <div class="aq-grid-3">
+            <div class="aq-field" style="grid-column:span 2;">
+                <label class="aq-label">المقرر المشترك المعتمد <span class="aq-req">*</span></label>
+                <select name="shared_course_id" class="aq-select" required>
+                    <option value="">— اختر مقرراً مشتركاً (على مستوى الجامعة أو الكلية) —</option>
+                    {% for sc in shared_catalog_courses %}
+                    <option value="{{ sc.pk }}">
+                        {{ sc.course_code }} — {{ sc.arabic_name|default:sc.english_name }} ({{ sc.credit_hours|floatformat:"-2" }} س.م{% if sc.owning_unit %} · {{ sc.owning_unit.arabic_name }}{% endif %})
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">المجال العلمي في التوصيف</label>
+                <select name="domain_id" class="aq-select">
+                    <option value="">— افتراضي —</option>
+                    {% for dom in spec_domains %}
+                    <option value="{{ dom.pk }}">{{ dom.theme_code }} — {{ dom.domain_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">المستوى (1–6)</label>
+                <input type="number" name="level_number" value="1" min="1" max="6" class="aq-input" dir="ltr">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">الفصل (1–2)</label>
+                <input type="number" name="semester_number" value="1" min="1" max="2" class="aq-input" dir="ltr">
+            </div>
+            <div class="aq-field">
+                <label class="aq-label">الترتيب ضمن المجال</label>
+                <input type="number" name="order_in_domain" value="1" min="1" max="9" class="aq-input" dir="ltr">
+            </div>
+        </div>
+        <button type="submit" class="aq-btn aq-btn-gold aq-btn-sm" style="margin-top:8px;">استيراد المقرر إلى خطة البرنامج +</button>
+    </form>
+</details>
+{% endif %}
+
 {% elif subtab == 'plan' %}
 <!-- تبويب 2: توزيع المقررات المشتقة على الخطة الدراسية والساعات (بدون حقول توصيف المقرر) -->
 <section class="aq-card">

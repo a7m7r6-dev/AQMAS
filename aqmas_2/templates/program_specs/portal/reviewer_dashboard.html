@@ -11,8 +11,52 @@
             <span class="aq-stat-chip">السجل السابق: <strong>{{ stats.history_count }}</strong></span>
         </div>
     </div>
-    <span class="aq-badge aq-badge-navy">وضع المراجعة (للقراءة فقط)</span>
+    <span style="font-size:12.5px; color:var(--aq-muted); font-weight:600;">وضع المراجعة (للقراءة فقط)</span>
 </div>
+
+<section class="aq-card" style="padding:10px 14px; margin-bottom:12px;">
+    <form method="get" action="" style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+        {% if faculties %}
+        <div class="aq-field" style="min-width:155px; flex:1; margin:0;">
+            <label class="aq-label">الكلية</label>
+            <select name="faculty" class="aq-select">
+                <option value="">جميع الكليات</option>
+                {% for f in faculties %}
+                <option value="{{ f.pk }}" {% if filters.faculty == f.pk|stringformat:"s" %}selected{% endif %}>{{ f.arabic_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+        {% if departments %}
+        <div class="aq-field" style="min-width:155px; flex:1; margin:0;">
+            <label class="aq-label">القسم</label>
+            <select name="department" class="aq-select">
+                <option value="">جميع الأقسام</option>
+                {% for d in departments %}
+                <option value="{{ d.pk }}" {% if filters.department == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.arabic_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+        <div class="aq-field" style="min-width:145px; flex:1; margin:0;">
+            <label class="aq-label">الحالة</label>
+            <select name="status" class="aq-select">
+                <option value="">جميع الحالات</option>
+                {% for val, lbl in status_choices %}
+                <option value="{{ val }}" {% if filters.status == val %}selected{% endif %}>{{ lbl }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="aq-field" style="min-width:165px; flex:1.2; margin:0;">
+            <label class="aq-label">بحث</label>
+            <input type="text" name="q" value="{{ filters.q|default:'' }}" class="aq-input" placeholder="رمز أو اسم البرنامج...">
+        </div>
+        <div style="display:flex; gap:6px;">
+            <button type="submit" class="aq-btn aq-btn-primary aq-btn-sm">تصفية</button>
+            <a href="{% url 'program_specs:reviewer_dashboard' %}" class="aq-btn aq-btn-outline aq-btn-sm">إعادة ضبط</a>
+        </div>
+    </form>
+</section>
 
 <section class="aq-card">
     <div class="aq-card-head">
@@ -66,7 +110,7 @@
         {% endfor %}
     </div>
     {% else %}
-    <div class="aq-empty-state" style="padding:32px 16px;">
+    <div style="font-size:13px; color:var(--aq-muted); padding:4px 2px;">
         لا توجد وثائق توصيف بانتظار المراجعة حالياً.
     </div>
     {% endif %}
@@ -86,7 +130,7 @@
                     <th style="width:90px;">الإصدار</th>
                     <th style="width:170px;">الحالة الحالية</th>
                     <th style="width:140px;">الملاحظات</th>
-                    <th style="width:130px;">إجراء</th>
+                    <th style="width:235px;">إجراء</th>
                 </tr>
             </thead>
             <tbody>
@@ -105,11 +149,11 @@
                     <td style="text-align:center;">
                         <span class="aq-badge aq-badge-navy">{{ item.review.total_evaluated }} تقييم</span>
                     </td>
-                    <td style="text-align:center;">
-                        <div style="display:flex; gap:5px; justify-content:center; flex-wrap:wrap;">
+                    <td style="text-align:center; white-space:nowrap;">
+                        <div style="display:inline-flex; gap:6px; justify-content:center; align-items:center;">
                             <a href="{% url 'program_specs:reviewer_spec_detail' item.spec.pk %}" class="aq-btn aq-btn-outline aq-btn-sm">عرض المراجعة</a>
                             {% if item.spec.status == 'approved' %}
-                            <a href="{% url 'academic_structure:program_setup' item.program.pk %}" class="aq-btn aq-btn-success aq-btn-sm">السجل المعتمد</a>
+                            <a href="{% url 'academic_structure:program_setup' item.program.pk %}" class="aq-btn aq-btn-soft aq-btn-sm">السجل المعتمد</a>
                             {% endif %}
                         </div>
                     </td>
@@ -120,4 +164,5 @@
     </div>
 </section>
 {% endif %}
+{% include "core/_pagination.html" %}
 {% endblock %}

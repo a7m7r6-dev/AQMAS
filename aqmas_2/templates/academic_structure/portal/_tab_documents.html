@@ -1,20 +1,16 @@
 <!-- التبويب 4: مركز الوثائق الرسمية المعتمدة (CAQA AR/EN/PDF/DOCX + الملاحق 1–19 + بطاقة المخرجات) -->
 
 {% if approved_spec %}
-<section class="aq-card" style="background:var(--aq-emerald-50); border:1.5px solid #6ee7b7;">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap;">
+<section class="aq-card" style="background:var(--aq-emerald-50); border:1.5px solid #6ee7b7; padding:12px 16px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
         <div>
-            <span class="aq-badge aq-badge-success" style="margin-bottom:6px;">وثائق رسمية معتمدة — الإصدار v{{ approved_spec.version_number }}</span>
-            <h2 style="margin:0 0 4px; color:#065f46;">مركز الوثائق الرسمية المعتمدة لبرنامج {{ program.program_name }}</h2>
-            <p style="margin:0; font-size:13.5px; color:#065f46;">
+            <span class="aq-badge aq-badge-success">وثائق رسمية معتمدة — الإصدار v{{ approved_spec.version_number }}</span>
+            <span style="margin-right:8px; font-size:13px; color:#065f46;">
                 تاريخ الاعتماد: <strong>{{ approved_spec.last_approval_date|date:"Y-m-d"|default:"—" }}</strong> ·
                 العام الجامعي: <strong>{{ approved_spec.academic_year|default:"—" }}</strong> ·
-                المُعتمِد النهائي: <strong>{{ signatories.approver_name }}</strong>
-            </p>
+                المُعتمِد: <strong>{{ signatories.approver_name }}</strong>
+            </span>
         </div>
-        <a href="{% url 'academic_structure:print_academic_program' program.pk %}" target="_blank" class="aq-btn aq-btn-primary">
-            معاينة بطاقة المخرجات والخطة الرسمية
-        </a>
     </div>
 </section>
 
@@ -23,11 +19,8 @@
     <div class="aq-card-head">
         <div>
             <h2>1. وثيقة توصيف البرنامج الرسمية المعتمدة (CAQA T3)</h2>
-            <p>نسخ رسمية معتمدة جاهزة للمعاينة والطباعة والتصدير بصيغتي PDF و Word</p>
+            <p style="margin:2px 0 0; font-size:12.5px; color:var(--aq-muted);">نسخ رسمية معتمدة جاهزة للمعاينة والطباعة والتصدير بصيغتي PDF و Word</p>
         </div>
-        <a href="{% url 'print_program_specification' approved_spec.pk %}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">
-            التقرير الشامل للمواءمات (HTML)
-        </a>
     </div>
 
     <div class="aq-grid-4">
@@ -72,45 +65,53 @@
             <h2>2. الملاحق المرجعية المعتمدة للبرنامج ({{ annexes_list|length }})</h2>
             <p>معاينة أو تصدير كل ملحق بصيغة Word بشكل مستقل، أو تحميل الملف الموحد والحزمة الكاملة (ZIP)</p>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <a href="{% url 'print_program_annexes' approved_spec.pk %}?annex=all" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">معاينة الكل</a>
             <a href="{% url 'export_program_annexes' approved_spec.pk %}" class="aq-btn aq-btn-primary aq-btn-sm">تصدير موحد (DOCX)</a>
-            <a href="{% url 'export_program_annexes_zip' approved_spec.pk %}" class="aq-btn aq-btn-gold aq-btn-sm">حزمة منفصلة (ZIP)</a>
+            <a href="{% url 'export_program_annexes_zip' approved_spec.pk %}" class="aq-btn aq-btn-outline aq-btn-sm">حزمة منفصلة (ZIP)</a>
         </div>
     </div>
 
-    <div class="aq-matrix-wrap">
-        <table class="aq-matrix-table">
-            <thead>
-                <tr>
-                    <th style="width:58px;">م</th>
-                    <th style="text-align:right;">عنوان الملحق الرسمي</th>
-                    <th style="width:95px;">الاتجاه</th>
-                    <th style="width:185px;">الإجراءات</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for anx in annexes_list %}
-                <tr>
-                    <td style="text-align:center;"><span class="aq-code-tag">{{ anx.index_num }}</span></td>
-                    <td>
-                        <div style="font-weight:700; color:var(--aq-navy-900);">{{ anx.title_ar }}</div>
-                        <div style="font-size:12px; color:var(--aq-muted);" dir="ltr">{{ anx.title_en }}</div>
-                    </td>
-                    <td style="text-align:center;">
-                        <span class="aq-badge aq-badge-navy">{% if anx.is_landscape %}أفقي{% else %}عمودي{% endif %}</span>
-                    </td>
-                    <td style="text-align:center;">
-                        <div style="display:inline-flex; gap:6px;">
-                            <a href="{{ anx.preview_url }}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">معاينة</a>
-                            <a href="{{ anx.docx_url }}" class="aq-btn aq-btn-primary aq-btn-sm">DOCX</a>
-                        </div>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
+    <details class="aq-qa-accordion">
+        <summary>
+            <span>عرض قائمة الملاحق الفردية ({{ annexes_list|length }} ملحقاً)</span>
+            <span class="aq-badge aq-badge-navy">معاينة / DOCX</span>
+        </summary>
+        <div class="aq-qa-accordion-body">
+            <div class="aq-matrix-wrap">
+                <table class="aq-matrix-table">
+                    <thead>
+                        <tr>
+                            <th style="width:58px;">م</th>
+                            <th style="text-align:right;">عنوان الملحق الرسمي</th>
+                            <th style="width:95px;">الاتجاه</th>
+                            <th style="width:185px;">الإجراءات</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for anx in annexes_list %}
+                        <tr>
+                            <td style="text-align:center;"><span class="aq-code-tag">{{ anx.index_num }}</span></td>
+                            <td>
+                                <div style="font-weight:700; color:var(--aq-navy-900);">{{ anx.title_ar }}</div>
+                                <div style="font-size:12px; color:var(--aq-muted);" dir="ltr">{{ anx.title_en }}</div>
+                            </td>
+                            <td style="text-align:center;">
+                                <span class="aq-badge aq-badge-navy">{% if anx.is_landscape %}أفقي{% else %}عمودي{% endif %}</span>
+                            </td>
+                            <td style="text-align:center;">
+                                <div style="display:inline-flex; gap:6px;">
+                                    <a href="{{ anx.preview_url }}" target="_blank" class="aq-btn aq-btn-outline aq-btn-sm">معاينة</a>
+                                    <a href="{{ anx.docx_url }}" class="aq-btn aq-btn-soft aq-btn-sm">DOCX</a>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </details>
 </section>
 {% else %}
 <section class="aq-card" style="text-align:center; padding:42px 24px; border:1.5px solid #fcd34d; background:var(--aq-gold-50);">

@@ -39,14 +39,9 @@
 
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
         {% if not aq_role.is_reviewer or aq_role.is_manager %}
-        <a href="{% url 'assessments:exam_spec_create' %}" class="aq-btn aq-btn-primary">
+        <a href="{% url 'assessments:exam_spec_create' %}" class="aq-btn aq-btn-primary aq-btn-sm">
             + إضافة نموذج تقييم
         </a>
-        {% endif %}
-        {% if aq_role.is_manager %}
-        <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-open-modal="aq-assign-instructor-modal">
-            + إضافة مدرس للمقرر
-        </button>
         {% endif %}
     </div>
 </div>
@@ -106,6 +101,11 @@
                     <span class="aq-badge aq-badge-warning">بانتظار اعتماد التوصيف</span>
                     {% endif %}
                     <span class="aq-badge aq-badge-navy">{{ card.exams_count }} نموذج</span>
+                    {% if not aq_role.is_reviewer or aq_role.is_manager %}
+                    <a href="{% url 'assessments:exam_spec_create' %}?course={{ card.course.pk }}" class="aq-btn aq-btn-soft aq-btn-sm">
+                        + نموذج للمقرر
+                    </a>
+                    {% endif %}
                 </div>
             </div>
 
@@ -259,43 +259,23 @@
             </div>
             {% endif %}
         </div>
-
-        <div class="aq-prog-actions" style="margin-top:14px; justify-content:flex-end;">
-            <a href="{% url 'assessments:exam_spec_create' %}?course={{ card.course.pk }}" class="aq-btn aq-btn-success aq-btn-sm">
-                + إضافة نموذج تقييم للمقرر &larr;
-            </a>
-        </div>
     </article>
     {% endfor %}
 </div>
 {% else %}
-<section class="aq-card aq-empty-state" style="padding:48px 24px;">
-    <h2 style="font-size:18px; margin-bottom:8px;">لا توجد مقررات مسندة أو نماذج تقييم حالياً</h2>
-    {% if aq_role.is_manager %}
-    <p style="margin:0 0 18px; color:var(--aq-muted);">يمكنك إسناد أستاذ لمقرر معتمد في العام الدراسي أو إنشاء نموذج تقييم جديد.</p>
-    <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
-        <button type="button" class="aq-btn aq-btn-primary" data-open-modal="aq-assign-instructor-modal">+ إضافة مدرس للمقرر</button>
-    </div>
-    {% else %}
-    <p style="margin:0; color:var(--aq-muted);">يرجى التواصل مع مدير النظام لإسناد المقررات الدراسية إليك في العام الدراسي الحالي.</p>
-    {% endif %}
-</section>
+<div class="aq-alert aq-alert-info" style="margin-bottom:12px;">
+    لا توجد مقررات مسندة أو نماذج تقييم حالياً.{% if not aq_role.is_manager %} يرجى التواصل مع مدير النظام لإسناد المقررات الدراسية إليك.{% endif %}
+</div>
 {% endif %}
 
-<div style="display:flex; justify-content:center; margin-top:18px;">
-    <a href="{% url 'assessments:exam_spec_create' %}" class="aq-btn aq-btn-primary">
-        + إضافة نموذج تقييم
-    </a>
-</div>
-
 {% if aq_role.is_manager %}
-<section class="aq-card" style="margin-top:22px;">
+<section class="aq-card">
     <div class="aq-card-head">
         <div class="aq-card-title-row">
-            <h2>إضافة وتعيين مدرسي المقررات في الأعوام الدراسية (صلاحية المدير)</h2>
+            <h2>إسناد مدرسي المقررات في الأعوام الدراسية</h2>
             <span class="aq-info-tip" tabindex="0" data-tip="يحدد المدير هنا مدرس كل مقرر لكل عام دراسي لتظهر له مقرراته ونماذجه تلقائياً في بوابته.">i</span>
         </div>
-        <button type="button" class="aq-btn aq-btn-primary aq-btn-sm" data-open-modal="aq-assign-instructor-modal">
+        <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-open-modal="aq-assign-instructor-modal">
             + إضافة مدرس للمقرر
         </button>
     </div>

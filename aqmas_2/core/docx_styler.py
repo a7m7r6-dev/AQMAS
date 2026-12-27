@@ -132,7 +132,7 @@ def apply_header_row_style(row, fill_hex="1E3A8A", font_size=9.5):
         )
 
 
-def _resolve_picture_source(file_field, fallback_path: Path):
+def _resolve_picture_source(file_field, fallback_path: Path | None):
     """استرجاع مصدر الصورة (مسار ملف أو دفق بايتات) من حقل SSOT أولاً ثم الملف الافتراضي."""
     if file_field:
         try:
@@ -151,7 +151,7 @@ def _resolve_picture_source(file_field, fallback_path: Path):
                 return io.BytesIO(raw)
         except Exception:
             pass
-    if fallback_path.is_file():
+    if fallback_path and fallback_path.is_file():
         return str(fallback_path)
     return None
 
@@ -276,9 +276,10 @@ def add_document_header(
     p_c.paragraph_format.space_after = Pt(2)
 
     static_imgs = Path(settings.BASE_DIR) / "static" / "images"
+    callig_fallback = None if (inst and inst.pk) else (static_imgs / "republic_calligraphy.jpg")
     callig_src = _resolve_picture_source(
         inst.ministry_logo if inst else None,
-        static_imgs / "republic_calligraphy.jpg",
+        callig_fallback,
     )
     logo_src = _resolve_picture_source(
         inst.university_logo if inst else None,
@@ -293,10 +294,15 @@ def add_document_header(
 
     if logo_src is not None:
         try:
-            p_logo = center_cell.add_paragraph()
-            p_logo.alignment = WD_ALIGN_PARAGRAPH.CENTER
-            p_logo.paragraph_format.space_before = Pt(2)
-            p_logo.paragraph_format.space_after = Pt(0)
+            if callig_src is not None:
+                p_logo = center_cell.add_paragraph()
+                p_logo.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                p_logo.paragraph_format.space_before = Pt(2)
+                p_logo.paragraph_format.space_after = Pt(0)
+            else:
+                p_logo = p_c
+                p_logo.paragraph_format.space_before = Pt(0)
+                p_logo.paragraph_format.space_after = Pt(0)
             p_logo.add_run().add_picture(logo_src, height=Inches(0.75))
         except Exception:
             pass

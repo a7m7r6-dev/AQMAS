@@ -8,16 +8,20 @@ from urllib.parse import parse_qs
 from django import forms
 from django.contrib import admin, messages
 from django.contrib.admin.widgets import FilteredSelectMultiple
+from django.db import transaction
 from django.urls import reverse
 from django.utils.html import format_html
 
+from core.academic_domain import ApprovalStatus
 from core.admin import BaseModelAdmin
+from core.models import AcademicStaff, WorkflowAuditLog, WorkflowNotification
+from core.permissions import can_access_spec, get_unit_role_recipients, get_user_role_profile
 from core.services import (
     approve_and_promote_program_specification,
-    audit_program_validation_gates,
     validate_program_specification,
 )
 from program_specs.services.alignment_helpers import normalize_coverage_code
+from program_specs.services.workflow_permissions import get_spec_review_summary
 
 from .models import (
     Course as RefCourse,
@@ -103,7 +107,61 @@ class _RefCourseChoiceField(forms.ModelMultipleChoiceField):
         return f"[{ref_title}] — {obj.course_name} ({total_h} ساعة | {obj.get_courses_types_display()})"
 
 
-class _SpecScopedAdminMixin(BaseModelAdmin):
+LOCKED_SPEC_STATUSES = {
+    ApprovalStatus.SUBMITTED_TO_HOD,
+    ApprovalStatus.UNDER_REVIEW,
+    ApprovalStatus.SUBMITTED_TO_QA_OFFICER,
+    ApprovalStatus.SUBMITTED_TO_QA_DEAN,
+    ApprovalStatus.APPROVED,
+    ApprovalStatus.ARCHIVED,
+}
+
+
+class ImmutableSpecWorkflowAdminMixin(BaseModelAdmin):
+    """منع تعديل أو حذف أو إضافة سجلات لوثيقة توصيف مقفلة (قيد المراجعة أو معتمدة أو مؤرشفة) عبر Django Admin."""
+
+    spec_fk_field = "program_specification_id"
+
+    def _extract_spec_from_obj(self, request, obj=None) -> ProgramSpecification | None:
+        if isinstance(obj, ProgramSpecification):
+            return obj
+        if obj is not None:
+            for attr in ("program_specification", "program_specification_id"):
+                val = getattr(obj, attr, None)
+                if isinstance(val, ProgramSpecification):
+                    return val
+            courses_linking = getattr(obj, "courses_linking_id", None)
+            if courses_linking is not None:
+                return getattr(courses_linking, "program_specification_id", None)
+            ref_prog = getattr(obj, "reference_program_id", None)
+            if ref_prog is not None:
+                return getattr(ref_prog, "program_specification_id", None)
+        req_spec_id = _extract_spec_id_from_request(request)
+        if req_spec_id:
+            return ProgramSpecification.objects.filter(pk=req_spec_id).first()
+        return None
+
+    def _is_spec_locked(self, request, obj=None) -> bool:
+        spec = self._extract_spec_from_obj(request, obj)
+        return bool(spec and spec.status in LOCKED_SPEC_STATUSES)
+
+    def has_add_permission(self, request):
+        if self.model is not ProgramSpecification and self._is_spec_locked(request, None):
+            return False
+        return super().has_add_permission(request)
+
+    def has_change_permission(self, request, obj=None):
+        if obj is not None and self._is_spec_locked(request, obj):
+            return False
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and self._is_spec_locked(request, obj):
+            return False
+        return super().has_delete_permission(request, obj)
+
+
+class _SpecScopedAdminMixin(ImmutableSpecWorkflowAdminMixin):
     spec_fk_field = "program_specification_id"
 
     def _resolve_spec(self, request, obj=None) -> ProgramSpecification | None:
@@ -195,56 +253,88 @@ class _SpecScopedAdminMixin(BaseModelAdmin):
 # ==============================================================================
 
 
-class ProjectAssessmentItemInline(admin.TabularInline):
+class _SpecLockedTabularInline(admin.TabularInline):
+    """تجميد الجداول المضمنة تلقائياً متى ما كانت وثيقة التوصيف قيد المراجعة أو معتمدة أو مؤرشفة."""
+
+    def _parent_spec(self, obj) -> ProgramSpecification | None:
+        if obj is None:
+            return None
+        if isinstance(obj, ProgramSpecification):
+            return obj
+        return getattr(obj, "program_specification_id", None) or getattr(
+            obj, "program_specification", None
+        )
+
+    def _is_parent_locked(self, obj) -> bool:
+        spec = self._parent_spec(obj)
+        return bool(spec and spec.status in LOCKED_SPEC_STATUSES)
+
+    def has_add_permission(self, request, obj=None):
+        if self._is_parent_locked(obj):
+            return False
+        return super().has_add_permission(request, obj)
+
+    def has_change_permission(self, request, obj=None):
+        if self._is_parent_locked(obj):
+            return False
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        if self._is_parent_locked(obj):
+            return False
+        return super().has_delete_permission(request, obj)
+
+
+class ProjectAssessmentItemInline(_SpecLockedTabularInline):
     model = ProjectAssessmentItem
     extra = 0
     fields = ("display_order", "item_title", "marks_distribution")
 
 
-class SpecDomainInline(admin.TabularInline):
+class SpecDomainInline(_SpecLockedTabularInline):
     model = SpecDomain
     extra = 0
     fields = ("theme_code", "domain_name", "order")
 
 
-class SpecTeachingStrategyInline(admin.TabularInline):
+class SpecTeachingStrategyInline(_SpecLockedTabularInline):
     model = SpecTeachingStrategy
     extra = 0
     fields = ("order", "strategy_name", "description")
 
 
-class SpecAssessmentStrategyInline(admin.TabularInline):
+class SpecAssessmentStrategyInline(_SpecLockedTabularInline):
     model = SpecAssessmentStrategy
     extra = 0
     fields = ("order", "strategy_name", "description")
 
 
-class ReferenceProgramInline(admin.TabularInline):
+class ReferenceProgramInline(_SpecLockedTabularInline):
     model = ReferenceProgram
     extra = 0
     show_change_link = True
     fields = ("reference_type", "university_name", "program_name", "country", "program_accrediting_body", "url")
 
 
-class ReferenceObjectiveInline(admin.TabularInline):
+class ReferenceObjectiveInline(_SpecLockedTabularInline):
     model = ReferenceObjective
     extra = 1
     fields = ("objective_order", "objective_text")
 
 
-class LearningOutcomesInline(admin.TabularInline):
+class LearningOutcomesInline(_SpecLockedTabularInline):
     model = LearningOutcomes
     extra = 1
     fields = ("outcome_code", "pilos_type", "outcome_text")
 
 
-class ReferenceCourseInline(admin.TabularInline):
+class ReferenceCourseInline(_SpecLockedTabularInline):
     model = RefCourse
     extra = 1
     fields = ("course_name", "courses_types", "theory_hours", "practical_hours", "training_hours")
 
 
-class ObjectivesLinkingInline(admin.TabularInline):
+class ObjectivesLinkingInline(_SpecLockedTabularInline):
     model = ObjectivesLinkingMapping
     fk_name = "program_specification_id"
     extra = 0
@@ -252,7 +342,7 @@ class ObjectivesLinkingInline(admin.TabularInline):
     fields = ("objective_code", "final_objective_version")
 
 
-class LearningOutcomesLinkingInline(admin.TabularInline):
+class LearningOutcomesLinkingInline(_SpecLockedTabularInline):
     model = LearningOutcomesLinkingMapping
     fk_name = "program_specification_id"
     extra = 0
@@ -260,7 +350,7 @@ class LearningOutcomesLinkingInline(admin.TabularInline):
     fields = ("plo_code", "pilos_type", "final_version")
 
 
-class GraduateSpecificationInline(admin.TabularInline):
+class GraduateSpecificationInline(_SpecLockedTabularInline):
     model = GraduateSpecification
     fk_name = "program_specification_id"
     extra = 0
@@ -268,7 +358,7 @@ class GraduateSpecificationInline(admin.TabularInline):
     fields = ("attribute_code", "title", "description")
 
 
-class CoursesLinkingInline(admin.TabularInline):
+class CoursesLinkingInline(_SpecLockedTabularInline):
     model = CoursesLinking
     fk_name = "program_specification_id"
     extra = 0
@@ -276,7 +366,7 @@ class CoursesLinkingInline(admin.TabularInline):
     fields = ("course_code", "final_course_name", "domain_id", "level_number", "semester_number", "credit_hours")
 
 
-class CourseLinkingCurriculumInline(admin.TabularInline):
+class CourseLinkingCurriculumInline(_SpecLockedTabularInline):
     model = MappingPILOsWithCourse
     fk_name = "courses_linking_id"
     extra = 1
@@ -289,7 +379,7 @@ class CourseLinkingCurriculumInline(admin.TabularInline):
 
 
 @admin.register(ProgramSpecification)
-class ProgramSpecificationAdmin(BaseModelAdmin):
+class ProgramSpecificationAdmin(ImmutableSpecWorkflowAdminMixin):
     list_display = (
         "academic_program_id",
         "version_number",
@@ -297,11 +387,11 @@ class ProgramSpecificationAdmin(BaseModelAdmin):
         "status",
         "is_active",
         "computed_credits_badge",
-        "gates_summary_badge",
         "portal_links",
     )
     list_filter = ("status", "is_active", "degree_type", "study_system", "academic_program_id")
     search_fields = ("academic_program_id__program_name", "academic_program_id__program_code", "mission")
+    readonly_fields = ("status", "is_active", "last_approval_date", "created", "updated")
     filter_horizontal = ("preparation_team",)
     inlines = [
         ProjectAssessmentItemInline,
@@ -316,22 +406,15 @@ class ProgramSpecificationAdmin(BaseModelAdmin):
     ]
     actions = ["action_approve_versions"]
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related(
+            "academic_program_id",
+            "academic_program_id__academic_unit_id",
+        )
+
     @admin.display(description="الساعات المعتمدة")
     def computed_credits_badge(self, obj):
         return f"{obj.compute_total_credit_hours():g} س.م"
-
-    @admin.display(description="بوابات الجودة")
-    def gates_summary_badge(self, obj):
-        audit = audit_program_validation_gates(obj)
-        s = audit["summary"]
-        color = "#15803d" if s["is_all_passed"] else "#b45309"
-        return format_html(
-            '<strong style="color:{};">{}/{} ({}%)</strong>',
-            color,
-            s["passed_count"],
-            s["total_gates"],
-            s["completion_percent"],
-        )
 
     @admin.display(description="المعالج والمراجعة والاعتماد")
     def portal_links(self, obj):
@@ -350,10 +433,32 @@ class ProgramSpecificationAdmin(BaseModelAdmin):
             caqa,
         )
 
-    @admin.action(description="اعتماد الإصدارات المحددة وترحيل بياناتها تلقائياً إلى academic_structure")
+    @admin.action(description="اعتماد الإصدارات المحالة لضابط الجودة وترحيلها إلى academic_structure")
     def action_approve_versions(self, request, queryset):
+        role_prof = get_user_role_profile(request.user)
         ok_cnt = 0
-        for spec in queryset:
+        for spec in queryset.select_related(
+            "academic_program_id",
+            "academic_program_id__academic_unit_id",
+            "academic_program_id__academic_unit_id__parent_unit_id",
+        ):
+            if not (request.user.is_superuser or (role_prof["can_qa"] and can_access_spec(request.user, spec))):
+                self.message_user(
+                    request,
+                    f"غير مصرح لك باعتماد ({spec}) من هذه الصلاحية.",
+                    level=messages.ERROR,
+                )
+                continue
+            if spec.status not in (
+                ApprovalStatus.SUBMITTED_TO_QA_OFFICER,
+                ApprovalStatus.SUBMITTED_TO_QA_DEAN,
+            ):
+                self.message_user(
+                    request,
+                    f"تعذر اعتماد ({spec}): يجب أن يكون الإصدار محالاً لضابط الجودة أو عميد الجودة أولاً.",
+                    level=messages.ERROR,
+                )
+                continue
             errs = validate_program_specification(spec)
             if errs:
                 self.message_user(
@@ -361,9 +466,53 @@ class ProgramSpecificationAdmin(BaseModelAdmin):
                     f"تعذر اعتماد ({spec}): {' ؛ '.join(errs[:2])}",
                     level=messages.ERROR,
                 )
-            else:
-                approve_and_promote_program_specification(spec, actor_user=request.user)
-                ok_cnt += 1
+                continue
+            rev_summary = get_spec_review_summary(spec)
+            if not rev_summary["can_approve_review_to_qa"]:
+                self.message_user(
+                    request,
+                    f"تعذر اعتماد ({spec}): توجد ({rev_summary['open_negative_count']}) ملاحظات مراجعة سلبية مفتوحة.",
+                    level=messages.ERROR,
+                )
+                continue
+
+            prev_status = spec.status
+            with transaction.atomic():
+                stats = approve_and_promote_program_specification(spec, actor_user=request.user)
+                summary_line = (
+                    f"ترحيل: {stats['objectives']} هدف، {stats['pilos']} مخرج تعلم، "
+                    f"{stats['courses']} مقرر، {stats['domains']} مجال."
+                )
+                WorkflowAuditLog.objects.create(
+                    document_type=WorkflowAuditLog.DocumentType.PROGRAM_SPEC,
+                    document_id=spec.pk,
+                    document_title=str(spec),
+                    actor=role_prof["staff"],
+                    from_status=prev_status,
+                    to_status=ApprovalStatus.APPROVED,
+                    action_label="اعتماد البرنامج والترحيل التلقائي (من لوحة الإدارة)",
+                    notes=summary_line,
+                    created_by=request.user,
+                    updated_by=request.user,
+                )
+                recipients = get_unit_role_recipients(
+                    spec,
+                    [AcademicStaff.Role.PROGRAM_SPECIFIER, AcademicStaff.Role.HEAD_OF_DEPARTMENT],
+                )
+                for st in recipients:
+                    if st.user_id and st.user_id != request.user.pk:
+                        WorkflowNotification.objects.create(
+                            recipient=st,
+                            sender=role_prof["staff"],
+                            program_spec=spec,
+                            category=WorkflowNotification.Category.APPROVED,
+                            title=f"تم اعتماد وترحيل برنامج {spec.academic_program_id.program_code} (v{spec.version_number})",
+                            message=summary_line,
+                            action_url=reverse("program_specs:wizard_step", args=[spec.pk, 6]),
+                            created_by=request.user,
+                            updated_by=request.user,
+                        )
+            ok_cnt += 1
         if ok_cnt:
             self.message_user(
                 request,
@@ -441,21 +590,21 @@ class ReferenceProgramAdmin(_SpecScopedAdminMixin):
 
 
 @admin.register(ReferenceObjective)
-class ReferenceObjectiveAdmin(BaseModelAdmin):
+class ReferenceObjectiveAdmin(ImmutableSpecWorkflowAdminMixin):
     list_display = ("reference_program_id", "objective_order", "objective_text")
     list_filter = ("reference_program_id",)
     search_fields = ("objective_text",)
 
 
 @admin.register(LearningOutcomes)
-class LearningOutcomesAdmin(BaseModelAdmin):
+class LearningOutcomesAdmin(ImmutableSpecWorkflowAdminMixin):
     list_display = ("reference_program_id", "outcome_code", "pilos_type", "outcome_text")
     list_filter = ("pilos_type", "reference_program_id")
     search_fields = ("outcome_code", "outcome_text")
 
 
 @admin.register(RefCourse)
-class RefCourseAdmin(BaseModelAdmin):
+class RefCourseAdmin(ImmutableSpecWorkflowAdminMixin):
     list_display = ("reference_program_id", "course_name", "courses_types", "theory_hours", "practical_hours")
     list_filter = ("courses_types", "reference_program_id")
     search_fields = ("course_name",)

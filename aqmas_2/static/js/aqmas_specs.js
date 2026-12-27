@@ -1365,9 +1365,16 @@
             if (!apiUrl || !noteId) {
                 return;
             }
+            var card = btn.closest("[data-spec-note-card]");
+            var noteInput = card ? card.querySelector(".js-resolution-note-input") : null;
+            var resolutionNote = noteInput ? noteInput.value.trim() : "";
 
             btn.disabled = true;
-            postJson(apiUrl, { note_id: noteId, resolved: !currentlyResolved })
+            postJson(apiUrl, {
+                note_id: noteId,
+                resolved: !currentlyResolved,
+                resolution_note: resolutionNote
+            })
                 .then(function (data) {
                     if (!data || !data.ok) {
                         return;

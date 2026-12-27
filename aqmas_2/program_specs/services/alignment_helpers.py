@@ -11,6 +11,13 @@ import json
 from types import SimpleNamespace
 
 from core.models import AcademicStaff
+from core.study_plan_engine import (
+    build_unified_study_plan_context,
+    calc_category_totals as _calc_totals,
+    format_course_entry as _format_course_dict,
+    format_num as _format_num,
+    format_prereq_text as _format_prereq,
+)
 from program_specs.models import (
     CoursesLinking,
     Domain as SpecDomain,
@@ -81,58 +88,6 @@ def is_spec_course_elective(cl) -> bool:
     )
 
 
-def _format_num(val):
-    f_val = float(val or 0)
-    return int(f_val) if f_val.is_integer() else round(f_val, 2)
-
-
-def _calc_totals(items):
-    total_ch = sum(float(i["ch"]) for i in items)
-    return {
-        "ch": int(total_ch) if total_ch.is_integer() else round(total_ch, 2),
-        "l": sum(i["l"] for i in items),
-        "t": sum(i["t"] for i in items),
-        "p": sum(i["p"] for i in items),
-        "tr": sum(i.get("tr", 0) for i in items),
-    }
-
-
-def _format_prereq(cl) -> str:
-    prereqs = []
-    if getattr(cl, "pre_request_id", None) and cl.pre_request:
-        prereqs.append(
-            f"{cl.pre_request.course_code} - "
-            f"{cl.pre_request.english_name or cl.pre_request.final_course_name}"
-        )
-    if getattr(cl, "course_request_id", None) and cl.course_request:
-        prereqs.append(f"مصاحب: {cl.course_request.course_code}")
-    return " | ".join(prereqs) if prereqs else "—"
-
-
-def _format_course_dict(cl, counter: int, term_label: str | None = None, group_num: int | None = None):
-    if not term_label:
-        term_label = f"{cl.level_number or 1}-{cl.semester_number or 1}"
-    prac_or_train = (cl.practical_hours or 0) + (cl.training_hours or 0)
-    return {
-        "no": counter,
-        "course": cl,
-        "term": term_label,
-        "code": cl.course_code or "",
-        "name_en": cl.english_name or cl.final_course_name or cl.course_code or "",
-        "name_ar": cl.final_course_name or cl.english_name or cl.course_code or "",
-        "ch": _format_num(cl.credit_hours),
-        "l": cl.lecture_hours or 0,
-        "t": cl.tutorial_hours or 0,
-        "p": prac_or_train,
-        "practical_hours": cl.practical_hours or 0,
-        "tr": cl.training_hours or 0,
-        "training_hours": cl.training_hours or 0,
-        "prereq": _format_prereq(cl),
-        "elective_group": group_num,
-        "is_elective": is_spec_course_elective(cl),
-    }
-
-
 def _make_offering_proxy(cl, *, is_elective_option=False, parent_slot=None):
     lvl_num = str(cl.level_number or 1)
     sem_num = str(cl.semester_number or 1)
@@ -161,7 +116,7 @@ def _make_offering_proxy(cl, *, is_elective_option=False, parent_slot=None):
 def build_spec_study_plan_context(spec: ProgramSpecification, include_empty_req_rows: bool = False) -> dict:
     """
     بناء السياق الكامل للخطة الدراسية وهيكل البرنامج والمقررات الاختيارية
-    اعتماداً كلياً 100% على CoursesLinking داخل program_specs فقط.
+    اعتماداً كلياً 100% على CoursesLinking داخل program_specs فقط عبر المحرك الموحّد.
     """
     all_cls = list(
         CoursesLinking.objects.filter(program_specification_id=spec)
@@ -182,286 +137,23 @@ def build_spec_study_plan_context(spec: ProgramSpecification, include_empty_req_
 
     offerings = [_make_offering_proxy(c) for c in plan_cls]
 
-    univ_req_list = []
-    univ_elec_list = []
-    fac_req_list = []
-    fac_elec_list = []
-    dept_req_list = []
-    dept_elec_list = []
-    prog_comp_list = []
-    prog_elec_slots_list = []
-    field_training_list = []
-    project_courses_list = []
-
-    elective_groups = []
-    elective_option_courses = []
-    prog_elec_list = []
-    slot_group_map: dict[int, int] = {}
-
-    for off in offerings:
-        c = off.course
-        term_label = f"{c.level_number or 1}-{c.semester_number or 1}"
-        elec = is_spec_course_elective(c)
-
-        if c.course_nature == CoursesLinking.CourseNature.TRAINING:
-            field_training_list.append(_format_course_dict(c, len(field_training_list) + 1, term_label))
-            continue
-
-        if c.course_nature == CoursesLinking.CourseNature.PROJECT:
-            project_courses_list.append(_format_course_dict(c, len(project_courses_list) + 1, term_label))
-            continue
-
-        if c.elective_mode == CoursesLinking.ElectiveMode.PLAN_SLOT:
-            grp_num = len(elective_groups) + 1
-            slot_group_map[c.pk] = grp_num
-            opts = sorted(
-                options_by_parent_id.get(c.pk, []),
-                key=lambda x: (x.order_in_domain or 1, x.course_code or "", x.pk),
-            )
-            opt_dicts = []
-            for idx_opt, opt in enumerate(opts, start=1):
-                opt_term = f"{opt.level_number or c.level_number}-{opt.semester_number or c.semester_number}"
-                d_opt = _format_course_dict(opt, idx_opt, opt_term, group_num=grp_num)
-                opt_dicts.append(d_opt)
-                prog_elec_list.append({**d_opt, "no": len(prog_elec_list) + 1})
-                if opt not in elective_option_courses:
-                    elective_option_courses.append(opt)
-
-            slot_ch = _format_num(c.credit_hours)
-            slot_ar = c.final_course_name or f"مقرر اختياري ({grp_num})"
-            slot_en = c.english_name or f"Elective Course ({grp_num})"
-            slot_p = (c.practical_hours or 0) + (c.training_hours or 0)
-            elective_groups.append(
-                {
-                    "group_number": grp_num,
-                    "slot_course": c,
-                    "slot_code": c.course_code,
-                    "slot_name_ar": slot_ar,
-                    "slot_name_en": slot_en,
-                    "level_semester": term_label,
-                    "title_ar": f"المجموعة الاختيارية ({grp_num}) - {slot_ar}",
-                    "title_en": f"Elective Group ({grp_num}) - {slot_en}",
-                    "instruction_ar": f"يختار الطالب مقرراً واحداً فقط من هذه المجموعة ({slot_ch} ساعات معتمدة)",
-                    "instruction_en": f"Student selects one course from this group ({slot_ch} Credit Hours)",
-                    "courses": opt_dicts,
-                    "option_courses": opts,
-                    "count": len(opt_dicts),
-                    "required_credits": slot_ch,
-                    "required_l": c.lecture_hours or 0,
-                    "required_t": c.tutorial_hours or 0,
-                    "required_p": slot_p,
-                    "required_tr": c.training_hours or 0,
-                }
-            )
-
-        if c.course_source == CoursesLinking.CourseSource.UNIVERSITY:
-            target = univ_elec_list if elec else univ_req_list
-            target.append(_format_course_dict(c, len(target) + 1, term_label))
-        elif c.course_source == CoursesLinking.CourseSource.FACULTY:
-            target = fac_elec_list if elec else fac_req_list
-            target.append(_format_course_dict(c, len(target) + 1, term_label))
-        elif c.course_source == CoursesLinking.CourseSource.DEPARTMENT:
-            target = dept_elec_list if elec else dept_req_list
-            target.append(_format_course_dict(c, len(target) + 1, term_label))
-        else:
-            if elec:
-                slot_dict = _format_course_dict(
-                    c,
-                    len(prog_elec_slots_list) + 1,
-                    term_label,
-                    group_num=slot_group_map.get(c.pk),
-                )
-                prog_elec_slots_list.append(slot_dict)
-                if c.elective_mode != CoursesLinking.ElectiveMode.PLAN_SLOT:
-                    prog_elec_list.append({**slot_dict, "no": len(prog_elec_list) + 1})
-            else:
-                prog_comp_list.append(_format_course_dict(c, len(prog_comp_list) + 1, term_label))
-
-    univ_req_total = _calc_totals(univ_req_list)
-    univ_elec_total = _calc_totals(univ_elec_list)
-    fac_req_total = _calc_totals(fac_req_list)
-    fac_elec_total = _calc_totals(fac_elec_list)
-    dept_req_total = _calc_totals(dept_req_list)
-    dept_elec_total = _calc_totals(dept_elec_list)
-    prog_comp_total = _calc_totals(prog_comp_list)
-    prog_elec_total = _calc_totals(prog_elec_slots_list)
-    field_training_total = _calc_totals(field_training_list)
-    project_courses_total = _calc_totals(project_courses_list)
-
-    training_and_projects_total = {
-        "ch": _format_num(float(field_training_total["ch"]) + float(project_courses_total["ch"])),
-        "l": field_training_total["l"] + project_courses_total["l"],
-        "t": field_training_total["t"] + project_courses_total["t"],
-        "p": field_training_total["p"] + project_courses_total["p"],
-        "tr": field_training_total["tr"] + project_courses_total["tr"],
-    }
-
-    raw_structure = [
-        ("متطلبات الجامعة", "University Requirements", "إجباري", "Compulsory", len(univ_req_list), univ_req_total["ch"], True),
-        ("متطلبات الجامعة", "University Requirements", "اختياري", "Elective", len(univ_elec_list), univ_elec_total["ch"], len(univ_elec_list) > 0),
-        ("متطلبات الكلية", "Faculty Requirements", "إجباري", "Compulsory", len(fac_req_list), fac_req_total["ch"], True),
-        ("متطلبات الكلية", "Faculty Requirements", "اختياري", "Elective", len(fac_elec_list), fac_elec_total["ch"], len(fac_elec_list) > 0),
-        ("متطلبات القسم", "Department Requirements", "إجباري", "Compulsory", len(dept_req_list), dept_req_total["ch"], len(dept_req_list) > 0),
-        ("متطلبات القسم", "Department Requirements", "اختياري", "Elective", len(dept_elec_list), dept_elec_total["ch"], len(dept_elec_list) > 0),
-        ("متطلبات التخصص الإجبارية", "Program Compulsory Requirements", "إجباري", "Compulsory", len(prog_comp_list), prog_comp_total["ch"], True),
-        ("متطلبات التخصص الاختيارية", "Program Elective Requirements", "اختياري", "Elective", len(prog_elec_slots_list), prog_elec_total["ch"], True),
-        ("التدريب الميداني", "Field Training", "إجباري", "Compulsory", len(field_training_list), field_training_total["ch"], True),
-        ("مشاريع التخرج والبحث", "Graduation Research Projects", "إجباري", "Compulsory", len(project_courses_list), project_courses_total["ch"], True),
-    ]
-
-    program_structure_rows = []
-    for req_ar, req_en, type_ar, type_en, count, credits, has_default in raw_structure:
-        if not include_empty_req_rows and (not has_default or count == 0):
-            continue
-        program_structure_rows.append(
-            {
-                "no": len(program_structure_rows) + 1,
-                "req_name": req_ar,
-                "req_type": type_ar,
-                "req_ar": req_ar,
-                "req_en": req_en,
-                "type_ar": type_ar,
-                "type_en": type_en,
-                "count": count,
-                "credits": credits,
-            }
-        )
-
-    all_totals_courses = sum(r["count"] for r in program_structure_rows)
-    all_totals_ch_val = sum(float(r["credits"]) for r in program_structure_rows)
-    all_totals_ch = int(all_totals_ch_val) if all_totals_ch_val.is_integer() else round(all_totals_ch_val, 2)
-    total_prog_credits = float(all_totals_ch or spec.target_credit_hours or 0)
-
-    for r in program_structure_rows:
-        credits_val = float(r["credits"] or 0)
-        if total_prog_credits > 0 and credits_val > 0:
-            r["weight"] = f"{(credits_val / total_prog_credits * 100):.2f} %"
-        else:
-            r["weight"] = "0.00 %"
-
-    # توزيع المقررات على المستويات والفصول وبناء القائمة الموسّعة لخريطة المنهج وملحق 13 و 17
-    levels_data = defaultdict(lambda: defaultdict(list))
-    expanded_offerings = []
-    all_plan_and_option_courses = []
-    seen_all_ids: set[int] = set()
-    options_by_slot_id = {grp["slot_course"].pk: grp["option_courses"] for grp in elective_groups}
-
-    for off in offerings:
-        c = off.course
-        if c.pk not in seen_all_ids:
-            seen_all_ids.add(c.pk)
-            all_plan_and_option_courses.append(c)
-        expanded_offerings.append(off)
-
-        for opt_c in options_by_slot_id.get(c.pk, []):
-            if opt_c.pk not in seen_all_ids:
-                seen_all_ids.add(opt_c.pk)
-                all_plan_and_option_courses.append(opt_c)
-                expanded_offerings.append(
-                    _make_offering_proxy(opt_c, is_elective_option=True, parent_slot=c)
-                )
-
-        if c.elective_mode == CoursesLinking.ElectiveMode.PLAN_SLOT:
-            grp_num = slot_group_map.get(c.pk, 1)
-            off.prerequisite = (
-                _format_prereq(c)
-                if (c.pre_request_id or c.course_request_id)
-                else f"يختار الطالب مقرراً واحداً من ({c.final_course_name or f'اختياري {grp_num}'})"
-            )
-            off.is_elective_slot = True
-            off.elective_group = grp_num
-
-        levels_data[str(c.level_number or 1)][str(c.semester_number or 1)].append(off)
-
-    for orph in orphan_options:
-        if orph.pk not in seen_all_ids:
-            seen_all_ids.add(orph.pk)
-            all_plan_and_option_courses.append(orph)
-            expanded_offerings.append(_make_offering_proxy(orph, is_elective_option=True))
-
-    level_names_ar = {
-        "1": "المستوى الأول (First Year)",
-        "2": "المستوى الثاني (Second Year)",
-        "3": "المستوى الثالث (Third Year)",
-        "4": "المستوى الرابع (Fourth Year)",
-        "5": "المستوى الخامس (Fifth Year)",
-        "6": "المستوى السادس (Sixth Year)",
-    }
-    sem_names_ar = {
-        "1": "الفصل الدراسي الأول (First Semester)",
-        "2": "الفصل الدراسي الثاني (Second Semester)",
-    }
-
-    structured_levels = []
-    for lvl_idx in sorted(levels_data.keys()):
-        semesters = []
-        for sem_idx in sorted(levels_data[lvl_idx].keys()):
-            items = levels_data[lvl_idx][sem_idx]
-            total_credits_val = sum(float(item.course.credit_hours or 0) for item in items)
-            total_credits = (
-                int(total_credits_val) if total_credits_val.is_integer() else round(total_credits_val, 2)
-            )
-            semesters.append(
-                {
-                    "semester_number": sem_idx,
-                    "semester_name": sem_names_ar.get(str(sem_idx), f"الفصل {sem_idx}"),
-                    "items": items,
-                    "total_credits": total_credits,
-                    "total_lectures": sum(item.course.lecture_hours or 0 for item in items),
-                    "total_tutorials": sum(item.course.tutorial_hours or 0 for item in items),
-                    "total_practicals": sum(item.p_hours for item in items),
-                    "total_trainings": sum(item.course.training_hours or 0 for item in items),
-                }
-            )
-        structured_levels.append(
-            {
-                "level_number": lvl_idx,
-                "level_name": level_names_ar.get(str(lvl_idx), f"المستوى {lvl_idx}"),
-                "semesters": semesters,
-            }
-        )
-
-    return {
-        "study_plan": SimpleNamespace(
+    ctx = build_unified_study_plan_context(
+        offerings=offerings,
+        options_by_parent_id=options_by_parent_id,
+        study_plan=SimpleNamespace(
             study_name=f"الخطة الدراسية — الإصدار v{spec.version_number}",
             start_year=spec.academic_year or "",
             total_credit_hours=spec.compute_total_credit_hours(),
             is_active=spec.is_active,
         ),
-        "offerings": offerings,
-        "all_plan_and_option_offerings": expanded_offerings,
-        "plan_courses": plan_cls,
-        "elective_option_courses": elective_option_courses,
-        "all_plan_and_option_courses": all_plan_and_option_courses,
-        "structured_levels": structured_levels,
-        "program_structure_rows": program_structure_rows,
-        "all_totals_courses": all_totals_courses,
-        "all_totals_ch": all_totals_ch,
-        "total_prog_credits": total_prog_credits,
-        "training_and_projects_total": training_and_projects_total,
-        "univ_req_list": univ_req_list,
-        "univ_req_total": univ_req_total,
-        "univ_elec_list": univ_elec_list,
-        "univ_elec_total": univ_elec_total,
-        "fac_req_list": fac_req_list,
-        "fac_req_total": fac_req_total,
-        "fac_elec_list": fac_elec_list,
-        "fac_elec_total": fac_elec_total,
-        "dept_req_list": dept_req_list,
-        "dept_req_total": dept_req_total,
-        "dept_elec_list": dept_elec_list,
-        "dept_elec_total": dept_elec_total,
-        "prog_comp_list": prog_comp_list,
-        "prog_comp_total": prog_comp_total,
-        "prog_elec_list": prog_elec_list,
-        "prog_elec_slots_list": prog_elec_slots_list,
-        "prog_elec_total": prog_elec_total,
-        "elective_groups": elective_groups,
-        "field_training_list": field_training_list,
-        "field_training_total": field_training_total,
-        "project_courses_list": project_courses_list,
-        "project_courses_total": project_courses_total,
-    }
+        fallback_target_credits=spec.target_credit_hours or 0,
+        include_empty_req_rows=include_empty_req_rows,
+        orphan_options=orphan_options,
+        name_ar_fn=lambda cl: cl.final_course_name or cl.english_name or cl.course_code or "",
+        name_en_fn=lambda cl: cl.english_name or cl.final_course_name or cl.course_code or "",
+    )
+    ctx["plan_courses"] = plan_cls
+    return ctx
 
 
 def _format_ref_label(ref):
@@ -744,6 +436,9 @@ def build_ga_pilo_matrix(spec: ProgramSpecification, grad_specs=None, pilos=None
                 "ga": ga_proxy,
                 "gs": gs,
                 "code": code_lbl,
+                "attribute_code": code_lbl,
+                "attribute_name": gs.title or "",
+                "flags": [bool(c["mapped"]) for c in cells],
                 "linked_pilo_ids": linked_ids,
                 "linked_pilos": [p for p in pilos if p.pk in linked_ids],
                 "cells": cells,
@@ -1043,42 +738,33 @@ def build_credit_distribution_matrix(study_plan_ctx):
 
 
 def get_scoped_preparation_team_qs(spec: ProgramSpecification):
-    """حصر أعضاء لجنة التوصيف المتاحين ضمن نطاق كلية/قسم البرنامج (+ المختارين مسبقاً)."""
+    """حصر أعضاء لجنة التوصيف المتاحين ضمن نطاق كلية/قسم البرنامج (+ الموصّفين المعيّنين والمختارين مسبقاً)."""
     from django.db.models import Q
 
-    from academic_structure.models import AcademicUnit
-    from program_specs.services.workflow_permissions import get_unit_subtree_ids
+    from core.permissions import get_unit_subtree_ids
 
     program = spec.academic_program_id
-    unit = getattr(program, "academic_unit_id", None) if program else None
-    faculty = (
-        unit.parent_unit_id
-        if (
-            unit
-            and unit.parent_unit_id_id
-            and unit.parent_unit_id.unit_type_2 == AcademicUnit.UnitType2.FACULTY
-        )
-        else None
-    )
-    scope_root = faculty or unit
+    dept, faculty, _univ = program.get_hierarchy_chain() if program else (None, None, None)
+    scope_root = faculty or dept
     selected_ids = list(spec.preparation_team.values_list("pk", flat=True))
 
-    if scope_root is None:
-        if selected_ids:
-            return (
-                AcademicStaff.objects.filter(pk__in=selected_ids)
-                .select_related("academic_unit")
-                .order_by("full_name")
-            )
-        return AcademicStaff.objects.none()
-
-    allowed_unit_ids = get_unit_subtree_ids(scope_root)
-    q = Q(
-        academic_unit_id__in=allowed_unit_ids,
-        registration_status=AcademicStaff.RegistrationStatus.APPROVED,
-    )
+    q = Q()
+    if scope_root is not None:
+        allowed_unit_ids = get_unit_subtree_ids(scope_root)
+        q |= Q(
+            academic_unit_id__in=allowed_unit_ids,
+            registration_status=AcademicStaff.RegistrationStatus.APPROVED,
+        )
+    if program is not None:
+        q |= Q(
+            assigned_programs=program,
+            registration_status=AcademicStaff.RegistrationStatus.APPROVED,
+        )
     if selected_ids:
         q |= Q(pk__in=selected_ids)
+    if not q:
+        return AcademicStaff.objects.none()
+
     return (
         AcademicStaff.objects.filter(q)
         .select_related("academic_unit")
@@ -1093,9 +779,9 @@ def enrich_program_spec_context(context: dict, spec: ProgramSpecification) -> di
     لا يستورد أي أهداف أو مخرجات أو مقررات أو مجالات أو استراتيجيات أو سياسات من academic_structure).
     """
     program = spec.academic_program_id
-    unit = getattr(program, "academic_unit_id", None)
-    faculty = unit.parent_unit_id if unit else None
-    univ = faculty.parent_unit_id if faculty else None
+    unit, faculty, univ = (
+        program.get_hierarchy_chain() if program else (None, None, None)
+    )
     if not context.get("dept"):
         context["dept"] = unit
     if not context.get("faculty"):

@@ -5,31 +5,26 @@
 {% block content %}
 <div class="aq-page-bar">
     <div class="aq-page-bar-title">
-        <h1>لوحة مدير النظام — الهيكل الأكاديمي وSSOT والصلاحيات</h1>
+        <h1>إدارة النظام والهيكل والصلاحيات</h1>
         <div class="aq-stat-strip">
             <span class="aq-stat-chip">الكليات: <strong>{{ stats.faculties_count }}</strong></span>
             <span class="aq-stat-chip">الأقسام: <strong>{{ stats.departments_count }}</strong></span>
             <span class="aq-stat-chip is-emerald">البرامج: <strong>{{ stats.programs_count }}</strong></span>
-            <span class="aq-stat-chip">الكادر والمستخدمون: <strong>{{ stats.staff_count }}</strong></span>
+            <span class="aq-stat-chip">الكادر: <strong>{{ stats.staff_count }}</strong></span>
         </div>
-    </div>
-    <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <a href="{% url 'academic_structure:programs_hub' %}" class="aq-btn aq-btn-outline aq-btn-sm">السجل الرسمي المعتمد</a>
-        <a href="{% url 'program_specs:dashboard' %}" class="aq-btn aq-btn-outline aq-btn-sm">لوحة التوصيف</a>
-        <a href="{% url 'admin:index' %}" class="aq-btn aq-btn-outline aq-btn-sm">إدارة Django المتقدمة</a>
     </div>
 </div>
 
 <div class="aq-subtabs">
     <a href="?tab=ssot" class="aq-subtab {% if active_tab == 'ssot' %}is-active{% endif %}">
-        <span>1. الهوية المؤسسية المركزية (SSOT)</span>
+        <span>1. الهوية المؤسسية (SSOT)</span>
     </a>
     <a href="?tab=hierarchy" class="aq-subtab {% if active_tab == 'hierarchy' %}is-active{% endif %}">
-        <span>2. الهيكل الأكاديمي والوحدات والأهداف</span>
+        <span>2. الهيكل الأكاديمي والوحدات</span>
         <span class="aq-badge aq-badge-navy">{{ stats.faculties_count }} كلية · {{ stats.departments_count }} قسم</span>
     </a>
     <a href="?tab=programs" class="aq-subtab {% if active_tab == 'programs' %}is-active{% endif %}">
-        <span>3. البرامج الأكاديمية وإسناد الموصّفين</span>
+        <span>3. البرامج الأكاديمية</span>
         <span class="aq-badge aq-badge-success">{{ stats.programs_count }}</span>
     </a>
     <a href="?tab=staff" class="aq-subtab {% if active_tab == 'staff' %}is-active{% endif %}">
@@ -145,15 +140,27 @@
             <div class="aq-field">
                 <label class="aq-label">الشعار الرسمي للجامعة (PNG/JPG)</label>
                 <input type="file" name="university_logo" accept=".png,.jpg,.jpeg" class="aq-input">
-                {% if ssot_logo_b64 %}
-                <div style="margin-top:6px;"><img src="{{ ssot_logo_b64 }}" alt="شعار الجامعة" style="height:46px; border:1px solid var(--aq-border); border-radius:6px; padding:3px; background:#fff;"></div>
+                {% if has_university_logo and ssot_logo_b64 %}
+                <div style="margin-top:6px; display:flex; align-items:center; gap:10px;">
+                    <img src="{{ ssot_logo_b64 }}" alt="شعار الجامعة" style="height:46px; border:1px solid var(--aq-border); border-radius:6px; padding:3px; background:#fff;">
+                    <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#b91c1c; font-weight:700; cursor:pointer;">
+                        <input type="checkbox" name="clear_university_logo" value="1"> حذف شعار الجامعة الحالي
+                    </label>
+                </div>
                 {% endif %}
             </div>
             <div class="aq-field">
                 <label class="aq-label">شعار الوزارة / الدولة (اختياري)</label>
                 <input type="file" name="ministry_logo" accept=".png,.jpg,.jpeg" class="aq-input">
-                {% if ssot_calligraphy_b64 %}
-                <div style="margin-top:6px;"><img src="{{ ssot_calligraphy_b64 }}" alt="شعار الوزارة" style="height:46px; border:1px solid var(--aq-border); border-radius:6px; padding:3px; background:#fff;"></div>
+                {% if has_ministry_logo and ssot_calligraphy_b64 %}
+                <div style="margin-top:6px; display:flex; align-items:center; gap:10px;">
+                    <img src="{{ ssot_calligraphy_b64 }}" alt="شعار الوزارة" style="height:46px; border:1px solid var(--aq-border); border-radius:6px; padding:3px; background:#fff;">
+                    <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#b91c1c; font-weight:700; cursor:pointer;">
+                        <input type="checkbox" name="clear_ministry_logo" value="1"> حذف شعار الدولة / الوزارة
+                    </label>
+                </div>
+                {% else %}
+                <div style="margin-top:6px; font-size:12px; color:var(--aq-muted);">لا يوجد شعار دولة/وزارة مرفوع حالياً — لن يظهر في الوثائق المطبوعة أو المصدرة.</div>
                 {% endif %}
             </div>
         </div>
@@ -183,9 +190,18 @@
 <!-- ==================== تبويب 2: الهيكل الأكاديمي والوحدات والأهداف ==================== -->
 <section class="aq-card">
     <div class="aq-card-head">
-        <h2>إضافة وحدة أكاديمية / إدارية جديدة (كلية أو قسم)</h2>
+        <h2>الهيكل التنظيمي المعتمد للجامعة ({% if root_univ %}{{ root_univ.arabic_name }}{% else %}الجامعة{% endif %})</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            {% if root_univ %}
+            <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="objs-unit-{{ root_univ.pk }}">أهداف الجامعة ({{ univ_objectives|length }})</button>
+            {% endif %}
+            <button type="button" class="aq-btn aq-btn-primary aq-btn-sm" data-toggle-panel="aq-add-unit-panel">+ إضافة وحدة جديدة</button>
+        </div>
     </div>
-    <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy" class="aq-form-panel" style="margin-bottom:0;">
+
+    <div id="aq-add-unit-panel" class="aq-form-panel" {% if all_units %}style="display:none; margin-bottom:14px;"{% else %}style="margin-bottom:14px;"{% endif %}>
+        <strong style="display:block; margin-bottom:10px; font-size:14px; color:var(--aq-navy-900);">إضافة وحدة أكاديمية / إدارية جديدة (كلية أو قسم)</strong>
+        <form method="post" action="{% url 'system_admin:dashboard' %}?tab=hierarchy">
         {% csrf_token %}
         <input type="hidden" name="action" value="save_unit">
         <input type="hidden" name="tab" value="hierarchy">
@@ -239,17 +255,10 @@
                 <input type="text" name="values" class="aq-input">
             </div>
         </div>
-        <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إضافة الوحدة للهيكل</button>
+        <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إضافة الوحدة للهيكل</button>
+        </div>
     </form>
-</section>
-
-<!-- شجرة الهيكل الأكاديمي للجامعة -->
-<section class="aq-card">
-    <div class="aq-card-head">
-        <h2>الهيكل التنظيمي المعتمد للجامعة ({% if root_univ %}{{ root_univ.arabic_name }}{% else %}الجامعة{% endif %})</h2>
-        {% if root_univ %}
-        <button type="button" class="aq-btn aq-btn-outline aq-btn-sm" data-toggle-panel="objs-unit-{{ root_univ.pk }}">أهداف الجامعة ({{ univ_objectives|length }})</button>
-        {% endif %}
     </div>
 
     {% if root_univ %}
@@ -621,16 +630,19 @@
 </section>
 
 {% elif active_tab == 'programs' %}
-<!-- ==================== تبويب 3: البرامج الأكاديمية وإسناد الموصّفين ==================== -->
+<!-- ==================== تبويب 3: البرامج الأكاديمية (العرض والإنشاء — الإسناد من تبويب المستخدمين فقط) ==================== -->
 <section class="aq-card">
     <div class="aq-card-head">
-        <h2>إنشاء برنامج أكاديمي جديد وإسناده للموصّف</h2>
+        <h2>كافة البرامج الأكاديمية ({{ all_programs|length }})</h2>
+        <button type="button" class="aq-btn aq-btn-primary aq-btn-sm" data-toggle-panel="aq-add-program-panel">+ برنامج أكاديمي جديد</button>
     </div>
-    <form method="post" action="{% url 'system_admin:dashboard' %}?tab=programs" class="aq-form-panel" style="margin-bottom:0;">
+
+    <div id="aq-add-program-panel" class="aq-form-panel" {% if all_programs %}style="display:none; margin-bottom:14px;"{% else %}style="margin-bottom:14px;"{% endif %}>
+        <strong style="display:block; margin-bottom:10px; font-size:14px; color:var(--aq-navy-900);">إنشاء برنامج أكاديمي جديد</strong>
+        <form method="post" action="{% url 'system_admin:dashboard' %}?tab=programs">
         {% csrf_token %}
         <input type="hidden" name="action" value="save_program">
         <input type="hidden" name="tab" value="programs">
-        <input type="hidden" name="sync_specifiers" value="1">
         <div class="aq-grid-3">
             <div class="aq-field">
                 <label class="aq-label">القسم الأكاديمي <span class="aq-req">*</span></label>
@@ -680,32 +692,18 @@
                 <input type="number" name="target_credit_hours" value="132" min="1" max="300" step="0.5" class="aq-input">
             </div>
         </div>
-        <div class="aq-field">
-            <label class="aq-label">إسناد البرنامج إلى الموصّف (اختياري — يمكن اختيار أكثر من موصّف)</label>
-            <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                {% for sp_staff in specifiers_list %}
-                <label style="display:inline-flex; align-items:center; gap:6px; background:#fff; border:1px solid var(--aq-border); border-radius:6px; padding:5px 10px; font-size:13px; cursor:pointer;">
-                    <input type="checkbox" name="specifier_ids" value="{{ sp_staff.pk }}">
-                    <span><strong>{{ sp_staff.full_name }}</strong> {% if sp_staff.academic_unit %}<small style="color:var(--aq-muted);">({{ sp_staff.academic_unit.arabic_name }})</small>{% endif %}</span>
-                </label>
-                {% empty %}
-                <span style="font-size:12.5px; color:var(--aq-muted);">لا يوجد موصّفون مسجلون بعد — أضف موصّفاً من تبويب «المستخدمون ونطاق الوحدات».</span>
-                {% endfor %}
-            </div>
+        <div style="padding:8px 12px; border-radius:8px; background:#f8fafc; border:1px dashed var(--aq-border); font-size:12.5px; color:var(--aq-muted); margin-bottom:10px;">
+            ملاحظة الحوكمة: يتم إسناد الموصّفين والمقررات وتحديد النطاق حصراً من تبويب
+            <a href="{% url 'system_admin:dashboard' %}?tab=staff" style="font-weight:700;">«المستخدمون ونطاق الوحدات»</a>.
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
             <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px; cursor:pointer;">
                 <input type="checkbox" name="open_initial_spec" value="1" checked>
                 <span>فتح أول مسودة توصيف (الإصدار v1) للبرنامج تلقائياً</span>
             </label>
-            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إنشاء البرنامج وإسناده</button>
+            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إنشاء البرنامج</button>
         </div>
     </form>
-</section>
-
-<section class="aq-card">
-    <div class="aq-card-head">
-        <h2>كافة البرامج الأكاديمية وإسناد الموصّفين ({{ all_programs|length }})</h2>
     </div>
     <div class="aq-matrix-wrap">
         <table class="aq-matrix-table">
@@ -713,8 +711,8 @@
                 <tr>
                     <th style="width:95px;">الرمز</th>
                     <th style="text-align:right;">البرنامج والكلية والقسم</th>
-                    <th style="text-align:right; min-width:260px;">الموصّفون المسندون للبرنامج</th>
-                    <th style="width:130px;">الإجراءات</th>
+                    <th style="text-align:right; min-width:220px;">الموصّفون المسندون (للعرض فقط)</th>
+                    <th style="width:240px;">الإجراءات</th>
                 </tr>
             </thead>
             <tbody>
@@ -730,30 +728,21 @@
                         </div>
                     </td>
                     <td>
-                        <form method="post" action="{% url 'system_admin:dashboard' %}?tab=programs" style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:0;">
-                            {% csrf_token %}
-                            <input type="hidden" name="action" value="assign_program_specifiers">
-                            <input type="hidden" name="tab" value="programs">
-                            <input type="hidden" name="program_id" value="{{ prog.pk }}">
-                            {% for sp_staff in specifiers_list %}
-                            <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:5px; padding:3px 7px; cursor:pointer;">
-                                <input type="checkbox" name="specifier_ids" value="{{ sp_staff.pk }}" {% if sp_staff.pk in prog.assigned_specifier_ids %}checked{% endif %}>
-                                <span>{{ sp_staff.full_name }}</span>
-                            </label>
+                        <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+                            {% for sp_staff in prog.specifiers.all %}
+                            <span class="aq-badge aq-badge-navy">{{ sp_staff.full_name }}</span>
                             {% empty %}
-                            <span style="font-size:12px; color:var(--aq-muted);">—</span>
+                            <span style="font-size:12px; color:var(--aq-muted);">لم يُسند موصّف بعد</span>
                             {% endfor %}
-                            {% if specifiers_list %}
-                            <button type="submit" class="aq-btn aq-btn-primary aq-btn-sm">حفظ الإسناد</button>
-                            {% endif %}
-                        </form>
+                        </div>
                     </td>
-                    <td style="text-align:center;">
-                        <div style="display:flex; flex-direction:column; gap:5px; align-items:center;">
+                    <td style="text-align:center; white-space:nowrap;">
+                        <div style="display:inline-flex; gap:5px; align-items:center; justify-content:center;">
+                            <a href="{% url 'system_admin:dashboard' %}?tab=staff" class="aq-btn aq-btn-outline aq-btn-sm" title="إدارة الإسناد من تبويب المستخدمين">إسناد</a>
                             {% for sp in prog.program_specification.all %}
                                 {% if sp.status == 'approved' %}
                                     {% ifchanged prog.pk %}
-                                    <a href="{% url 'academic_structure:program_setup' prog.pk %}" class="aq-btn aq-btn-success aq-btn-sm">السجل الرسمي المعتمد</a>
+                                    <a href="{% url 'academic_structure:program_setup' prog.pk %}" class="aq-btn aq-btn-soft aq-btn-sm">السجل</a>
                                     {% endifchanged %}
                                 {% endif %}
                             {% endfor %}
@@ -776,16 +765,32 @@
 </section>
 
 {% else %}
-<!-- ==================== تبويب 4: المستخدمون والأدوار وتحديد نطاق الوحدة ==================== -->
+<!-- ==================== تبويب 4: المستخدمون والأدوار وتحديد نطاق الوحدة (المكان الوحيد للإسناد) ==================== -->
 <section class="aq-card">
-    <div class="aq-card-head">
-        <h2>إنشاء حساب مستخدم أكاديمي جديد وتحديد نطاق الوحدة والصلاحية</h2>
+    <div class="aq-card-head" style="flex-wrap:wrap; gap:10px;">
+        <div>
+            <h2>الكوادر الأكاديمية وحسابات النظام ({{ filtered_staff|length }} / {{ all_staff|length }})</h2>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+                <span class="aq-badge aq-badge-navy">إدارة مركزية: {{ staff_central_list|length }}</span>
+                {% for fg in staff_faculty_groups %}
+                <span class="aq-badge aq-badge-success">{{ fg.faculty.arabic_name }}: {{ fg.members|length }}</span>
+                {% endfor %}
+                {% if staff_warnings_count > 0 %}
+                <span class="aq-badge aq-badge-warning">تنبيهات إسناد: {{ staff_warnings_count }}</span>
+                {% endif %}
+            </div>
+        </div>
+        <button type="button" class="aq-btn aq-btn-primary aq-btn-sm" data-toggle-panel="aq-add-staff-panel">+ مستخدم أكاديمي جديد</button>
     </div>
-    <form method="post" action="{% url 'system_admin:dashboard' %}?tab=staff" class="aq-form-panel" style="margin-bottom:0;">
+
+    <div id="aq-add-staff-panel" class="aq-form-panel" {% if all_staff %}style="display:none; margin-bottom:14px;"{% else %}style="margin-bottom:14px;"{% endif %}>
+        <strong style="display:block; margin-bottom:10px; font-size:14px; color:var(--aq-navy-900);">إنشاء حساب مستخدم أكاديمي جديد وتحديد نطاق الوحدة والصلاحية</strong>
+        <form method="post" action="{% url 'system_admin:dashboard' %}?tab=staff" class="js-role-scope-form">
         {% csrf_token %}
         <input type="hidden" name="action" value="save_staff_user">
         <input type="hidden" name="tab" value="staff">
         <input type="hidden" name="sync_assigned_programs" value="1">
+        <input type="hidden" name="sync_assigned_courses" value="1">
         <div class="aq-grid-3">
             <div class="aq-field">
                 <label class="aq-label">اسم المستخدم للدخول (Username) <span class="aq-req">*</span></label>
@@ -801,16 +806,16 @@
             </div>
             <div class="aq-field">
                 <label class="aq-label">الدور في النظام <span class="aq-req">*</span></label>
-                <select name="role" class="aq-select">
+                <select name="role" class="aq-select js-role-select">
                     {% for val, lbl in role_choices %}
                     <option value="{{ val }}" {% if val == 'program_specifier' %}selected{% endif %}>{{ lbl }}</option>
                     {% endfor %}
                 </select>
             </div>
-            <div class="aq-field">
+            <div class="aq-field js-unit-scope-box">
                 <label class="aq-label">
                     <span>الوحدة الأكاديمية (نطاق العزل والوصول)</span>
-                    <span class="aq-info-tip" tabindex="0" data-tip="ينحصر وصول الموصّف والمراجع داخل هذه الوحدة وفروعها فقط؛ اتركها فارغة أو اختر الجامعة لضابط الجودة المركزي.">i</span>
+                    <span class="aq-info-tip" tabindex="0" data-tip="ينحصر وصول المراجع وضابط الجودة داخل هذه الوحدة وفروعها؛ المدير شامل للجامعة.">i</span>
                 </label>
                 <select name="academic_unit_id" class="aq-select">
                     <option value="">— مستوى الجامعة كاملة (للمدير / ضابط الجودة المركزي) —</option>
@@ -842,9 +847,12 @@
                 </div>
             </div>
         </div>
+        <div class="js-manager-scope-banner" style="display:none; padding:8px 12px; border-radius:8px; background:#eff6ff; border:1px solid #bfdbfe; font-size:12.5px; color:#1e3a8a; margin-bottom:10px;">
+            صلاحية شاملة: يملك المدير الأكاديمي وصولاً كاملاً على مستوى الجامعة كافة دون تقييد بوحدة أو برامج محددة.
+        </div>
         {% if all_programs %}
-        <div class="aq-field">
-            <label class="aq-label">البرامج المسندة مباشرة (اختياري للموصّف — في حال تركها فارغة يصل لبرامج وحدته الأكاديمية فقط)</label>
+        <div class="aq-field js-programs-scope-box">
+            <label class="aq-label js-programs-scope-label">البرامج المسندة صراحةً (إلزامي لظهور البرامج للموصّف — واختياري لتضييق نطاق المراجع)</label>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 {% for prog in all_programs %}
                 <label style="display:inline-flex; align-items:center; gap:5px; background:#fff; border:1px solid var(--aq-border); border-radius:6px; padding:4px 9px; font-size:12.5px; cursor:pointer;">
@@ -855,26 +863,69 @@
             </div>
         </div>
         {% endif %}
-        <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إنشاء الحساب وإسناد الصلاحية</button>
+        {% if all_courses %}
+        <div class="aq-field js-courses-scope-box">
+            <label class="aq-label js-courses-scope-label">المقررات الدراسية المسندة (إلزامي لأستاذ المقرر — ومتاح لأي عضو يدرّس مقرراً)</label>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; max-height:170px; overflow-y:auto; padding:6px; border:1px solid var(--aq-border); border-radius:8px; background:#fff;">
+                {% for crs in all_courses %}
+                <label style="display:inline-flex; align-items:center; gap:5px; background:#f8fafc; border:1px solid var(--aq-border); border-radius:6px; padding:4px 8px; font-size:12px; cursor:pointer;">
+                    <input type="checkbox" name="assigned_course_ids" value="{{ crs.pk }}">
+                    <span><strong dir="ltr">{{ crs.course_code }}</strong> — {{ crs.arabic_name|default:crs.english_name }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+            <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">+ إنشاء الحساب وإسناد الصلاحية</button>
+        </div>
     </form>
-</section>
-
-<section class="aq-card">
-    <div class="aq-card-head">
-        <h2>الكوادر الأكاديمية وحسابات النظام ({{ all_staff|length }})</h2>
     </div>
+
+    <form method="get" action="{% url 'system_admin:dashboard' %}" style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end; margin-bottom:14px; padding:10px 12px; background:var(--aq-surface-alt); border:1px solid var(--aq-border); border-radius:8px;">
+        <input type="hidden" name="tab" value="staff">
+        {% if faculties %}
+        <div class="aq-field" style="min-width:160px; flex:1; margin:0;">
+            <label class="aq-label">الكلية</label>
+            <select name="staff_faculty" class="aq-select">
+                <option value="">جميع الكليات والوحدات</option>
+                {% for f in faculties %}
+                <option value="{{ f.pk }}" {% if staff_filters.staff_faculty == f.pk|stringformat:"s" %}selected{% endif %}>{{ f.arabic_name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endif %}
+        <div class="aq-field" style="min-width:155px; flex:1; margin:0;">
+            <label class="aq-label">الدور الوظيفي</label>
+            <select name="staff_role" class="aq-select">
+                <option value="">جميع الأدوار</option>
+                {% for val, lbl in role_choices %}
+                <option value="{{ val }}" {% if staff_filters.staff_role == val %}selected{% endif %}>{{ lbl }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="aq-field" style="min-width:180px; flex:1.3; margin:0;">
+            <label class="aq-label">بحث بالاسم أو اسم المستخدم</label>
+            <input type="text" name="staff_q" value="{{ staff_filters.staff_q|default:'' }}" class="aq-input" placeholder="ابحث عن عضو أو @username...">
+        </div>
+        <div style="display:flex; gap:6px;">
+            <button type="submit" class="aq-btn aq-btn-primary aq-btn-sm">تصفية</button>
+            <a href="{% url 'system_admin:dashboard' %}?tab=staff" class="aq-btn aq-btn-outline aq-btn-sm">الكل</a>
+        </div>
+    </form>
+
     <div class="aq-matrix-wrap">
         <table class="aq-matrix-table">
             <thead>
                 <tr>
                     <th style="text-align:right;">العضو والحساب</th>
                     <th style="width:170px;">الدور</th>
-                    <th style="text-align:right;">نطاق الوحدة الأكاديمية والبرامج المسندة</th>
+                    <th style="text-align:right;">نطاق الوحدة الأكاديمية والبرامج والمقررات المسندة</th>
                     <th style="width:155px;">الإجراءات</th>
                 </tr>
             </thead>
             <tbody>
-                {% for st in all_staff %}
+                {% for st in filtered_staff %}
                 <tr
                     data-staff-id="{{ st.pk }}"
                     data-email="{% if st.user %}{{ st.user.email|default:'' }}{% endif %}"
@@ -906,9 +957,25 @@
                             {% endif %}
                         </div>
                         {% if st.assigned_programs.all %}
-                        <div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap;">
+                        <div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+                            <small style="color:var(--aq-muted);">البرامج:</small>
                             {% for ap in st.assigned_programs.all %}
                             <span class="aq-code-tag">{{ ap.program_code }}</span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                        {% if st.assigned_courses.all %}
+                        <div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+                            <small style="color:var(--aq-muted);">المقررات:</small>
+                            {% for ac in st.assigned_courses.all %}
+                            <span class="aq-badge aq-badge-navy" dir="ltr">{{ ac.course_code }}</span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                        {% if st.scope_warnings %}
+                        <div style="margin-top:5px; display:flex; gap:4px; flex-wrap:wrap;">
+                            {% for w in st.scope_warnings %}
+                            <span class="aq-badge aq-badge-warning">⚠ {{ w }}</span>
                             {% endfor %}
                         </div>
                         {% endif %}
@@ -930,25 +997,26 @@
                 </tr>
                 <tr id="edit-staff-{{ st.pk }}" class="aq-align-drawer-row" style="display:none;">
                     <td colspan="4">
-                        <form method="post" action="{% url 'system_admin:dashboard' %}?tab=staff" class="aq-form-panel" style="margin:0;">
+                        <form method="post" action="{% url 'system_admin:dashboard' %}?tab=staff" class="aq-form-panel js-role-scope-form" style="margin:0;">
                             {% csrf_token %}
                             <input type="hidden" name="action" value="save_staff_user">
                             <input type="hidden" name="tab" value="staff">
                             <input type="hidden" name="staff_id" value="{{ st.pk }}">
                             <input type="hidden" name="sync_assigned_programs" value="1">
+                            <input type="hidden" name="sync_assigned_courses" value="1">
                             <input type="hidden" name="has_is_active_field" value="1">
                             <div class="aq-grid-3">
                                 <div class="aq-field"><label class="aq-label">الاسم الكامل</label><input type="text" name="full_name" value="{{ st.full_name }}" class="aq-input" required></div>
                                 <div class="aq-field"><label class="aq-label">الدرجة العلمية</label><input type="text" name="academic_rank" value="{{ st.academic_rank|default:'' }}" class="aq-input"></div>
                                 <div class="aq-field"><label class="aq-label">كلمة مرور جديدة (اتركها فارغة للإبقاء)</label><input type="password" name="password" class="aq-input" dir="ltr" placeholder="••••••"></div>
                                 <div class="aq-field"><label class="aq-label">الدور</label>
-                                    <select name="role" class="aq-select">
+                                    <select name="role" class="aq-select js-role-select">
                                         {% for val, lbl in role_choices %}
                                         <option value="{{ val }}" {% if st.role == val %}selected{% endif %}>{{ lbl }}</option>
                                         {% endfor %}
                                     </select>
                                 </div>
-                                <div class="aq-field"><label class="aq-label">الوحدة الأكاديمية (نطاق الصلاحية)</label>
+                                <div class="aq-field js-unit-scope-box"><label class="aq-label">الوحدة الأكاديمية (نطاق الصلاحية)</label>
                                     <select name="academic_unit_id" class="aq-select">
                                         <option value="">— مستوى الجامعة كاملة —</option>
                                         {% for u in all_units %}
@@ -977,8 +1045,11 @@
                                     {% endif %}
                                 </div>
                             </div>
-                            <div class="aq-field">
-                                <label class="aq-label">البرامج المسندة للموصّف:</label>
+                            <div class="js-manager-scope-banner" style="display:none; padding:8px 12px; border-radius:8px; background:#eff6ff; border:1px solid #bfdbfe; font-size:12.5px; color:#1e3a8a; margin-bottom:10px;">
+                                صلاحية شاملة: يملك المدير الأكاديمي وصولاً كاملاً على مستوى الجامعة كافة.
+                            </div>
+                            <div class="aq-field js-programs-scope-box">
+                                <label class="aq-label js-programs-scope-label">البرامج المسندة صراحةً:</label>
                                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
                                     {% for prog in all_programs %}
                                     <label style="display:inline-flex; align-items:center; gap:5px; background:#fff; border:1px solid var(--aq-border); border-radius:6px; padding:4px 8px; font-size:12.5px;">
@@ -988,6 +1059,19 @@
                                     {% endfor %}
                                 </div>
                             </div>
+                            {% if all_courses %}
+                            <div class="aq-field js-courses-scope-box">
+                                <label class="aq-label js-courses-scope-label">المقررات الدراسية المسندة:</label>
+                                <div style="display:flex; gap:8px; flex-wrap:wrap; max-height:170px; overflow-y:auto; padding:6px; border:1px solid var(--aq-border); border-radius:8px; background:#fff;">
+                                    {% for crs in all_courses %}
+                                    <label style="display:inline-flex; align-items:center; gap:5px; background:#f8fafc; border:1px solid var(--aq-border); border-radius:6px; padding:4px 8px; font-size:12px;">
+                                        <input type="checkbox" name="assigned_course_ids" value="{{ crs.pk }}" {% if crs.pk in st.assigned_course_ids %}checked{% endif %}>
+                                        <span><strong dir="ltr">{{ crs.course_code }}</strong> — {{ crs.arabic_name|default:crs.english_name }}</span>
+                                    </label>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            {% endif %}
                             <button type="submit" class="aq-btn aq-btn-success aq-btn-sm">حفظ تعديلات الصلاحية والنطاق ✓</button>
                         </form>
                     </td>
@@ -999,5 +1083,48 @@
         </table>
     </div>
 </section>
+<script>
+(function () {
+    function syncRoleScope(form) {
+        var roleSel = form.querySelector('.js-role-select');
+        if (!roleSel) return;
+        var role = roleSel.value;
+        var unitBox = form.querySelector('.js-unit-scope-box');
+        var mgrBanner = form.querySelector('.js-manager-scope-banner');
+        var progsBox = form.querySelector('.js-programs-scope-box');
+        var progsLabel = form.querySelector('.js-programs-scope-label');
+        var coursesBox = form.querySelector('.js-courses-scope-box');
+        var coursesLabel = form.querySelector('.js-courses-scope-label');
+
+        if (unitBox) unitBox.style.display = (role === 'qa_dean') ? 'none' : '';
+        if (mgrBanner) mgrBanner.style.display = (role === 'qa_dean') ? '' : 'none';
+        if (progsBox) {
+            var showProgs = (role === 'program_specifier' || role === 'head_of_department');
+            progsBox.style.display = showProgs ? '' : 'none';
+            if (progsLabel) {
+                progsLabel.textContent = (role === 'program_specifier')
+                    ? 'البرامج المسندة للموصّف (إلزامي لظهور البرامج في ورشة التوصيف):'
+                    : 'البرامج المسندة للمراجع (اختياري — اتركه فارغاً لمراجعة جميع برامج الوحدة الأكاديمية):';
+            }
+        }
+        if (coursesBox) {
+            var showCourses = (role !== 'qa_dean');
+            coursesBox.style.display = showCourses ? '' : 'none';
+            if (coursesLabel) {
+                coursesLabel.textContent = (role === 'course_instructor')
+                    ? 'المقررات الدراسية المسندة للأستاذ (إلزامي لظهور المقررات والتقارير):'
+                    : 'المقررات الدراسية المسندة (اختياري — في حال تدريس العضو لمقررات محددة):';
+            }
+        }
+    }
+    document.querySelectorAll('.js-role-scope-form').forEach(function (form) {
+        var sel = form.querySelector('.js-role-select');
+        if (sel) {
+            sel.addEventListener('change', function () { syncRoleScope(form); });
+            syncRoleScope(form);
+        }
+    });
+})();
+</script>
 {% endif %}
 {% endblock %}

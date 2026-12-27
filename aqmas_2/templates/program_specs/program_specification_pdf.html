@@ -580,13 +580,11 @@
                     <div>{{ dept.arabic_name|default:"" }}</div>
                 </div>
 
-                <div class="logos-side" style="flex-direction: column; gap: 4px;">
+                <div class="logos-side" style="flex-direction: column; gap: 4px; justify-content: center; align-items: center;">
                     {% if ssot_calligraphy_b64 %}
                         <img src="{{ ssot_calligraphy_b64 }}" alt="{{ ssot_country_ar|default:'شعار الوزارة' }}" style="max-height: 39px; max-width: 160px; object-fit: contain;">
                     {% elif aqmas_ministry_logo_url %}
                         <img src="{{ aqmas_ministry_logo_url }}" alt="{{ ssot_country_ar|default:'شعار الوزارة' }}" style="max-height: 39px; max-width: 160px; object-fit: contain;">
-                    {% else %}
-                        <img src="{% static 'images/republic_calligraphy.jpg' %}" alt="{{ ssot_country_ar|default:'شعار الوزارة' }}" style="max-height: 39px; max-width: 160px; object-fit: contain;">
                     {% endif %}
                     {% if ssot_logo_b64 %}
                         <img src="{{ ssot_logo_b64 }}" alt="{{ ssot_university_ar|default:'شعار الجامعة' }}" style="max-height: 95px; max-width: 95px; object-fit: contain;">

@@ -522,6 +522,8 @@ def build_annex13_coding_rows(expanded_offerings):
                 "domain_num": dom_str,
                 "order_in_domain": ord_num,
                 "code": c.course_code or "—",
+                "course_name": getattr(c, "arabic_name", None) or getattr(c, "final_course_name", None) or getattr(c, "course_name", None) or "—",
+                "english_name": getattr(c, "english_name", None) or "",
             }
         )
 
@@ -1214,30 +1216,45 @@ def _render_annex_section(doc, key: str, spec, ctx, base_url: str = "http://127.
     elif key == "11":
         intl_los = []
         intl_id_set = set()
+        bodies_with_outcomes = []
         for br in bodies_refs:
+            b_los = list(br.learning_outcomes.all().order_by("outcome_code", "pk"))
+            if not b_los and not (br.program_takeaways or "").strip():
+                continue
+            if b_los:
+                bodies_with_outcomes.append(br)
             b_title = br.university_name or br.program_accrediting_body or "International Accreditation Body"
             add_sub_heading(doc, f"• {b_title}")
             if br.program_takeaways:
                 _add_note_paragraph(doc, br.program_takeaways)
-            _add_note_paragraph(
-                doc,
-                "Student Outcomes — The program must enable students to attain, by the time of graduation:",
-                ltr=True,
-                bold=True,
-            )
-            b_los = list(br.learning_outcomes.all().order_by("outcome_code", "pk"))
-            for lo in b_los:
-                intl_los.append(lo)
-                intl_id_set.add(lo.pk)
-                code_lbl = f"({lo.outcome_code}) " if lo.outcome_code else "• "
-                _add_note_paragraph(doc, f"{code_lbl}{lo.outcome_text or ''}", ltr=True)
+            if b_los:
+                _add_note_paragraph(
+                    doc,
+                    "Student Outcomes — The program must enable students to attain, by the time of graduation:",
+                    ltr=True,
+                    bold=True,
+                )
+                for lo in b_los:
+                    intl_los.append(lo)
+                    intl_id_set.add(lo.pk)
+                    code_lbl = f"({lo.outcome_code}) " if lo.outcome_code else "• "
+                    _add_note_paragraph(doc, f"{code_lbl}{lo.outcome_text or ''}", ltr=True)
 
         by_id, by_code = _pilo_mapping_lookup(ctx)
-        body_col_label = (
-            bodies_refs[0].program_accrediting_body or bodies_refs[0].university_name
-            if bodies_refs
-            else "International Standards"
-        )
+        if bodies_with_outcomes:
+            body_col_label = (
+                bodies_with_outcomes[0].university_name
+                or bodies_with_outcomes[0].program_accrediting_body
+                or "International Standards"
+            )
+        elif bodies_refs:
+            body_col_label = (
+                bodies_refs[0].program_accrediting_body
+                or bodies_refs[0].university_name
+                or "International Standards"
+            )
+        else:
+            body_col_label = "International Standards"
 
         # جدول المواءمة الرباعي الأعمدة المطابق لـ 11. ملحق (11).docx
         tbl = doc.add_table(rows=1, cols=4)

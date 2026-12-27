@@ -18,6 +18,7 @@ from django.template.loader import render_to_string
 
 from academic_structure.models import AcademicUnitObjective
 from academic_structure.services.pdf_generator import render_html_to_pdf
+from core.academic_domain import parse_promising_jobs, split_lines_or_list
 from core.context_processors import get_ssot_context, resolve_active_university
 from core.services import resolve_spec_signatories
 from course_specs.models import CourseSpecification
@@ -37,28 +38,11 @@ from program_specs.services.alignment_helpers import (
 
 
 def _split_lines_or_list(val, sep="\n"):
-    if not val:
-        return []
-    if isinstance(val, (list, tuple)):
-        return [str(v).strip() for v in val if str(v).strip()]
-    text = str(val).strip()
-    if sep in text:
-        return [line.strip() for line in text.split(sep) if line.strip()]
-    return [text] if text else []
+    return split_lines_or_list(val, sep=sep)
 
 
 def _parse_promising_jobs_from_text(raw_text: str | None) -> list[dict]:
-    cleaned_jobs = []
-    for item in _split_lines_or_list(raw_text):
-        if ":" in item:
-            title, desc = item.split(":", 1)
-            cleaned_jobs.append({"title": title.strip(), "description": desc.strip()})
-        elif " - " in item:
-            title, desc = item.split(" - ", 1)
-            cleaned_jobs.append({"title": title.strip(), "description": desc.strip()})
-        else:
-            cleaned_jobs.append({"title": item.strip(), "description": ""})
-    return cleaned_jobs
+    return parse_promising_jobs(raw_text)
 
 
 def _build_program_spec_context(spec: ProgramSpecification) -> dict:
@@ -225,10 +209,7 @@ def _build_program_spec_context(spec: ProgramSpecification) -> dict:
 
 
 def _get_spec_or_404(spec_id=None, *, user=None) -> ProgramSpecification:
-    from program_specs.services.workflow_permissions import (
-        can_access_spec,
-        get_accessible_specs_qs,
-    )
+    from core.permissions import can_access_spec, get_accessible_specs_qs
 
     qs = ProgramSpecification.objects.select_related(
         "academic_program_id",
@@ -261,7 +242,9 @@ def _build_isolated_caqa_context(spec: ProgramSpecification, *, is_arabic: bool)
     بناء سياق قالب CAQA T3 الرسمي (عربي أو إنجليزي) بنسبة 100% من إصدار ProgramSpecification
     داخل program_specs فقط — دون سحب أي بيانات توصيف من academic_structure.
     """
-    from academic_structure.views import (
+    from core.caqa_context import (
+        CAQA_ATTENDANCE_SYSTEM_EN,
+        CAQA_STUDY_SYSTEM_EN,
         _LevelDisplayProxy,
         _ResponsibleUnitProxy,
         _build_caqa_10_row_structure,
@@ -349,8 +332,8 @@ def _build_isolated_caqa_context(spec: ProgramSpecification, *, is_arabic: bool)
         ((faculty.arabic_name if is_arabic else faculty.english_name) or "") if faculty else ""
     )
 
-    study_sys_en = {"semester": "Semesters", "annual": "Annual", "bluck": "Blocks / Modules"}
-    attend_sys_en = {"complusory": "Compulsory Attendance", "optional": "Optional"}
+    study_sys_en = {"semester": "Semesters", "annual": "Annual", "block": "Blocks / Modules", "bluck": "Blocks / Modules"}
+    attend_sys_en = {"compulsory": "Compulsory Attendance", "complusory": "Compulsory Attendance", "optional": "Optional"}
     degree_en = {
         "diploma": "Diploma",
         "bachelor's degree": "Bachelor's Degree",
@@ -455,7 +438,9 @@ def _build_isolated_caqa_context(spec: ProgramSpecification, *, is_arabic: bool)
 
     fallback_logo_b64, fallback_callig_b64 = _resolve_header_images_b64()
     logo_b64 = ssot_ctx.get("ssot_logo_b64") or fallback_logo_b64
-    calligraphy_b64 = ssot_ctx.get("ssot_calligraphy_b64") or fallback_callig_b64
+    calligraphy_b64 = ssot_ctx.get("ssot_calligraphy_b64")
+    if calligraphy_b64 is None:
+        calligraphy_b64 = fallback_callig_b64
     qa_center_name = ssot_ctx.get("ssot_qa_center_ar") or (
         inst.qa_center_name_ar if (inst and inst.qa_center_name_ar) else "مركز التطوير وضمان الجودة"
     )
@@ -475,6 +460,41 @@ def _build_isolated_caqa_context(spec: ProgramSpecification, *, is_arabic: bool)
         approval_date=spec.last_approval_date,
         academic_unit_id=dept,
     )
+
+    po_pilo_matrix = [
+        {
+            "plo_code": row["pilo"].plo_code or "",
+            "pilos_text": row["pilo"].final_version or "",
+            "flags": [bool(cell["mapped"]) for cell in row["cells"]],
+        }
+        for row in ctx_base["pilo_po_matrix"]
+    ]
+    pilo_strategy_matrix = [
+        {
+            "plo_code": row["pilo"].plo_code or "",
+            "pilos_text": row["pilo"].final_version or "",
+            "teaching_strategies": [
+                ts.teaching_strategy_name for ts in row["teaching_strategies"]
+            ],
+            "assessment_strategies": [
+                as_.assessment_strategy_name for as_ in row["assessment_strategies"]
+            ],
+        }
+        for row in ctx_base["pilo_strategy_rows"]
+    ]
+    curriculum_map_rows = [
+        {
+            "course_code": row["course"].course_code or "",
+            "course_name": (
+                (row["course"].final_course_name or row["course"].english_name or "")
+                if is_arabic
+                else (row["course"].english_name or row["course"].final_course_name or "")
+            ),
+            "is_option": getattr(row["course"], "elective_mode", "") == "elective_option",
+            "cells": [cell["code"] for cell in row["cells"]],
+        }
+        for row in ctx_base["curriculum_matrix_rows"]
+    ]
 
     sigs = resolve_spec_signatories(spec=spec, program=program)
     return {
@@ -526,10 +546,13 @@ def _build_isolated_caqa_context(spec: ProgramSpecification, *, is_arabic: bool)
         "qa_center_name": qa_center_name,
         "is_arabic_template": is_arabic,
         "is_pdf": False,
+        "po_pilo_matrix": po_pilo_matrix,
         "pilo_po_matrix": ctx_base["pilo_po_matrix"],
         "ga_pilo_matrix": ctx_base["ga_pilo_matrix"],
+        "pilo_strategy_matrix": pilo_strategy_matrix,
         "pilo_strategy_rows": ctx_base["pilo_strategy_rows"],
         "pilo_domain_strategy_groups": ctx_base["pilo_domain_strategy_groups"],
+        "curriculum_map_rows": curriculum_map_rows,
         "curriculum_matrix_rows": ctx_base["curriculum_matrix_rows"],
         "curriculum_pilo_summary": ctx_base["curriculum_pilo_summary"],
         "credit_distribution": ctx_base["credit_distribution"],
@@ -702,8 +725,11 @@ def print_program_annexes(request, spec_id=None):
     if not annex1_rich_html:
         annex1_rich_html = build_default_annex1_html(program, bodies_refs)
 
+    bodies_with_outcomes = [
+        br for br in bodies_refs if br.learning_outcomes.exists()
+    ]
     abet_los = []
-    for br in bodies_refs:
+    for br in bodies_with_outcomes:
         for alo in br.learning_outcomes.all().order_by("outcome_code", "pk"):
             abet_los.append(alo)
 
@@ -735,10 +761,26 @@ def print_program_annexes(request, spec_id=None):
                 "rowspan": len(dom_rows) + 1,
             }
         )
-    annex11_body_label = (
-        bodies_refs[0].program_accrediting_body or bodies_refs[0].university_name
-        if bodies_refs
-        else "International Standards"
+    if bodies_with_outcomes:
+        annex11_body_label = (
+            bodies_with_outcomes[0].university_name
+            or bodies_with_outcomes[0].program_accrediting_body
+            or "International Standards"
+        )
+    elif bodies_refs:
+        annex11_body_label = (
+            bodies_refs[0].program_accrediting_body
+            or bodies_refs[0].university_name
+            or "International Standards"
+        )
+    else:
+        annex11_body_label = "International Standards"
+
+    uni_ch_vals = [float(u.total_credit_hours) for u in uni_refs if u.total_credit_hours]
+    uni_avg_ch = (
+        f"{sum(uni_ch_vals) / len(uni_ch_vals):.1f}".rstrip("0").rstrip(".")
+        if uni_ch_vals
+        else None
     )
 
     annex12_data = build_annex12_rows_and_totals(
@@ -847,6 +889,7 @@ def print_program_annexes(request, spec_id=None):
     prep_team = list(spec.preparation_team.all().order_by("pk"))
 
     uni_refs_count = len(uni_refs)
+    cmap_count = len(context.get("curriculum_matrix_rows", [])) or len(offerings)
     annex_catalog = [
         {"id": "1", "title": "ملحق (1): معايير المحتوى العلمي لهيئة اعتماد دولية"},
         {"id": "2", "title": f"ملحق (2): مسح أسماء البرامج المرجعية المماثلة ({uni_refs_count} برنامجاً)"},
@@ -862,7 +905,7 @@ def print_program_annexes(request, spec_id=None):
         {"id": "11", "title": "ملحق (11): مصفوفة مواءمة مخرجات البرنامج PILOs مع معايير الاعتماد الدولي"},
         {"id": "12", "title": "ملحق (12): محاور ومجالات المحتوى المعرفي للبرنامج والأوزان النسبية"},
         {"id": "13", "title": "ملحق (13): آلية ترميز المقررات الدراسية وتوزيعها على الفصول"},
-        {"id": "14", "title": f"ملحق (14): خريطة المنهج الشاملة (Curriculum Map: {len(offerings)} Courses × {len(pilos)} PILOs)"},
+        {"id": "14", "title": f"ملحق (14): خريطة المنهج الشاملة (Curriculum Map: {cmap_count} Courses × {len(pilos)} PILOs)"},
         {"id": "15", "title": "ملحق (15): الخطة الدراسية الفصلية المتقابلة (فصل أول × فصل ثانٍ)"},
         {"id": "16", "title": "ملحق (16): هيكل البرنامج وتصنيف المقررات حسب المتطلبات"},
         {"id": "17", "title": f"ملحق (17): دليل توصيفات المقررات المختصر ({len(spec_courses)} Courses)"},
@@ -882,7 +925,9 @@ def print_program_annexes(request, spec_id=None):
             "selected_annex_title": selected_annex_title,
             "annex_catalog": annex_catalog,
             "bodies_refs": bodies_refs,
+            "bodies_with_outcomes": bodies_with_outcomes,
             "uni_refs": uni_refs,
+            "uni_avg_ch": uni_avg_ch,
             "nars_refs": nars_refs,
             "annex3_rows": annex3_rows,
             "annex5_rows": annex5_rows,

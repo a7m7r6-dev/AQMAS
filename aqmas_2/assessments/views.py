@@ -47,7 +47,10 @@ from course_specs.models import (
     CourseSpecification,
     TheoreticalTopic,
 )
-from program_specs.services.workflow_permissions import (
+from django.core.exceptions import PermissionDenied
+from core.permissions import (
+    can_access_course,
+    get_accessible_courses_qs,
     get_accessible_programs_qs,
     get_user_role_profile,
 )
@@ -1414,13 +1417,22 @@ def attainment_report_view(request, course_id=None):
     )
     if course_id:
         course = get_object_or_404(course_qs, pk=course_id)
+        if not can_access_course(request.user, course):
+            raise PermissionDenied("غير مصرح لك بالاطلاع على تقرير قياس مقرر خارج نطاق صلاحيتك.")
     else:
-        first_exam = ExamModel.objects.select_related(
-            "assessment_method__course_id"
-        ).first()
-        course = first_exam.course if first_exam else course_qs.first()
+        accessible_courses = get_accessible_courses_qs(request.user)
+        first_exam = (
+            ExamModel.objects.filter(assessment_method__course_id__in=accessible_courses)
+            .select_related("assessment_method__course_id")
+            .first()
+        )
+        course = (
+            first_exam.course
+            if first_exam
+            else course_qs.filter(pk__in=accessible_courses.values_list("pk", flat=True)).first()
+        )
         if not course:
-            raise Http404("لا يوجد مقرر دراسي مسجل حالياً.")
+            raise Http404("لا يوجد مقرر دراسي مسجل حالياً ضمن نطاق صلاحيتك.")
 
     exam_models = list(
         ExamModel.objects.filter(assessment_method__course_id=course)

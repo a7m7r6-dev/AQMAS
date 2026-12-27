@@ -1,5 +1,4 @@
 from decimal import Decimal, ROUND_HALF_UP
-import re
 
 from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
@@ -10,6 +9,24 @@ from django.db import models
 from django.db.models.signals import post_delete
 
 from academic_structure.models import AcademicProgram
+from core.academic_domain import (
+    AssessmentSampleChoices,
+    AssessmentTargetChoices,
+    CourseNatureChoices,
+    CourseSourceChoices,
+    CourseTypeChoices,
+    ElectiveModeChoices,
+    FacilityTypeChoices,
+    build_course_numeric_suffix,
+    compute_course_credit_hours,
+    extract_course_code_prefix,
+    format_credit_hours_display,
+    infer_default_course_prefix,
+    sanitize_course_prefix,
+    validate_course_prerequisites_graph,
+    validate_elective_slot_credits,
+    validate_grading_scale_entries,
+)
 from core.models import BaseModel, VersionedDocument
 
 
@@ -31,10 +48,10 @@ class ProgramSpecification(VersionedDocument):
     class StudySystems(models.TextChoices):
         SEMESTER = "semester", "فصلي"
         ANNUAL = "annual", "سنوي"
-        BLUCK = "bluck", "نظام الوحدات / الكتل"
+        BLOCK = "block", "نظام الوحدات / الكتل"
 
     class AttendanceSystems(models.TextChoices):
-        COMPLUSORY = "complusory", "حضور إلزامي (انتظام)"
+        COMPULSORY = "compulsory", "حضور إلزامي (انتظام)"
         OPTIONAL = "optional", "اختياري / منتسب"
 
     # ربط البرنامج الأكاديمي للغلاف والترويسة والترحيل التلقائي إلى academic_structure عند الاعتماد النهائي
@@ -342,6 +359,17 @@ class SpecGradingScale(BaseModel):
             and self.min_score > self.max_score
         ):
             raise ValidationError("الحد الأدنى للدرجة يجب أن يكون أقل من أو يساوي الحد الأعلى.")
+        if self.program_specification_id and self.min_score is not None and self.max_score is not None:
+            siblings = list(
+                SpecGradingScale.objects.filter(
+                    program_specification_id=self.program_specification_id
+                ).exclude(pk=self.pk)
+            )
+            entries = [(s.grade_ar, s.min_score, s.max_score, s.is_passing) for s in siblings]
+            entries.append((self.grade_ar, self.min_score, self.max_score, self.is_passing))
+            errs, _warns = validate_grading_scale_entries(entries)
+            if errs:
+                raise ValidationError(errs[0])
 
     @staticmethod
     def _fmt_score(val):
@@ -359,14 +387,7 @@ class SpecGradingScale(BaseModel):
 class SpecFacilityRequired(BaseModel):
     """المرافق والتجهيزات المطلوبة لإصدار وثيقة التوصيف."""
 
-    class FacilityType(models.TextChoices):
-        CLASSROOM = "قاعة دراسية", "قاعة دراسية"
-        LAB = "معمل", "معمل / مختبر"
-        WORKSHOP = "ورشة عمل", "ورشة عمل"
-        CLINIC = "عيادة", "عيادة / مختبر سريري"
-        LIBRARY = "مكتبة", "مكتبة"
-        TRAINING_CENTER = "مركز تدريب", "مركز تدريب"
-        OTHER = "أخرى", "أخرى"
+    FacilityType = FacilityTypeChoices
 
     program_specification = models.ForeignKey(
         ProgramSpecification,
@@ -400,17 +421,8 @@ class SpecFacilityRequired(BaseModel):
 class SpecProgramAssessment(BaseModel):
     """خطة تقييم البرنامج الخاصة بإصدار وثيقة التوصيف."""
 
-    class AssessmentType(models.TextChoices):
-        DEAN_AND_PROFESSORS = "العميد وأعضاء هيئة التدريس", "العميد وأعضاء هيئة التدريس"
-        LABOR_MARKET_REPS = "ممثلو سوق العمل", "ممثلو سوق العمل"
-        GRADUATES = "الخريجون", "الخريجون"
-        LAST_LEVEL_STUDENTS = "طلبة المستوى الأخير", "طلبة المستوى الأخير"
-        QA_CENTER_AND_DEPT = "مركز ضمان الجودة والقسم الأكاديمي", "مركز ضمان الجودة والقسم الأكاديمي"
-
-    class SampleType(models.TextChoices):
-        ALL = "الكل", "الكل"
-        RANDOM_SAMPLE = "عينة عشوائية", "عينة عشوائية"
-        REPRESENTATIVE = "عينة ممثلة", "عينة ممثلة"
+    AssessmentType = AssessmentTargetChoices
+    SampleType = AssessmentSampleChoices
 
     program_specification = models.ForeignKey(
         ProgramSpecification,
@@ -956,25 +968,10 @@ class Domain(BaseModel):
 class CoursesLinking(BaseModel):
     """بطاقة المقرر الدراسي الموصّف والمواءَم مع مقررات الجامعات المرجعية داخل program_specs."""
 
-    class CourseType(models.TextChoices):
-        MANDATORY = "mandatory", "إجباري"
-        ELECTIVE = "elective", "اختياري"
-
-    class CourseSource(models.TextChoices):
-        UNIVERSITY = "university", "جامعة"
-        FACULTY = "faculty", "كلية"
-        DEPARTMENT = "department", "قسم"
-        PROGRAM = "program", "برنامج"
-
-    class CourseNature(models.TextChoices):
-        COURSE = "course", "مقرر"
-        TRAINING = "training", "تدريب"
-        PROJECT = "project", "مشروع"
-
-    class ElectiveMode(models.TextChoices):
-        NOT_ELECTIVE = "not_elective", "ليس اختياري"
-        PLAN_SLOT = "plan_slot", "اختياري يظهر في الخطة الدراسية"
-        ELECTIVE_OPTION = "elective_option", "أحد خيارات المقرر الاختياري"
+    CourseType = CourseTypeChoices
+    CourseSource = CourseSourceChoices
+    CourseNature = CourseNatureChoices
+    ElectiveMode = ElectiveModeChoices
 
     program_specification_id = models.ForeignKey(
         ProgramSpecification,
@@ -1173,12 +1170,12 @@ class CoursesLinking(BaseModel):
 
     def compute_credit_hours(self) -> Decimal:
         """حساب الساعات المعتمدة تلقائياً: نظري + عملي/2 + تمارين/2 + تدريب/3."""
-        lec = Decimal(self.lecture_hours or 0)
-        prac = Decimal(self.practical_hours or 0) / Decimal(2)
-        tut = Decimal(self.tutorial_hours or 0) / Decimal(2)
-        trn = Decimal(self.training_hours or 0) / Decimal(3)
-        total = lec + prac + tut + trn
-        return total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        return compute_course_credit_hours(
+            self.lecture_hours,
+            self.practical_hours,
+            self.tutorial_hours,
+            self.training_hours,
+        )
 
     @property
     def credit_hours_display(self) -> str:
@@ -1187,66 +1184,44 @@ class CoursesLinking(BaseModel):
             if self.credit_hours is not None
             else self.compute_credit_hours()
         )
-        normalized = val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        text = format(normalized, "f")
-        if "." in text:
-            text = text.rstrip("0").rstrip(".")
-        return text or "0"
+        return format_credit_hours_display(val)
 
     @staticmethod
     def sanitize_code_prefix(raw_prefix: str) -> str:
         """تنظيف بادئة رمز المقرر لتقبل حروفاً إنجليزية مرنة (1–6 أحرف كبيرة)."""
-        return re.sub(r"[^A-Za-z]", "", (raw_prefix or "").strip()).upper()[:6]
+        return sanitize_course_prefix(raw_prefix)
 
     def _default_code_prefix(self) -> str:
-        src = (self.english_name or "").strip()
-        clean_letters = [c.upper() for c in src if c.isascii() and c.isalpha()]
-        if len(clean_letters) >= 2:
-            return "".join(clean_letters[:2])
-        if len(clean_letters) == 1:
-            return clean_letters[0] + "X"
-        ar = (self.final_course_name or "").strip()
-        if "إنجليز" in ar or "انجليز" in ar:
-            return "EN"
-        if "عرب" in ar:
-            return "AR"
-        if "رياض" in ar:
-            return "MAT"
-        if "إسلام" in ar or "اسلام" in ar:
-            return "IS"
-        if "إدار" in ar or "ادار" in ar:
-            return "MAN"
-        if "حاسوب" in ar:
-            return "CS"
         prog_code = ""
         if self.program_specification_id_id and self.program_specification_id:
             prog = getattr(self.program_specification_id, "academic_program_id", None)
             prog_code = getattr(prog, "program_code", "") or ""
-        prog_letters = [c.upper() for c in prog_code if c.isascii() and c.isalpha()]
-        return "".join(prog_letters[:2]) if len(prog_letters) >= 2 else "IT"
+        return infer_default_course_prefix(
+            self.english_name,
+            self.final_course_name,
+            fallback_code=prog_code or "IT",
+        )
 
     @property
     def code_prefix(self) -> str:
         """استخراج الحروف الإنجليزية المرنة من رمز المقرر (مثل IT, MAT, MAN, AR, CS)."""
-        raw = (self.course_code or "").strip()
-        m = re.match(r"^([A-Za-z]{1,6})", raw)
-        if m:
-            return m.group(1).upper()
-        return self._default_code_prefix()
+        return extract_course_code_prefix(self.course_code, self._default_code_prefix())
 
     @property
     def code_numeric_suffix(self) -> str:
         """الجزء الرقمي الثابت المحسوب آلياً: [المستوى][الفصل][المجال أو 0 أو E][الترتيب]."""
-        lvl = str(self.level_number or 1)
-        term = str(self.semester_number or 1)
-        if self.is_plan_elective_slot:
-            dom = "E"
-        elif self.domain_id_id and self.domain_id and self.domain_id.theme_code is not None:
-            dom = str(self.domain_id.theme_code)
-        else:
-            dom = "0"
-        ord_num = str(self.order_in_domain or 1)
-        return f"{lvl}{term}{dom}{ord_num}"
+        theme = (
+            self.domain_id.theme_code
+            if (self.domain_id_id and self.domain_id and self.domain_id.theme_code is not None)
+            else "0"
+        )
+        return build_course_numeric_suffix(
+            self.level_number,
+            self.semester_number,
+            theme,
+            self.order_in_domain,
+            is_plan_elective_slot=self.is_plan_elective_slot,
+        )
 
     def build_course_code(self, prefix: str | None = None) -> str:
         """تركيب رمز المقرر النهائي: [حروف إنجليزية مرنة] + [الجزء الرقمي الثابت]."""
@@ -1355,6 +1330,13 @@ class CoursesLinking(BaseModel):
             raise ValidationError(
                 {"order_in_domain": "الترتيب داخل المجال يجب أن يكون بين 1 و 9 كحد أقصى."}
             )
+
+        opt_errs = validate_elective_slot_credits([self])
+        if opt_errs:
+            raise ValidationError({"credit_hours": opt_errs[0]})
+        prereq_errs = validate_course_prerequisites_graph([self])
+        if prereq_errs:
+            raise ValidationError(prereq_errs[0])
 
     def save(self, *args, **kwargs):
         if self.elective_mode != self.ElectiveMode.ELECTIVE_OPTION:
@@ -1560,6 +1542,9 @@ class ReviewerNote(BaseModel):
         verbose_name="قابلية القياس",
     )
     note_text = models.TextField(blank=True, default="", verbose_name="نص الملاحظة")
+    resolution_note = models.TextField(
+        blank=True, default="", verbose_name="رد / توضيح الموصّف على المعالجة"
+    )
 
     is_resolved = models.BooleanField(default=False, verbose_name="تمت المعالجة")
     resolved_by = models.ForeignKey(
@@ -1641,15 +1626,50 @@ _REVIEWABLE_MODEL_CLASSES = (
 )
 
 
-def cleanup_reviewer_notes_for_instance(instance, spec=None) -> int:
-    """حذف أي ملاحظات ReviewerNote مرتبطة بسجل محذوف لمنع الملاحظات اليتيمة."""
+def cleanup_reviewer_notes_for_instance(
+    instance, spec=None, *, actor_user=None, item_label: str = ""
+) -> int:
+    """
+    حذف أي ملاحظات ReviewerNote مرتبطة بسجل محذوف لمنع الملاحظات اليتيمة،
+    مع توثيق حذف أي سجل كانت عليه ملاحظة مراجع مفتوحة في WorkflowAuditLog.
+    """
     if instance is None or not getattr(instance, "pk", None):
         return 0
     try:
+        from core.models import WorkflowAuditLog
+
         ct = ContentType.objects.get_for_model(instance.__class__)
         qs = ReviewerNote.objects.filter(content_type=ct, object_id=instance.pk)
         if spec is not None:
             qs = qs.filter(program_specification=spec)
+
+        notes = list(qs.select_related("program_specification"))
+        if not notes:
+            return 0
+
+        if not isinstance(instance, ProgramSpecification):
+            actor_staff = getattr(actor_user, "academic_staff", None) if actor_user else None
+            resolved_label = (item_label or str(instance) or ct.model)[:150]
+            for n in notes:
+                if n.has_open_issue or n.has_negative_criterion:
+                    target_spec = spec or n.program_specification
+                    if target_spec is not None:
+                        WorkflowAuditLog.objects.create(
+                            document_type=WorkflowAuditLog.DocumentType.PROGRAM_SPEC,
+                            document_id=target_spec.pk,
+                            document_title=str(target_spec)[:200],
+                            actor=actor_staff,
+                            from_status=target_spec.status,
+                            to_status=target_spec.status,
+                            action_label="حذف بند مرتبط بملاحظة مراجع",
+                            notes=(
+                                f"تم حذف البند ({resolved_label}) قبل إغلاق ملاحظة المراجع: "
+                                f"{(n.note_text or '، '.join(n.negative_criteria_labels))[:300]}"
+                            ),
+                            created_by=actor_user,
+                            updated_by=actor_user,
+                        )
+
         deleted_count, _ = qs.delete()
         return deleted_count
     except Exception:

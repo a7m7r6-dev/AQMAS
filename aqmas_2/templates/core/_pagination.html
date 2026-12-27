@@ -1,0 +1,18 @@
+{% if page_obj and page_obj.paginator.num_pages > 1 %}
+<nav class="aq-card" aria-label="ترقيم الصفحات" style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; padding:12px 18px;">
+    <div style="font-size:13px; color:var(--aq-muted); font-weight:600;">
+        صفحة <strong>{{ page_obj.number }}</strong> من <strong>{{ page_obj.paginator.num_pages }}</strong>
+        (إجمالي النتائج: {{ page_obj.paginator.count }})
+    </div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        {% if page_obj.has_previous %}
+        <a href="?{% if query_prefix %}{{ query_prefix }}&{% endif %}page=1" class="aq-btn aq-btn-outline aq-btn-sm">&laquo; الأولى</a>
+        <a href="?{% if query_prefix %}{{ query_prefix }}&{% endif %}page={{ page_obj.previous_page_number }}" class="aq-btn aq-btn-outline aq-btn-sm">السابقة</a>
+        {% endif %}
+        {% if page_obj.has_next %}
+        <a href="?{% if query_prefix %}{{ query_prefix }}&{% endif %}page={{ page_obj.next_page_number }}" class="aq-btn aq-btn-outline aq-btn-sm">التالية</a>
+        <a href="?{% if query_prefix %}{{ query_prefix }}&{% endif %}page={{ page_obj.paginator.num_pages }}" class="aq-btn aq-btn-outline aq-btn-sm">الأخيرة &raquo;</a>
+        {% endif %}
+    </div>
+</nav>
+{% endif %}

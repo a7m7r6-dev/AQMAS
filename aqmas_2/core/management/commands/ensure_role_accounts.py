@@ -10,7 +10,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from academic_structure.models import AcademicUnit
+from academic_structure.models import AcademicProgram, AcademicUnit
 from core.models import AcademicStaff
 
 ROLE_SPECS = [
@@ -48,7 +48,7 @@ ROLE_SPECS = [
         "role": AcademicStaff.Role.QA_OFFICER,
         "academic_rank": "أستاذ مشارك",
         "qualification": "دكتوراه",
-        "is_staff": True,
+        "is_staff": False,
     },
 ]
 
@@ -96,6 +96,14 @@ class Command(BaseCommand):
                     "registration_status": AcademicStaff.RegistrationStatus.APPROVED,
                 },
             )
+            if (
+                staff.role == AcademicStaff.Role.PROGRAM_SPECIFIER
+                and default_unit is not None
+                and not staff.assigned_programs.exists()
+            ):
+                unit_progs = list(AcademicProgram.objects.filter(academic_unit_id=default_unit))
+                if unit_progs:
+                    staff.assigned_programs.set(unit_progs)
             status_lbl = "أُنشئ" if u_created else "حُدِّث"
             self.stdout.write(
                 self.style.SUCCESS(

@@ -12,8 +12,9 @@ import re
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import ProtectedError
+from django.db.models import ProtectedError, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -22,6 +23,7 @@ from academic_structure.models import (
     AcademicProgram,
     AcademicUnit,
     AcademicUnitObjective,
+    Course,
 )
 from core.context_processors import get_ssot_context, resolve_active_university
 from core.models import (
@@ -30,8 +32,8 @@ from core.models import (
     InstitutionProfile,
     WorkflowNotification,
 )
+from core.permissions import get_user_role_profile
 from program_specs.models import ProgramSpecification
-from program_specs.services.workflow_permissions import get_user_role_profile
 
 User = get_user_model()
 
@@ -67,8 +69,12 @@ def _handle_ssot_post(request, tab_url: str):
     inst.email_domain = (request.POST.get("email_domain") or "").strip()[:120]
     inst.active_academic_year = (request.POST.get("active_academic_year") or "").strip()[:20]
 
+    if request.POST.get("clear_university_logo") == "1":
+        inst.university_logo = None
     if request.FILES.get("university_logo"):
         inst.university_logo = request.FILES["university_logo"]
+    if request.POST.get("clear_ministry_logo") == "1":
+        inst.ministry_logo = None
     if request.FILES.get("ministry_logo"):
         inst.ministry_logo = request.FILES["ministry_logo"]
 
@@ -164,10 +170,11 @@ def _handle_hierarchy_post(request, action: str, tab_url: str):
                     if has_values:
                         unit.values = values
                     unit.updated_by = request.user
+                    unit.full_clean()
                     unit.save()
                     messages.success(request, f"تم تحديث الوحدة الأكاديمية ({unit.arabic_name}) بنجاح.")
                 else:
-                    unit = AcademicUnit.objects.create(
+                    unit = AcademicUnit(
                         code=code,
                         arabic_name=ar_name,
                         english_name=en_name,
@@ -181,7 +188,12 @@ def _handle_hierarchy_post(request, action: str, tab_url: str):
                         created_by=request.user,
                         updated_by=request.user,
                     )
+                    unit.full_clean()
+                    unit.save()
                     messages.success(request, f"تم إنشاء الوحدة الأكاديمية ({unit.arabic_name}) وإضافتها للهيكل بنجاح.")
+        except ValidationError as exc:
+            err_txt = " ؛ ".join(exc.messages) if hasattr(exc, "messages") else str(exc)
+            messages.error(request, f"تعذر حفظ الوحدة الأكاديمية: {err_txt}")
         except IntegrityError:
             messages.error(request, f"رمز الوحدة ({code}) مستخدم مسبقاً؛ يرجى اختيار رمز فريد آخر.")
         return redirect(tab_url)
@@ -286,9 +298,6 @@ def _handle_programs_post(request, action: str, tab_url: str, role_prof: dict):
         target_ch_raw = (request.POST.get("target_credit_hours") or "").strip()
         academic_year = (request.POST.get("academic_year") or "").strip()[:20]
         open_initial = request.POST.get("open_initial_spec") == "1"
-        specifier_ids = [
-            int(v) for v in request.POST.getlist("specifier_ids") if str(v).isdigit()
-        ]
 
         if not dept_raw.isdigit() or not code or not name:
             messages.warning(request, "يرجى اختيار القسم الأكاديمي وإدخال رمز واسم البرنامج.")
@@ -312,12 +321,8 @@ def _handle_programs_post(request, action: str, tab_url: str, role_prof: dict):
 
         try:
             with transaction.atomic():
-                previous_specifier_ids: set[int] = set()
                 if prog_id.isdigit():
                     prog = get_object_or_404(AcademicProgram, pk=int(prog_id))
-                    previous_specifier_ids = set(
-                        prog.specifiers.values_list("pk", flat=True)
-                    )
                     prog.academic_unit_id = dept
                     prog.program_code = code
                     prog.program_name = name
@@ -325,10 +330,11 @@ def _handle_programs_post(request, action: str, tab_url: str, role_prof: dict):
                     prog.duration_years = dur_years
                     prog.passing_grade = pass_grade
                     prog.updated_by = request.user
+                    prog.full_clean()
                     prog.save()
                     msg = f"تم تحديث البرنامج الأكاديمي ({prog.program_name}) بنجاح."
                 else:
-                    prog = AcademicProgram.objects.create(
+                    prog = AcademicProgram(
                         academic_unit_id=dept,
                         program_code=code,
                         program_name=name,
@@ -338,6 +344,8 @@ def _handle_programs_post(request, action: str, tab_url: str, role_prof: dict):
                         created_by=request.user,
                         updated_by=request.user,
                     )
+                    prog.full_clean()
+                    prog.save()
                     if open_initial:
                         ProgramSpecification.objects.create(
                             academic_program_id=prog,
@@ -347,7 +355,7 @@ def _handle_programs_post(request, action: str, tab_url: str, role_prof: dict):
                             is_active=True,
                             degree_type=degree_type_val,
                             study_system=ProgramSpecification.StudySystems.SEMESTER,
-                            attendance_system=ProgramSpecification.AttendanceSystems.COMPLUSORY,
+                            attendance_system=ProgramSpecification.AttendanceSystems.COMPULSORY,
                             duration_semesters=dur_years * 2,
                             target_credit_hours=target_ch,
                             passing_grade=pass_grade,
@@ -356,71 +364,12 @@ def _handle_programs_post(request, action: str, tab_url: str, role_prof: dict):
                         )
                     msg = f"تم إنشاء البرنامج الأكاديمي ({prog.program_name}) تحت قسم ({dept.arabic_name}) بنجاح."
 
-                if "sync_specifiers" in request.POST or specifier_ids:
-                    selected_staff = list(
-                        AcademicStaff.objects.filter(
-                            pk__in=specifier_ids,
-                            role=AcademicStaff.Role.PROGRAM_SPECIFIER,
-                        )
-                    )
-                    prog.specifiers.set(selected_staff)
-                    for st in selected_staff:
-                        if not st.academic_unit_id:
-                            st.academic_unit = dept
-                            st.save(update_fields=["academic_unit", "updated"])
-                        if st.pk not in previous_specifier_ids:
-                            WorkflowNotification.objects.create(
-                                recipient=st,
-                                sender=role_prof["staff"],
-                                category=WorkflowNotification.Category.ASSIGNMENT,
-                                title=f"إسناد توصيف برنامج: {prog.program_code}",
-                                message=f"تم إسناد توصيف برنامج «{prog.program_name}» ({dept.arabic_name}) إليك من قِبل مدير النظام.",
-                                action_url=reverse("program_specs:dashboard"),
-                                created_by=request.user,
-                                updated_by=request.user,
-                            )
             messages.success(request, msg)
+        except ValidationError as exc:
+            err_txt = " ؛ ".join(exc.messages) if hasattr(exc, "messages") else str(exc)
+            messages.error(request, f"تعذر حفظ البرنامج الأكاديمي: {err_txt}")
         except IntegrityError:
-            messages.error(request, f"يوجد برنامج مسجّل مسبقاً بالرمز ({code}) داخل قسم ({dept.arabic_name}).")
-        return redirect(tab_url)
-
-    if action == "assign_program_specifiers":
-        prog_id_raw = (request.POST.get("program_id") or "").strip()
-        if not prog_id_raw.isdigit():
-            messages.error(request, "معرّف البرنامج غير صالح.")
-            return redirect(tab_url)
-        prog = get_object_or_404(AcademicProgram, pk=int(prog_id_raw))
-        previous_specifier_ids = set(prog.specifiers.values_list("pk", flat=True))
-        specifier_ids = [
-            int(v) for v in request.POST.getlist("specifier_ids") if str(v).isdigit()
-        ]
-        selected_staff = list(
-            AcademicStaff.objects.filter(
-                pk__in=specifier_ids,
-                role=AcademicStaff.Role.PROGRAM_SPECIFIER,
-            )
-        )
-        with transaction.atomic():
-            prog.specifiers.set(selected_staff)
-            for st in selected_staff:
-                if not st.academic_unit_id and prog.academic_unit_id_id:
-                    st.academic_unit = prog.academic_unit_id
-                    st.save(update_fields=["academic_unit", "updated"])
-                if st.pk not in previous_specifier_ids:
-                    WorkflowNotification.objects.create(
-                        recipient=st,
-                        sender=role_prof["staff"],
-                        category=WorkflowNotification.Category.ASSIGNMENT,
-                        title=f"إسناد توصيف برنامج: {prog.program_code}",
-                        message=f"تم إسناد توصيف برنامج «{prog.program_name}» إليك من قِبل مدير النظام.",
-                        action_url=reverse("program_specs:dashboard"),
-                        created_by=request.user,
-                        updated_by=request.user,
-                    )
-        messages.success(
-            request,
-            f"تم تحديث إسناد الموصّفين لبرنامج ({prog.program_name}) — عدد الموصّفين المسندين: {len(selected_staff)}.",
-        )
+            messages.error(request, f"يوجد برنامج مسجّل مسبقاً بالرمز ({code}) داخل الجامعة أو القسم.")
         return redirect(tab_url)
 
     if action == "delete_program":
@@ -443,7 +392,72 @@ def _handle_programs_post(request, action: str, tab_url: str, role_prof: dict):
     return redirect(tab_url)
 
 
-def _handle_staff_post(request, action: str, tab_url: str):
+def _sync_staff_assignments(
+    request,
+    staff: AcademicStaff,
+    role_prof: dict,
+    *,
+    assigned_prog_ids: list[int],
+    sync_programs: bool,
+    assigned_course_ids: list[int],
+    sync_courses: bool,
+):
+    """مزامنة إسناد البرامج والمقررات في مكان واحد مع التطبيع حسب الدور وإرسال الإشعارات."""
+    sender_staff = role_prof.get("staff")
+
+    if staff.role in (
+        AcademicStaff.Role.QA_DEAN,
+        AcademicStaff.Role.QA_OFFICER,
+        AcademicStaff.Role.COURSE_INSTRUCTOR,
+    ):
+        staff.assigned_programs.clear()
+    elif sync_programs or assigned_prog_ids:
+        prev_prog_ids = set(staff.assigned_programs.values_list("pk", flat=True))
+        progs = list(
+            AcademicProgram.objects.filter(pk__in=assigned_prog_ids).select_related("academic_unit_id")
+        )
+        staff.assigned_programs.set(progs)
+        if staff.role == AcademicStaff.Role.PROGRAM_SPECIFIER:
+            if not staff.academic_unit_id and progs and progs[0].academic_unit_id_id:
+                staff.academic_unit = progs[0].academic_unit_id
+                staff.save(update_fields=["academic_unit", "updated"])
+            for prog in progs:
+                if prog.pk not in prev_prog_ids:
+                    dept_lbl = prog.academic_unit_id.arabic_name if prog.academic_unit_id else ""
+                    WorkflowNotification.objects.create(
+                        recipient=staff,
+                        sender=sender_staff,
+                        category=WorkflowNotification.Category.ASSIGNMENT,
+                        title=f"إسناد توصيف برنامج: {prog.program_code}",
+                        message=(
+                            f"تم إسناد توصيف برنامج «{prog.program_name}» ({dept_lbl}) إليك من قِبل مدير النظام."
+                            if dept_lbl
+                            else f"تم إسناد توصيف برنامج «{prog.program_name}» إليك من قِبل مدير النظام."
+                        ),
+                        action_url=reverse("program_specs:dashboard"),
+                        created_by=request.user,
+                        updated_by=request.user,
+                    )
+
+    if sync_courses or assigned_course_ids:
+        prev_course_ids = set(staff.assigned_courses.values_list("pk", flat=True))
+        courses = list(Course.objects.filter(pk__in=assigned_course_ids))
+        staff.assigned_courses.set(courses)
+        for crs in courses:
+            if crs.pk not in prev_course_ids:
+                WorkflowNotification.objects.create(
+                    recipient=staff,
+                    sender=sender_staff,
+                    category=WorkflowNotification.Category.ASSIGNMENT,
+                    title=f"إسناد مقرر دراسي: {crs.course_code}",
+                    message=f"تم إسناد المقرر «{crs.arabic_name or crs.english_name or crs.course_code}» إليك من قِبل مدير النظام.",
+                    action_url=reverse("academic_structure:programs_hub"),
+                    created_by=request.user,
+                    updated_by=request.user,
+                )
+
+
+def _handle_staff_post(request, action: str, tab_url: str, role_prof: dict):
     if action == "save_staff_user":
         staff_id = (request.POST.get("staff_id") or "").strip()
         username = (request.POST.get("username") or "").strip()
@@ -467,9 +481,16 @@ def _handle_staff_post(request, action: str, tab_url: str):
 
         unit_raw = (request.POST.get("academic_unit_id") or "").strip()
         unit = AcademicUnit.objects.filter(pk=int(unit_raw)).first() if unit_raw.isdigit() else None
+        if role == AcademicStaff.Role.QA_DEAN:
+            unit = None
         assigned_prog_ids = [
             int(v) for v in request.POST.getlist("assigned_program_ids") if str(v).isdigit()
         ]
+        assigned_course_ids = [
+            int(v) for v in request.POST.getlist("assigned_course_ids") if str(v).isdigit()
+        ]
+        sync_programs = "sync_assigned_programs" in request.POST
+        sync_courses = "sync_assigned_courses" in request.POST
         if "has_is_active_field" in request.POST:
             is_active_provided = True
             is_active_flag = (request.POST.get("is_active") or "").strip().lower() in ("1", "true", "on")
@@ -541,9 +562,15 @@ def _handle_staff_post(request, action: str, tab_url: str):
                 staff.academic_unit = unit
                 staff.updated_by = request.user
                 staff.save()
-                if "sync_assigned_programs" in request.POST:
-                    progs = AcademicProgram.objects.filter(pk__in=assigned_prog_ids)
-                    staff.assigned_programs.set(progs)
+                _sync_staff_assignments(
+                    request,
+                    staff,
+                    role_prof,
+                    assigned_prog_ids=assigned_prog_ids,
+                    sync_programs=sync_programs,
+                    assigned_course_ids=assigned_course_ids,
+                    sync_courses=sync_courses,
+                )
 
             messages.success(request, f"تم تحديث بيانات ونطاق صلاحيات ({staff.full_name}) بنجاح.")
             return redirect(tab_url)
@@ -579,8 +606,15 @@ def _handle_staff_post(request, action: str, tab_url: str):
                 created_by=request.user,
                 updated_by=request.user,
             )
-            if assigned_prog_ids:
-                staff.assigned_programs.set(AcademicProgram.objects.filter(pk__in=assigned_prog_ids))
+            _sync_staff_assignments(
+                request,
+                staff,
+                role_prof,
+                assigned_prog_ids=assigned_prog_ids,
+                sync_programs=sync_programs,
+                assigned_course_ids=assigned_course_ids,
+                sync_courses=sync_courses,
+            )
 
         messages.success(
             request,
@@ -625,10 +659,10 @@ def system_admin_dashboard_view(request):
             return _handle_ssot_post(request, tab_url)
         if action in ("save_unit", "delete_unit", "save_unit_objective", "delete_unit_objective"):
             return _handle_hierarchy_post(request, action, tab_url)
-        if action in ("save_program", "assign_program_specifiers", "delete_program"):
+        if action in ("save_program", "delete_program"):
             return _handle_programs_post(request, action, tab_url, role_prof)
         if action in ("save_staff_user", "toggle_user_active"):
-            return _handle_staff_post(request, action, tab_url)
+            return _handle_staff_post(request, action, tab_url, role_prof)
         return redirect(tab_url)
 
     inst = InstitutionProfile.get_active()
@@ -682,15 +716,79 @@ def system_admin_dashboard_view(request):
 
     all_staff = list(
         AcademicStaff.objects.select_related("user", "academic_unit", "academic_unit__parent_unit_id")
-        .prefetch_related("assigned_programs")
+        .prefetch_related("assigned_programs", "assigned_courses")
         .order_by("role", "full_name", "pk")
+    )
+    all_courses = list(
+        Course.objects.select_related("domain__academic_program_id")
+        .exclude(elective_mode=Course.ElectiveMode.PLAN_SLOT)
+        .order_by("course_code", "pk")
     )
     specifiers_list = [s for s in all_staff if s.role == AcademicStaff.Role.PROGRAM_SPECIFIER]
     staff_by_unit: dict[int, list[AcademicStaff]] = {}
+    staff_warnings_count = 0
     for st in all_staff:
         st.assigned_prog_ids = {p.pk for p in st.assigned_programs.all()}
+        st.assigned_course_ids = {c.pk for c in st.assigned_courses.all()}
+        warnings_list: list[str] = []
+        if st.role == AcademicStaff.Role.PROGRAM_SPECIFIER and not st.assigned_prog_ids:
+            warnings_list.append("بدون برنامج مسند (لن يتمكن من الوصول لأي توصيف)")
+        elif st.role == AcademicStaff.Role.COURSE_INSTRUCTOR and not st.assigned_course_ids:
+            warnings_list.append("بدون مقرر مسند")
+        elif st.role == AcademicStaff.Role.HEAD_OF_DEPARTMENT and not st.academic_unit_id and not st.assigned_prog_ids:
+            warnings_list.append("بدون وحدة أكاديمية أو برنامج مسند")
+        st.scope_warnings = warnings_list
+        if warnings_list:
+            staff_warnings_count += 1
         if st.academic_unit_id:
             staff_by_unit.setdefault(st.academic_unit_id, []).append(st)
+
+    staff_q = (request.GET.get("staff_q") or "").strip()
+    staff_role = (request.GET.get("staff_role") or "").strip()
+    staff_faculty = (request.GET.get("staff_faculty") or "").strip()
+    filtered_staff = []
+    for st in all_staff:
+        if staff_role and st.role != staff_role:
+            continue
+        if staff_faculty.isdigit():
+            fid = int(staff_faculty)
+            u = st.academic_unit
+            if not u or (u.pk != fid and u.parent_unit_id_id != fid):
+                continue
+        if staff_q:
+            q_low = staff_q.lower()
+            uname = (st.user.username if st.user else "").lower()
+            if q_low not in (st.full_name or "").lower() and q_low not in uname:
+                continue
+        filtered_staff.append(st)
+
+    faculty_id_set = {f.pk for f in faculties}
+    dept_map = {d.pk: d for d in departments}
+    staff_central_list: list[AcademicStaff] = []
+    staff_by_faculty_bucket: dict[int, list[AcademicStaff]] = {}
+    staff_unassigned_list: list[AcademicStaff] = []
+    for st in filtered_staff:
+        u = st.academic_unit
+        if st.role == AcademicStaff.Role.QA_DEAN or (
+            st.role == AcademicStaff.Role.QA_OFFICER
+            and (u is None or u.unit_type_2 == AcademicUnit.UnitType2.UNIVERSITY)
+        ):
+            staff_central_list.append(st)
+        elif u is not None:
+            if u.pk in faculty_id_set:
+                staff_by_faculty_bucket.setdefault(u.pk, []).append(st)
+            elif u.pk in dept_map and dept_map[u.pk].parent_unit_id_id in faculty_id_set:
+                staff_by_faculty_bucket.setdefault(dept_map[u.pk].parent_unit_id_id, []).append(st)
+            else:
+                staff_unassigned_list.append(st)
+        else:
+            staff_unassigned_list.append(st)
+
+    staff_faculty_groups = [
+        {"faculty": f, "members": staff_by_faculty_bucket.get(f.pk, [])}
+        for f in faculties
+        if staff_by_faculty_bucket.get(f.pk)
+    ]
 
     # بناء الشجرة الهرمية: الكليات ➔ الأقسام ➔ البرامج والكادر
     depts_by_faculty: dict[int | None, list[AcademicUnit]] = {}
@@ -736,7 +834,18 @@ def system_admin_dashboard_view(request):
             "faculties": faculties,
             "departments": departments,
             "all_programs": all_programs,
+            "all_courses": all_courses,
             "all_staff": all_staff,
+            "filtered_staff": filtered_staff,
+            "staff_central_list": staff_central_list,
+            "staff_faculty_groups": staff_faculty_groups,
+            "staff_unassigned_list": staff_unassigned_list,
+            "staff_filters": {
+                "staff_q": staff_q,
+                "staff_role": staff_role,
+                "staff_faculty": staff_faculty,
+            },
+            "staff_warnings_count": staff_warnings_count,
             "specifiers_list": specifiers_list,
             "unit_type_1_choices": AcademicUnit.UnitType1.choices,
             "unit_type_2_choices": AcademicUnit.UnitType2.choices,

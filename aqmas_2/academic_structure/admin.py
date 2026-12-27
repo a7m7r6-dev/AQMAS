@@ -3,8 +3,6 @@ from django.contrib import admin, messages
 from django.urls import reverse
 from django.utils.html import format_html
 
-from program_specs.models import MappingPILOsWithCourse
-from program_specs.services.alignment_helpers import normalize_coverage_code
 from core.admin import BaseModelAdmin
 
 from .models import (
@@ -15,6 +13,7 @@ from .models import (
     AssessmentStrategy,
     Course,
     CourseOffering,
+    CurriculumMap,
     Domain,
     FacilityRequired,
     GraduateAttribute,
@@ -23,10 +22,24 @@ from .models import (
     ProgramObjective,
     ProgramPILOs,
     ProgramPolicy,
+    ProgramProjectAssessment,
     PromisingJob,
     StudyPlan,
     TeachingStrategy,
 )
+
+
+class ReadOnlyPromotedAdminMixin:
+    """حماية جداول السجل الأكاديمي المُرحَّلة من التعديل اليدوي في Django Admin."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(AcademicUnit)
@@ -53,6 +66,9 @@ class AcademicUnitAdmin(BaseModelAdmin):
 class ProgramGradingScaleInline(admin.TabularInline):
     model = ProgramGradingScale
     extra = 0
+    max_num = 0
+    can_delete = False
+    readonly_fields = ("grade_ar", "grade_en", "min_score", "max_score", "is_passing", "order")
     fields = (
         "grade_ar",
         "grade_en",
@@ -62,7 +78,16 @@ class ProgramGradingScaleInline(admin.TabularInline):
         "order",
     )
     verbose_name = "بند سلم التقدير"
-    verbose_name_plural = "سلم التقديرات ودرجات النجاح للبرنامج"
+    verbose_name_plural = "سلم التقديرات ودرجات النجاح للبرنامج (مُرحَّل للقراءة فقط)"
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(AcademicProgram)
@@ -172,23 +197,27 @@ class CourseAdminForm(forms.ModelForm):
 class CourseOfferingInline(admin.TabularInline):
     model = CourseOffering
     extra = 0
+    max_num = 0
+    can_delete = False
     fields = ("study_plan",)
     verbose_name = "تسكين المقرر في الخطة الدراسية"
     verbose_name_plural = "تسكين المقرر في الخطط الدراسية"
 
 
 class CourseCurriculumMapInline(admin.TabularInline):
-    model = MappingPILOsWithCourse
+    model = CurriculumMap
     fk_name = "course"
-    extra = 1
-    fields = ("pilo", "level")
+    extra = 0
+    max_num = 0
+    can_delete = False
+    fields = ("study_plan", "pilo", "level")
     autocomplete_fields = ("pilo",)
     verbose_name = "تسكين مع مخرج تعلم (PILO)"
-    verbose_name_plural = "تسكين المقرر في خريطة المنهج الشاملة (I / M / A)"
+    verbose_name_plural = "تسكين المقرر في خريطة المنهج الشاملة (I / P / M/A)"
 
 
 @admin.register(Course)
-class CourseAdmin(BaseModelAdmin):
+class CourseAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
     form = CourseAdminForm
     inlines = [CourseOfferingInline, CourseCurriculumMapInline]
     exclude = ("created_by", "updated_by", "order")
@@ -281,19 +310,14 @@ class CourseAdmin(BaseModelAdmin):
     @admin.display(description="تسكين PILOs")
     def mapped_pilos_text(self, obj):
         cells = list(
-            obj.pilo_mappings.filter(
-                pilo__isnull=False,
-                learning_outcomes_linking_id__program_specification_id__is_active=True,
-                learning_outcomes_linking_id__program_specification_id__status="approved",
-            )
-            .select_related("pilo")
+            obj.curriculum_maps.filter(study_plan__is_active=True).select_related("pilo")
         )
         if not cells:
-            cells = list(obj.pilo_mappings.filter(pilo__isnull=False).select_related("pilo"))
+            cells = list(obj.curriculum_maps.all().select_related("pilo"))
         if not cells:
             return "—"
         return " | ".join(
-            f"{c.pilo.plo_code}:{normalize_coverage_code(c.level)}"
+            f"{c.pilo.plo_code}:{c.level}"
             for c in cells
             if c.pilo_id
         )
@@ -372,24 +396,26 @@ class CourseAdmin(BaseModelAdmin):
 
 
 @admin.register(ProgramObjective)
-class ProgramObjectiveAdmin(BaseModelAdmin):
+class ProgramObjectiveAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
     list_display = ("objective_id", "academic_program_id", "objective_text", "order")
     search_fields = ("objective_id", "objective_text", "academic_program_id__program_code")
     list_filter = ("academic_program_id",)
 
 
 class PILOCurriculumMapInline(admin.TabularInline):
-    model = MappingPILOsWithCourse
+    model = CurriculumMap
     fk_name = "pilo"
-    extra = 1
-    fields = ("course", "level")
+    extra = 0
+    max_num = 0
+    can_delete = False
+    fields = ("study_plan", "course", "level")
     autocomplete_fields = ("course",)
     verbose_name = "مقرر محقق لهذا المخرج"
-    verbose_name_plural = "تسكين المقررات المحققة لهذا المخرج في خريطة المنهج (I / M / A)"
+    verbose_name_plural = "تسكين المقررات المحققة لهذا المخرج في خريطة المنهج (I / P / M/A)"
 
 
 @admin.register(ProgramPILOs)
-class ProgramPILOsAdmin(BaseModelAdmin):
+class ProgramPILOsAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
     inlines = [PILOCurriculumMapInline]
     list_display = (
         "plo_code",
@@ -409,26 +435,18 @@ class ProgramPILOsAdmin(BaseModelAdmin):
             super()
             .get_queryset(request)
             .select_related("academic_program_id")
-            .prefetch_related("course_mappings")
+            .prefetch_related("curriculum_maps")
         )
 
     @admin.display(description="تغطية المنهج (I/P/M/A)")
     def curriculum_coverage_text(self, obj):
         counts = {"I": 0, "P": 0, "M/A": 0}
-        approved_cells = list(
-            obj.course_mappings.filter(
-                course__isnull=False,
-                learning_outcomes_linking_id__program_specification_id__is_active=True,
-                learning_outcomes_linking_id__program_specification_id__status="approved",
-            )
-        )
-        source_cells = approved_cells if approved_cells else list(
-            obj.course_mappings.filter(course__isnull=False)
-        )
-        for cm in source_cells:
-            code = normalize_coverage_code(cm.level)
-            if code in counts:
-                counts[code] += 1
+        approved_cells = [
+            cm for cm in obj.curriculum_maps.all() if cm.study_plan_id
+        ]
+        for cm in approved_cells:
+            if cm.level in counts:
+                counts[cm.level] += 1
         return f"I: {counts['I']} | P: {counts['P']} | M/A: {counts['M/A']}"
 
     def save_formset(self, request, form, formset, change):
@@ -456,14 +474,14 @@ class ProgramPILOsAdmin(BaseModelAdmin):
 
 
 @admin.register(GraduateAttribute)
-class GraduateAttributeAdmin(BaseModelAdmin):
+class GraduateAttributeAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
     list_display = ("attribute_code", "attribute_name", "academic_program_id", "order")
     search_fields = ("attribute_code", "attribute_name", "description")
     list_filter = ("academic_program_id",)
 
 
 @admin.register(AcademicLevel)
-class AcademicLevelAdmin(BaseModelAdmin):
+class AcademicLevelAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
     list_display = (
         "level_code",
         "level_number",
@@ -521,7 +539,7 @@ class ProgramAssessmentForm(forms.ModelForm):
 
 
 @admin.register(ProgramAssessment)
-class ProgramAssessmentAdmin(BaseModelAdmin):
+class ProgramAssessmentAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
     form = ProgramAssessmentForm
     list_display = ("assessment_type", "academic_program_id", "sample", "instruments_used")
     list_filter = ("assessment_type", "sample", "academic_program_id")
@@ -529,21 +547,21 @@ class ProgramAssessmentAdmin(BaseModelAdmin):
 
 
 @admin.register(FacilityRequired)
-class FacilityRequiredAdmin(BaseModelAdmin):
+class FacilityRequiredAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
     list_display = ("facility_type", "facility_name", "academic_program_id")
     list_filter = ("facility_type", "academic_program_id")
     search_fields = ("facility_name", "facility_type")
 
 
 @admin.register(Domain)
-class DomainAdmin(BaseModelAdmin):
+class DomainAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
     list_display = ("theme_code", "domain_name", "order", "academic_program_id")
     list_filter = ("academic_program_id", "theme_code")
     search_fields = ("theme_code", "domain_name")
 
 
 @admin.register(CourseOffering)
-class CourseOfferingAdmin(BaseModelAdmin):
+class CourseOfferingAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
     list_display = (
         "course",
         "study_plan",
@@ -574,7 +592,7 @@ class AcademicUnitObjectiveAdmin(BaseModelAdmin):
 
 
 @admin.register(TeachingStrategy)
-class TeachingStrategyAdmin(BaseModelAdmin):
+class TeachingStrategyAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
     list_display = ("teaching_strategy_name", "academic_program_id", "order", "short_desc")
     list_filter = ("academic_program_id",)
     search_fields = ("teaching_strategy_name", "teaching_strategy_description")
@@ -585,7 +603,7 @@ class TeachingStrategyAdmin(BaseModelAdmin):
 
 
 @admin.register(AssessmentStrategy)
-class AssessmentStrategyAdmin(BaseModelAdmin):
+class AssessmentStrategyAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
     list_display = ("assessment_strategy_name", "academic_program_id", "order", "short_desc")
     list_filter = ("academic_program_id",)
     search_fields = ("assessment_strategy_name", "assessment_strategy_description")
@@ -596,7 +614,7 @@ class AssessmentStrategyAdmin(BaseModelAdmin):
 
 
 @admin.register(ProgramPolicy)
-class ProgramPolicyAdmin(BaseModelAdmin):
+class ProgramPolicyAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
     list_display = ("policy_title", "academic_program_id", "order", "short_text")
     list_filter = ("academic_program_id",)
     search_fields = ("policy_title", "policy_text")
@@ -609,6 +627,8 @@ class ProgramPolicyAdmin(BaseModelAdmin):
 class StudyPlanOfferingInline(admin.TabularInline):
     model = CourseOffering
     extra = 0
+    max_num = 0
+    can_delete = False
     fields = ("academic_level", "semester_number", "course", "domain", "order")
     autocomplete_fields = ("course", "domain")
     verbose_name = "مقرر في الخطة"
@@ -616,7 +636,7 @@ class StudyPlanOfferingInline(admin.TabularInline):
 
 
 @admin.register(StudyPlan)
-class StudyPlanAdmin(BaseModelAdmin):
+class StudyPlanAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
     list_display = (
         "study_name",
         "academic_program_id",
@@ -652,7 +672,7 @@ class StudyPlanAdmin(BaseModelAdmin):
 
 
 @admin.register(PromisingJob)
-class PromisingJobAdmin(BaseModelAdmin):
+class PromisingJobAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
     list_display = (
         "job_title",
         "academic_program_id",
@@ -673,7 +693,7 @@ class PromisingJobAdmin(BaseModelAdmin):
 
 
 @admin.register(ProgramGradingScale)
-class ProgramGradingScaleAdmin(BaseModelAdmin):
+class ProgramGradingScaleAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
     list_display = (
         "academic_program_id",
         "grade_ar",
@@ -690,3 +710,17 @@ class ProgramGradingScaleAdmin(BaseModelAdmin):
         "academic_program_id__program_code",
     )
     autocomplete_fields = ("academic_program_id",)
+
+
+@admin.register(CurriculumMap)
+class CurriculumMapAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
+    list_display = ("academic_program", "study_plan", "course", "pilo", "level")
+    list_filter = ("academic_program", "level")
+    search_fields = ("course__course_code", "pilo__plo_code", "academic_program__program_code")
+
+
+@admin.register(ProgramProjectAssessment)
+class ProgramProjectAssessmentAdmin(ReadOnlyPromotedAdminMixin, BaseModelAdmin):
+    list_display = ("academic_program", "display_order", "item_title", "marks_distribution")
+    list_filter = ("academic_program",)
+    search_fields = ("item_title", "academic_program__program_code")
