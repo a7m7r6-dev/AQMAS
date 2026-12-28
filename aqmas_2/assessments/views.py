@@ -50,8 +50,10 @@ from course_specs.models import (
 from django.core.exceptions import PermissionDenied
 from core.permissions import (
     can_access_course,
+    can_access_program,
     get_accessible_courses_qs,
     get_accessible_programs_qs,
+    get_accessible_unit_ids,
     get_user_role_profile,
 )
 
@@ -113,6 +115,25 @@ def _user_can_access_exam(role_prof: dict, exam_model: ExamModel, user=None) -> 
                 target_user, staff
             )
     return exam_model.assessment_method.course_id_id in _get_assigned_course_ids(staff)
+
+
+def _user_can_view_course_or_exam_report(user, role_prof: dict, course, program=None, exam_model: ExamModel | None = None) -> bool:
+    """التحقق من صلاحية عرض تقارير المقرر أو أوراق المواصفات والقياس ضمن نطاق الوحدة/المقرر."""
+    if role_prof.get("is_manager"):
+        return True
+    if not (role_prof.get("can_assessments") or role_prof.get("can_qa") or role_prof.get("can_reviewer")):
+        return False
+    if role_prof.get("is_qa_officer"):
+        if program is not None:
+            return can_access_program(user, program)
+        return get_accessible_unit_ids(user) is None
+    if role_prof.get("is_reviewer"):
+        if course.pk in _get_reviewer_course_ids(user, role_prof.get("staff")):
+            return True
+        return bool(program is not None and can_access_program(user, program))
+    if exam_model is not None:
+        return _user_can_access_exam(role_prof, exam_model, user)
+    return course.pk in _get_assigned_course_ids(role_prof.get("staff"))
 
 
 def _resolve_course_offering_and_program(course):
@@ -579,11 +600,11 @@ def exam_spec_setup_view(request, exam_id=None):
             errors.append("يرجى نقل موضوع واحد على الأقل إلى قائمة «المواضيع المختارة».")
         try:
             nq_int = int(post_nq_raw)
-            if nq_int < 1:
+            if nq_int < 1 or nq_int > 500:
                 raise ValueError
         except (TypeError, ValueError):
             nq_int = 0
-            errors.append("يجب أن يكون عدد الأسئلة رقماً صحيحاً أكبر من صفر.")
+            errors.append("يجب أن يكون عدد الأسئلة رقماً صحيحاً بين 1 و 500.")
 
         if errors:
             for err in errors:
@@ -955,7 +976,11 @@ def exam_grading_setup_view(request, exam_id):
                 )
                 return redirect("assessments:exam_grading_setup", exam_id=exam_model.pk)
 
-            generate_virtual_students_for_exam(exam_model, cnt_int, user=request.user)
+            try:
+                generate_virtual_students_for_exam(exam_model, cnt_int, user=request.user)
+            except ValueError as exc:
+                messages.error(request, str(exc))
+                return redirect("assessments:exam_grading_setup", exam_id=exam_model.pk)
             messages.success(
                 request,
                 f"تم تجهيز ({cnt_int}) طالب افتراضي لنموذج الاختبار المحدد بنجاح.",
@@ -1146,17 +1171,14 @@ def exam_outcomes_measurement_view(request, exam_id):
         ),
         pk=exam_id,
     )
+    course = exam_model.course
+    offering, program, dept, faculty, univ = _resolve_course_offering_and_program(course)
     role_prof = get_user_role_profile(request.user)
-    if not (role_prof["can_assessments"] or role_prof["can_qa"] or role_prof["can_reviewer"]):
-        messages.error(request, "ليس لديك صلاحية للوصول إلى قياس نواتج هذا النموذج.")
-        return redirect(role_prof["home_url"])
-    if (
-        role_prof["can_assessments"]
-        and not (role_prof["is_manager"] or role_prof["can_qa"] or role_prof["is_reviewer"])
-        and not _user_can_access_exam(role_prof, exam_model, request.user)
+    if not _user_can_view_course_or_exam_report(
+        request.user, role_prof, course, program=program, exam_model=exam_model
     ):
         messages.error(request, "ليس لديك صلاحية للوصول إلى قياس نواتج هذا النموذج.")
-        return redirect("assessments:teacher_dashboard")
+        return redirect(role_prof["home_url"])
 
     if not exam_model.has_specifications or not exam_model.has_questions:
         messages.warning(
@@ -1172,8 +1194,6 @@ def exam_outcomes_measurement_view(request, exam_id):
         )
         return redirect("assessments:exam_grading_setup", exam_id=exam_model.pk)
 
-    course = exam_model.course
-    offering, program, dept, faculty, univ = _resolve_course_offering_and_program(course)
     outcomes_ctx = build_exam_outcomes_measurement_context(exam_model)
 
     inst = InstitutionProfile.get_active()
@@ -1278,6 +1298,7 @@ def exam_model_preview_view(request, exam_id):
     context.update(
         {
             "exam_model": exam_model,
+            "is_lock_override": _is_lock_override_user(role_prof),
             "course": course,
             "offering": offering,
             "program": program,
@@ -1313,17 +1334,14 @@ def exam_specification_sheet_view(request, exam_id=None):
         if not exam_model:
             raise Http404("لا يوجد نموذج اختبار مسجل حالياً لعرض ورقة المواصفات.")
 
+    course = exam_model.course
+    offering, program, dept, faculty, univ = _resolve_course_offering_and_program(course)
     role_prof = get_user_role_profile(request.user)
-    if not (role_prof["can_assessments"] or role_prof["can_qa"] or role_prof["can_reviewer"]):
-        messages.error(request, "ليس لديك صلاحية للوصول إلى ورقة مواصفات هذا النموذج.")
-        return redirect(role_prof["home_url"])
-    if (
-        role_prof["can_assessments"]
-        and not (role_prof["is_manager"] or role_prof["can_qa"] or role_prof["can_reviewer"])
-        and not _user_can_access_exam(role_prof, exam_model, request.user)
+    if not _user_can_view_course_or_exam_report(
+        request.user, role_prof, course, program=program, exam_model=exam_model
     ):
         messages.error(request, "ليس لديك صلاحية للوصول إلى ورقة مواصفات هذا النموذج.")
-        return redirect("assessments:teacher_dashboard")
+        return redirect(role_prof["home_url"])
 
     if exam_id and not exam_model.has_specifications:
         messages.warning(
@@ -1332,8 +1350,6 @@ def exam_specification_sheet_view(request, exam_id=None):
         )
         return redirect("assessments:teacher_dashboard")
 
-    course = exam_model.course
-    offering, program, dept, faculty, univ = _resolve_course_offering_and_program(course)
     spec_ctx = build_exam_spec_sheet_context(exam_model)
 
     inst = InstitutionProfile.get_active()
@@ -1365,6 +1381,7 @@ def exam_specification_sheet_view(request, exam_id=None):
             "university": univ,
             "effective_academic_year": effective_academic_year,
             "doc_banner_badge": doc_banner_badge,
+            "is_lock_override": _is_lock_override_user(role_prof),
             **spec_ctx,
         }
     )
@@ -1372,8 +1389,9 @@ def exam_specification_sheet_view(request, exam_id=None):
 
 
 @login_required
+@require_POST
 def recalculate_exam_specification_view(request, exam_id):
-    """تنفيذ الحساب الآلي لجدول تقدير عدد ودرجة الأسئلة بضغطة زر ثم العودة لورقة المواصفات."""
+    """تنفيذ الحساب الآلي لجدول تقدير عدد ودرجة الأسئلة بضغطة زر (POST فقط) ثم العودة لورقة المواصفات."""
     role_prof, denied = _require_assessments_access(request)
     if denied:
         return denied
@@ -1390,8 +1408,16 @@ def recalculate_exam_specification_view(request, exam_id):
             "لا يمكن إعادة احتساب مواصفات النموذج بعد البدء في رصد درجات الطلبة؛ يقتصر ذلك على المدير أو رئيس القسم.",
         )
         return redirect("assessments:teacher_dashboard")
+    if exam_model.has_student_marks:
+        messages.warning(
+            request,
+            "لا يمكن إعادة احتساب جدول المواصفات لوجود درجات طلبة مرصودة مرتبطة بالأسئلة الحالية.",
+        )
+        return redirect("assessments:exam_spec_sheet", exam_id=exam_model.pk)
     result = generate_exam_specification(exam_model)
     if result["ok"]:
+        if exam_model.questions.exists():
+            sync_exam_questions_from_estimations(exam_model)
         messages.success(
             request,
             f"تم احتساب وتعبئة جدول المواصفات بنجاح ({result['created_count']} خلية) "
@@ -1408,9 +1434,12 @@ def recalculate_exam_specification_view(request, exam_id):
 @login_required
 def attainment_report_view(request, course_id=None):
     """
-    عرض حالة القياس للمقرر وروابط أوراق مواصفات الاختبارات المسجلة له.
-    (ملاحظة: رصد درجات الطلاب والأسئلة التفصيلية مؤجل في هذه المرحلة وفق التصميم الجديد).
+    عرض تقرير حالة القياس للمقرر (CILOs & PILOs) وأوراق مواصفات الاختبارات المسجلة له.
     """
+    role_prof = get_user_role_profile(request.user)
+    if not (role_prof["can_assessments"] or role_prof["can_qa"] or role_prof["can_reviewer"]):
+        raise PermissionDenied("ليس لديك صلاحية للوصول إلى تقارير القياس.")
+
     course_qs = Course.objects.select_related(
         "parent_elective_course",
         "domain__academic_program_id__academic_unit_id__parent_unit_id__parent_unit_id",
@@ -1434,6 +1463,12 @@ def attainment_report_view(request, course_id=None):
         if not course:
             raise Http404("لا يوجد مقرر دراسي مسجل حالياً ضمن نطاق صلاحيتك.")
 
+    offering, program, dept, faculty, univ = _resolve_course_offering_and_program(course)
+    if not _user_can_view_course_or_exam_report(
+        request.user, role_prof, course, program=program
+    ):
+        raise PermissionDenied("ليس لديك صلاحية للوصول إلى تقرير القياس لهذا المقرر.")
+
     exam_models = list(
         ExamModel.objects.filter(assessment_method__course_id=course)
         .select_related("assessment_method", "professor", "academic_year", "academic_term")
@@ -1441,7 +1476,6 @@ def attainment_report_view(request, course_id=None):
     )
     primary_exam = exam_models[0] if exam_models else None
 
-    offering, program, dept, faculty, univ = _resolve_course_offering_and_program(course)
     course_report = calculate_course_cilos_attainment(course)
     program_report = (
         {"pilos": calculate_program_pilos_attainment(program)}

@@ -314,12 +314,17 @@
             <a href="{% url 'assessments:teacher_dashboard' %}" class="btn btn-portal">
                 &rarr; العودة لنماذج التقييم
             </a>
+            {% if not exam_model.is_structure_locked or is_lock_override %}
             <a href="{% url 'assessments:exam_spec_setup' exam_model.pk %}" class="btn btn-edit">
                 تعديل المواصفات
             </a>
-            <a href="{% url 'assessments:recalculate_exam_spec' exam_model.pk %}" class="btn btn-calc">
-                إعادة الاحتساب آلياً
-            </a>
+            {% if not exam_model.has_student_marks %}
+            <form method="post" action="{% url 'assessments:recalculate_exam_spec' exam_model.pk %}" style="display:inline; margin:0;">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-calc">إعادة الاحتساب آلياً</button>
+            </form>
+            {% endif %}
+            {% endif %}
             <button class="btn btn-print" onclick="window.print()">
                 طباعة ورقة المواصفات (PDF)
             </button>

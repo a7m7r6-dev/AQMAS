@@ -14,7 +14,10 @@ from assessments.models import (
     QuestionEstimation,
     StudentQuestionMark,
 )
-from assessments.services import generate_exam_specification
+from assessments.services import (
+    generate_exam_specification,
+    sync_exam_questions_from_estimations,
+)
 from core.admin import BaseModelAdmin
 from core.models import ApprovalStatus
 from core.services import validate_assessment
@@ -161,7 +164,8 @@ class ExamModelAdmin(BaseModelAdmin):
         if db_field.name == "assessment_method":
             kwargs["queryset"] = (
                 db_field.remote_field.model.objects.filter(
-                    course_id__course_specifications__status=ApprovalStatus.APPROVED
+                    course_id__course_specifications__status=ApprovalStatus.APPROVED,
+                    course_id__course_specifications__is_active=True,
                 )
                 .select_related("course_id")
                 .distinct()
@@ -189,8 +193,17 @@ class ExamModelAdmin(BaseModelAdmin):
         super().save_related(request, form, formsets, change)
         obj = form.instance
         if obj.included_topics.exists():
+            if obj.is_structure_locked:
+                self.message_user(
+                    request,
+                    "تم تخطي إعادة احتساب جدول المواصفات لأن النموذج مقفل لوجود درجات طلبة مرصودة.",
+                    level=messages.WARNING,
+                )
+                return
             res = generate_exam_specification(obj)
             if res["ok"]:
+                if obj.questions.exists() and not obj.has_student_marks:
+                    sync_exam_questions_from_estimations(obj)
                 self.message_user(
                     request,
                     f"تم احتساب جدول «تقدير عدد ودرجة الأسئلة» آلياً ({res['created_count']} خلية) "
@@ -220,8 +233,14 @@ class ExamModelAdmin(BaseModelAdmin):
     def spec_sheet_buttons(self, obj):
         calc_url = reverse("assessments:recalculate_exam_spec", args=[obj.pk])
         sheet_url = reverse("assessments:exam_spec_sheet", args=[obj.pk])
+        if obj.is_structure_locked:
+            return format_html(
+                '<a class="button" href="{}" target="_blank">ورقة المواصفات</a>',
+                sheet_url,
+            )
         return format_html(
-            '<a class="button" href="{}" title="احتساب الجدول آلياً بضغطة زر">احسب المواصفات</a> '
+            '<button type="submit" class="button" formaction="{}" formmethod="post" '
+            'title="احتساب الجدول آلياً بضغطة زر">احسب المواصفات</button> '
             '<a class="button" href="{}" target="_blank">ورقة المواصفات</a>',
             calc_url,
             sheet_url,
@@ -230,8 +249,17 @@ class ExamModelAdmin(BaseModelAdmin):
     @admin.action(description="1. احتساب وتعبئة جدول تقدير عدد ودرجة الأسئلة آلياً")
     def action_generate_spec_table(self, request, queryset):
         for exam in queryset:
+            if exam.is_structure_locked:
+                self.message_user(
+                    request,
+                    f"[{exam}]: تم التخطي لأن النموذج مقفل لوجود درجات طلبة مرصودة.",
+                    level=messages.WARNING,
+                )
+                continue
             res = generate_exam_specification(exam)
             if res["ok"]:
+                if exam.questions.exists() and not exam.has_student_marks:
+                    sync_exam_questions_from_estimations(exam)
                 self.message_user(
                     request,
                     f"[{exam}]: تم احتساب {res['created_count']} خلية بنجاح.",

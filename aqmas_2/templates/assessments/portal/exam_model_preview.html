@@ -223,7 +223,9 @@
         <h1>عرض نموذج الاختبار — {{ exam_model.exam_title|default:course.course_code }}</h1>
         <div class="btn-group">
             <a href="{% url 'assessments:teacher_dashboard' %}" class="btn btn-portal">&rarr; العودة لنماذج التقييم</a>
+            {% if not exam_model.is_structure_locked or is_lock_override %}
             <a href="{% url 'assessments:exam_questions_setup' exam_model.pk %}" class="btn btn-edit">تعديل الأسئلة</a>
+            {% endif %}
             <a href="{% url 'assessments:exam_spec_sheet' exam_model.pk %}" class="btn btn-portal">عرض المواصفات</a>
             <label class="toggle-pill">
                 <input type="checkbox" id="aq-toggle-cilo-tags" checked>

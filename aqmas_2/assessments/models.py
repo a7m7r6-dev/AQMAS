@@ -287,8 +287,17 @@ class CourseTeachingAssignment(BaseModel):
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
-        if self.is_active and self.professor_id and self.course_id:
-            self.professor.assigned_courses.add(self.course)
+        if self.professor_id and self.course_id:
+            if self.is_active:
+                self.professor.assigned_courses.add(self.course)
+            else:
+                still_active = CourseTeachingAssignment.objects.filter(
+                    professor_id=self.professor_id,
+                    course_id=self.course_id,
+                    is_active=True,
+                ).exclude(pk=self.pk).exists()
+                if not still_active:
+                    self.professor.assigned_courses.remove(self.course)
 
     def __str__(self):
         return f"{self.course.course_code} — {self.professor.full_name} ({self.academic_year})"

@@ -157,7 +157,7 @@ def calculate_course_cilos_attainment(
 
     return {
         "course_code": course.course_code,
-        "course_name": course.english_name or course.course_name,
+        "course_name": course.english_name or course.arabic_name,
         "cilos": cilo_results,
         "measured_cilos_count": len(measured_att_values),
         "total_cilos_count": len(cilo_results),
@@ -173,9 +173,9 @@ def calculate_program_pilos_attainment(program, academic_year=None) -> list[dict
     weight_map = {
         "I": 1,
         "P": 2,
-        "M/A": 3,
-        "M": 3,
+        "M": 2,
         "A": 3,
+        "M/A": 3,
         "introductory": 1,
         "intermediate": 2,
         "advanced": 3,

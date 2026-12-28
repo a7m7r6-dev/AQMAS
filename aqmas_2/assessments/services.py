@@ -231,13 +231,14 @@ def generate_exam_specification(exam_model: ExamModel) -> dict:
     for topic, lec in topic_lectures:
         if lec <= 0:
             continue
-        topic_cilos = [
-            c
-            for c in topic.theoretical_topic_mapping_course_outcomes.all().order_by(
-                "cilo_domain", "order", "learning_outcome_code"
-            )
-            if c.pk in method_cilo_ids
-        ]
+        topic_cilos = sorted(
+            [
+                c
+                for c in topic.theoretical_topic_mapping_course_outcomes.all()
+                if c.pk in method_cilo_ids
+            ],
+            key=lambda c: (c.cilo_domain or "", c.order or 0, c.learning_outcome_code or ""),
+        )
         active_cilos = topic_cilos if topic_cilos else method_cilos
         cilo_weights_sum = sum((get_cilo_weight(c) for c in active_cilos), Decimal("0"))
         if cilo_weights_sum <= 0:
@@ -267,7 +268,15 @@ def generate_exam_specification(exam_model: ExamModel) -> dict:
     target_m_int = int(total_marks.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
     _round_cells_to_nearest_int(raw_cells, "raw_q", target_q_int, "q_int")
-    _round_cells_to_nearest_int(raw_cells, "raw_m", target_m_int, "m_int")
+    # تصفير درجة أي خلية عدد أسئلتها 0 وتوزيع الدرجة فقط على الخلايا التي تحتوي أسئلة (q_int > 0)
+    active_mark_cells = [c for c in raw_cells if c.get("q_int", 0) > 0]
+    for c in raw_cells:
+        if c.get("q_int", 0) <= 0:
+            c["m_int"] = 0
+    if active_mark_cells:
+        _round_cells_to_nearest_int(active_mark_cells, "raw_m", target_m_int, "m_int")
+    else:
+        _round_cells_to_nearest_int(raw_cells, "raw_m", target_m_int, "m_int")
 
     QuestionEstimation.objects.filter(exam_model=exam_model).delete()
     new_objs = [
@@ -639,6 +648,11 @@ def generate_virtual_students_for_exam(
     elif current_len > count:
         excess_ids = [s.pk for s in existing[count:]]
         if excess_ids:
+            if StudentQuestionMark.objects.filter(student_id__in=excess_ids).exists():
+                raise ValueError(
+                    "لا يمكن تقليل عدد الطلبة لوجود درجات مرصودة للطلبة المراد حذفهم في نهاية القائمة؛ "
+                    "يرجى إفراغ درجاتهم أولاً أو الإبقاء على العدد الحالي."
+                )
             ExamStudent.objects.filter(pk__in=excess_ids).delete()
 
     return list(

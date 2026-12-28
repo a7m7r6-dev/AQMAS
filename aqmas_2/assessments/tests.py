@@ -188,7 +188,9 @@ class ExamSpecificationDesignTests(TestCase):
         exam.included_topics.set([self.topic1, self.topic2])
 
         calc_url = reverse("assessments:recalculate_exam_spec", args=[exam.pk])
-        resp_calc = self.client.get(calc_url)
+        resp_calc_get = self.client.get(calc_url)
+        self.assertEqual(resp_calc_get.status_code, 405)
+        resp_calc = self.client.post(calc_url)
         self.assertEqual(resp_calc.status_code, 302)
 
         sheet_url = reverse("assessments:exam_spec_sheet", args=[exam.pk])
@@ -923,3 +925,221 @@ class ExamSpecificationDesignTests(TestCase):
         self.assertContains(resp_unlock, "تم فك قفل رصد الدرجات")
         exam.refresh_from_db()
         self.assertFalse(exam.grades_locked)
+
+    def test_security_and_edge_case_regression_fixes(self):
+        from assessments.admin import ExamModelAdmin
+        from assessments.services import sync_exam_questions_from_estimations
+        from django.contrib.admin.sites import AdminSite
+        from django.test import RequestFactory
+        from program_specs.models import MappingPILOsWithCourse
+
+        # [1] عند قلة الأسئلة (2 سؤال / 20 درجة عبر 4 خلايا): لا خلية تأخذ 0 سؤال مع درجة > 0
+        small_exam = ExamModel.objects.create(
+            assessment_method=self.method,
+            academic_year=self.year,
+            academic_term=self.term,
+            number_of_questions=2,
+        )
+        small_exam.included_topics.set([self.topic1, self.topic2])
+        res_small = generate_exam_specification(small_exam)
+        self.assertTrue(res_small["ok"])
+        ests_small = QuestionEstimation.objects.filter(exam_model=small_exam)
+        self.assertFalse(ests_small.filter(questions_count=0, marks__gt=0).exists())
+        qs_small = sync_exam_questions_from_estimations(small_exam)
+        self.assertEqual(len(qs_small), 2)
+        self.assertEqual(sum(q.mark for q in qs_small), Decimal("60"))
+
+        # تجهيز قسمين وبرنامجين ومقررين لعزل الصلاحيات + تقييم أوزان PILOs (M=2, M/A=3)
+        dept1_prog = self.program
+        acad_lvl = AcademicLevel.objects.create(level_code="L1", level_number="1", semester_number="1")
+        plan1 = StudyPlan.objects.create(academic_program_id=dept1_prog, study_name="خطة 1", is_active=True)
+        CourseOffering.objects.create(study_plan=plan1, course=self.course, academic_level=acad_lvl)
+
+        dept2 = AcademicUnit.objects.create(
+            code="DEPT2_R",
+            arabic_name="قسم ثان",
+            english_name="Dept 2",
+            unit_type_1=AcademicUnit.UnitType1.ACADEMIC,
+            unit_type_2=AcademicUnit.UnitType2.DEPARTMENT,
+        )
+        prog2 = AcademicProgram.objects.create(
+            academic_unit_id=dept2,
+            program_code="BS_D2",
+            program_name="Dept2 Program",
+            degree_awarded="B.Sc.",
+            total_credit_hours=130,
+        )
+
+        # مستخدمون بمختلف الأدوار لاختبار [3], [4], [5], [13]
+        inst_u = User.objects.create_user("inst_reg", "ir@test.com", "Pass@12345")
+        inst_s = AcademicStaff.objects.create(
+            user=inst_u, full_name="د. أستاذ", role=AcademicStaff.Role.COURSE_INSTRUCTOR,
+            academic_unit=self.dept, registration_status=AcademicStaff.RegistrationStatus.APPROVED,
+        )
+        asgn = CourseTeachingAssignment.objects.create(
+            course=self.course, professor=inst_s, academic_year=self.year, is_active=True,
+        )
+        self.assertTrue(inst_s.assigned_courses.filter(pk=self.course.pk).exists())
+
+        # [3] تعطيل الإسناد يزيل وصول الأستاذ للمقرر
+        toggle_url = reverse("assessments:toggle_teaching_assignment", args=[asgn.pk])
+        self.client.post(toggle_url)
+        asgn.refresh_from_db()
+        self.assertFalse(asgn.is_active)
+        self.assertFalse(inst_s.assigned_courses.filter(pk=self.course.pk).exists())
+        c_inst = Client(); c_inst.force_login(inst_u)
+        self.assertNotContains(c_inst.get(reverse("assessments:teacher_dashboard")), self.course.course_code)
+
+        # إعادة تفعيل الإسناد ثم إنشاء نموذج، فحص [11] الحد الأعلى 500
+        self.client.post(toggle_url)
+        resp_over_nq = c_inst.post(
+            reverse("assessments:exam_spec_create"),
+            {
+                "academic_year_id": self.year.pk,
+                "academic_term_id": self.term.pk,
+                "course_id": self.course.pk,
+                "assessment_method_id": self.method.pk,
+                "included_topics": [self.topic1.pk],
+                "number_of_questions": 501,
+            },
+        )
+        self.assertContains(resp_over_nq, "بين 1 و 500")
+
+        # تجهيز نموذج برصد درجات لاختبار [4], [5], [8], [9], [10], [12], [13]
+        self.method.activities_assessment_mapping.set([self.cilo_a1, self.cilo_b1])
+        locked_exam = ExamModel.objects.create(
+            assessment_method=self.method,
+            professor=inst_s,
+            academic_year=self.year,
+            academic_term=self.term,
+            number_of_questions=4,
+            exam_title="نموذج اختبار الانحدار",
+        )
+        locked_exam.included_topics.set([self.topic1, self.topic2])
+        generate_exam_specification(locked_exam)
+        qs_l = sync_exam_questions_from_estimations(locked_exam)
+        for idx, q in enumerate(qs_l, start=1):
+            q.question_text = f"نص {idx}"
+            q.save(update_fields=["question_text"])
+        c_inst.post(reverse("assessments:exam_grading_setup", args=[locked_exam.pk]), {"action": "generate_students", "students_count": "2"})
+        sts_l = list(ExamStudent.objects.filter(exam_model=locked_exam).order_by("student_number"))
+        for st in sts_l:
+            for q in qs_l:
+                StudentQuestionMark.objects.create(student=st, question=q, mark=q.mark)
+
+        # [9] منع تقليل عدد الطلبة عند وجود درجات مرصودة للطلبة في النهاية
+        resp_shrink = c_inst.post(
+            reverse("assessments:exam_grading_setup", args=[locked_exam.pk]),
+            {"action": "generate_students", "students_count": "1"},
+            follow=True,
+        )
+        self.assertContains(resp_shrink, "لا يمكن تقليل عدد الطلبة لوجود درجات مرصودة")
+        self.assertEqual(ExamStudent.objects.filter(exam_model=locked_exam).count(), 2)
+
+        # [4] & [5] عزل التقرير، ورقة المواصفات، وقياس النواتج
+        unapproved_u = User.objects.create_user("unapp_reg", "ur@test.com", "Pass@12345")
+        AcademicStaff.objects.create(
+            user=unapproved_u, full_name="غير معتمد", role=AcademicStaff.Role.COURSE_INSTRUCTOR,
+            academic_unit=self.dept, registration_status=AcademicStaff.RegistrationStatus.PENDING,
+        )
+        specifier_u = User.objects.create_user("spec_reg", "sr@test.com", "Pass@12345")
+        AcademicStaff.objects.create(
+            user=specifier_u, full_name="موصّف", role=AcademicStaff.Role.PROGRAM_SPECIFIER,
+            academic_unit=self.dept, registration_status=AcademicStaff.RegistrationStatus.APPROVED,
+        )
+        dept2_rev_u = User.objects.create_user("d2rev", "d2r@test.com", "Pass@12345")
+        AcademicStaff.objects.create(
+            user=dept2_rev_u, full_name="مراجع 2", role=AcademicStaff.Role.HEAD_OF_DEPARTMENT,
+            academic_unit=dept2, registration_status=AcademicStaff.RegistrationStatus.APPROVED,
+        )
+        dept2_qa_u = User.objects.create_user("d2qa", "d2q@test.com", "Pass@12345")
+        AcademicStaff.objects.create(
+            user=dept2_qa_u, full_name="جودة 2", role=AcademicStaff.Role.QA_OFFICER,
+            academic_unit=dept2, registration_status=AcademicStaff.RegistrationStatus.APPROVED,
+        )
+        dept1_rev_u = User.objects.create_user("d1rev", "d1r@test.com", "Pass@12345")
+        AcademicStaff.objects.create(
+            user=dept1_rev_u, full_name="مراجع 1", role=AcademicStaff.Role.HEAD_OF_DEPARTMENT,
+            academic_unit=self.dept, registration_status=AcademicStaff.RegistrationStatus.APPROVED,
+        )
+        dept1_qa_u = User.objects.create_user("d1qa", "d1q@test.com", "Pass@12345")
+        AcademicStaff.objects.create(
+            user=dept1_qa_u, full_name="جودة 1", role=AcademicStaff.Role.QA_OFFICER,
+            academic_unit=self.dept, registration_status=AcademicStaff.RegistrationStatus.APPROVED,
+        )
+
+        att_url = reverse("attainment_report_course", args=[self.course.pk])
+        sheet_url = reverse("assessments:exam_spec_sheet", args=[locked_exam.pk])
+        out_url = reverse("assessments:exam_outcomes_measurement", args=[locked_exam.pk])
+
+        for blocked_u in (unapproved_u, specifier_u, dept2_rev_u, dept2_qa_u):
+            cb = Client(); cb.force_login(blocked_u)
+            self.assertEqual(cb.get(att_url).status_code, 403)
+            self.assertEqual(cb.get(sheet_url).status_code, 302)
+            self.assertEqual(cb.get(out_url).status_code, 302)
+
+        for allowed_u in (dept1_rev_u, dept1_qa_u, inst_u):
+            ca = Client(); ca.force_login(allowed_u)
+            self.assertEqual(ca.get(att_url).status_code, 200)
+            self.assertEqual(ca.get(sheet_url).status_code, 200)
+            self.assertEqual(ca.get(out_url).status_code, 200)
+
+        # [12] تقرير PDF لا يعرض إشعار التأجيل القديم ويعرض نسبة التحقق
+        c_qa1 = Client(); c_qa1.force_login(dept1_qa_u)
+        resp_att = c_qa1.get(att_url)
+        self.assertNotContains(resp_att, "فقد تم تأجيله للمرحلة التالية")
+        self.assertContains(resp_att, "100.0%")
+
+        # [13] رئيس القسم لا يرى أزرار + إضافة نموذج تقييم في لوحة نماذج التقييم
+        c_rev1 = Client(); c_rev1.force_login(dept1_rev_u)
+        self.assertNotContains(c_rev1.get(reverse("assessments:teacher_dashboard")), "exam/create/")
+
+        # [8] & [10] Admin يحترم قفل النموذج ولا يتيح إعادة احتسابه عبر GET أو Admin Action
+        recalc_url = reverse("assessments:recalculate_exam_spec", args=[locked_exam.pk])
+        self.assertEqual(self.client.get(recalc_url).status_code, 405)
+        self.client.post(recalc_url)
+        self.assertFalse(Question.objects.filter(exam_model=locked_exam, estimation__isnull=True).exists())
+
+        adm = ExamModelAdmin(ExamModel, AdminSite())
+        rf = RequestFactory()
+        req = rf.post("/admin/")
+        req.user = self.user
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        req.session = self.client.session
+        req._messages = FallbackStorage(req)
+        adm.action_generate_spec_table(req, ExamModel.objects.filter(pk=locked_exam.pk))
+        self.assertFalse(Question.objects.filter(exam_model=locked_exam, estimation__isnull=True).exists())
+
+        # [10] فلتر assessment_method في Admin يتطلب is_active=True
+        inactive_c = Course.objects.create(
+            course_code="IT_INACT", arabic_name="مقرر غير نشط", english_name="Inactive",
+            lecture_hours=2, credit_hours=2,
+        )
+        CourseSpecification.objects.create(
+            course_id=inactive_c, version_number=1, status=ApprovalStatus.APPROVED, is_active=False,
+        )
+        inactive_m = ActivitiesAndAssessmentMethod.objects.create(
+            course_id=inactive_c, assessment_method_name="طريقة غير نشطة", week_due=5, mark=Decimal("20"),
+        )
+        ff = adm.formfield_for_foreignkey(ExamModel._meta.get_field("assessment_method"), req)
+        self.assertFalse(ff.queryset.filter(pk=inactive_m.pk).exists())
+
+        # [6] التحقق من وزن M=2 و M/A=3 في calculate_program_pilos_attainment
+        pilo_m = ProgramPILOs.objects.create(
+            academic_program_id=dept1_prog, plo_code="PLO-M2",
+            pilos_type=ProgramPILOs.PILOsType.B, pilos_text="وزن M يساوي 2",
+        )
+        map_m = MappingPILOsWithCourse.objects.create(course=self.course, level="M")
+        self.cilo_b1.pilo = pilo_m
+        self.cilo_b1.mapping_pilos_with_course = map_m
+        self.cilo_b1.save(update_fields=["pilo", "mapping_pilos_with_course"])
+        pilo_res = calculate_program_pilos_attainment(dept1_prog)
+        entry_m = next(x for x in pilo_res if x["plo_code"] == "PLO-M2")
+        self.assertEqual(entry_m["contributions"][0]["weight"], 2)
+
+        map_ma = MappingPILOsWithCourse.objects.create(course=self.course, level="M/A")
+        self.cilo_b1.mapping_pilos_with_course = map_ma
+        self.cilo_b1.save(update_fields=["mapping_pilos_with_course"])
+        pilo_res_ma = calculate_program_pilos_attainment(dept1_prog)
+        entry_ma = next(x for x in pilo_res_ma if x["plo_code"] == "PLO-M2")
+        self.assertEqual(entry_ma["contributions"][0]["weight"], 3)

@@ -433,7 +433,11 @@
         if (alertEl) {
             if (errors.length > 0) {
                 alertEl.style.display = "block";
-                alertEl.innerHTML = "<strong>خطأ في الدرجات المدخلة:</strong> " + errors[0];
+                alertEl.textContent = "";
+                const strongEl = document.createElement("strong");
+                strongEl.textContent = "خطأ في الدرجات المدخلة: ";
+                alertEl.appendChild(strongEl);
+                alertEl.appendChild(document.createTextNode(errors[0]));
             } else {
                 alertEl.style.display = "none";
                 alertEl.textContent = "";

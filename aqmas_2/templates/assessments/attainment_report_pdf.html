@@ -1,4 +1,4 @@
-{% load static %}
+{% load static l10n %}
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 
@@ -76,9 +76,8 @@
         {% include 'academic_structure/_official_header.html' with doc_banner_title=course.english_name doc_banner_subtitle="حالة أوراق مواصفات الاختبارات ومخرجات تعلم المقرر" doc_banner_badge=doc_banner_badge %}
 
         <div class="notice-box">
-            ملاحظة: يركّز تطبيق القياس والتقويم (APP4) في هذه المرحلة على توليد <strong>«ورقة مواصفات نموذج الاختبار»</strong>
-            وجداول تقدير عدد ودرجة الأسئلة آلياً. أما رصد درجات الطلاب والأسئلة التفصيلية (<code>Question</code> / <code>Student</code> / <code>QuestionMark</code>)
-            فقد تم تأجيله للمرحلة التالية حسب التصميم المعتمد.
+            ملخص حالة القياس والتقويم للمقرر:
+            تم قياس <strong>{{ course_report.measured_cilos_count }}</strong> من أصل <strong>{{ course_report.total_cilos_count }}</strong> مخرجاً للمقرر{% if course_report.overall_course_attainment_pct is not None %}، بمتوسط تحقق إجمالي قدره <strong>{{ course_report.overall_course_attainment_pct|unlocalize }}%</strong>{% else %} (بانتظار رصد درجات الطلبة في نماذج الاختبارات لتحديث النسب تلقائياً){% endif %}.
         </div>
 
         <div class="section-header-box">
@@ -112,6 +111,11 @@
                         <a href="{% url 'assessments:exam_spec_sheet' em.pk %}" class="btn btn-primary" style="padding: 4px 10px; font-size: 11px;">
                             عرض ورقة المواصفات
                         </a>
+                        {% if em.has_student_marks %}
+                        <a href="{% url 'assessments:exam_outcomes_measurement' em.pk %}" class="btn btn-print" style="padding: 4px 10px; font-size: 11px; margin-right: 4px;">
+                            قياس النواتج
+                        </a>
+                        {% endif %}
                     </td>
                 </tr>
                 {% empty %}
@@ -123,15 +127,17 @@
         </table>
 
         <div class="section-header-box">
-            مخرجات تعلم المقرر (CILOs) المسجلة في توصيف المقرر
+            مخرجات تعلم المقرر (CILOs) ونسب التحقق المحسوبة
         </div>
         <table>
             <thead>
                 <tr>
-                    <th class="text-center" style="width: 10%;">الرمز</th>
-                    <th style="width: 22%;">المجال</th>
+                    <th class="text-center" style="width: 9%;">الرمز</th>
+                    <th style="width: 20%;">المجال</th>
                     <th>النص</th>
-                    <th class="text-center" style="width: 18%;">حالة القياس بالدرجات</th>
+                    <th class="text-center" style="width: 11%;">المتوسط</th>
+                    <th class="text-center" style="width: 12%;">نسبة التحقق</th>
+                    <th class="text-center" style="width: 16%;">حالة التحقق</th>
                 </tr>
             </thead>
             <tbody>
@@ -140,6 +146,8 @@
                     <td class="text-center"><span class="badge-code">{{ row.code }}</span></td>
                     <td>{{ row.domain }}</td>
                     <td>{{ row.text }}</td>
+                    <td class="text-center">{% if row.class_average_pct is not None %}{{ row.class_average_pct|unlocalize }}%{% else %}—{% endif %}</td>
+                    <td class="text-center"><strong>{% if row.attainment_pct is not None %}{{ row.attainment_pct|unlocalize }}%{% else %}—{% endif %}</strong></td>
                     <td class="text-center">{{ row.status_label }}</td>
                 </tr>
                 {% endfor %}
