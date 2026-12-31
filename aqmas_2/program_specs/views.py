@@ -616,6 +616,8 @@ def export_spec_version_docx_view(request, spec_id=None):
 
 @login_required
 def print_program_annexes(request, spec_id=None):
+    from django.urls import reverse
+
     spec = _get_spec_or_404(spec_id, user=request.user)
     context = _build_program_spec_context(spec)
     program = context["program"]
@@ -911,6 +913,7 @@ def print_program_annexes(request, spec_id=None):
         {"id": "17", "title": f"ملحق (17): دليل توصيفات المقررات المختصر ({len(spec_courses)} Courses)"},
         {"id": "18", "title": "ملحق (18): سجل وثائق توصيف وخطط المقررات الدراسية المعتمدة"},
         {"id": "19", "title": "ملحق (19): السير الذاتية لفريق إعداد وثيقة توصيف البرنامج"},
+        {"id": "21", "title": "ملحق (21): مواصفات المقررات والخطّة الدراسية للبرنامج"},
     ]
 
     selected_annex_title = ""
@@ -950,6 +953,11 @@ def print_program_annexes(request, spec_id=None):
             "annex18_rows": annex18_rows,
             "course_specs": annex18_rows,
             "prep_team": prep_team,
+            "annex21_course_specs_url": (
+                f"{reverse('course_specs:dashboard')}?program={program.pk}"
+                if program
+                else reverse("course_specs:dashboard")
+            ),
             "lo_map_by_id": lo_map_by_id,
             "lo_map_by_code": lo_map_by_code,
         }

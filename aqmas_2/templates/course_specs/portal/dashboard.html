@@ -1,0 +1,765 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}سجل توصيف المقررات الدراسية — {{ ssot_university_ar|default:"AQMAS" }}{% endblock %}
+
+{% block extra_head %}
+<style>
+/* ==========================================================================
+   سجل توصيف المقررات الدراسية — تصميم ملكي تنفيذي (Scoped .aq-db-*)
+   متناسق تماماً مع صفحتي إنشاء التوصيف ومساحة العمل دون تعديل aqmas_portal.css
+   ========================================================================== */
+
+.aq-db-shell {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding-bottom: 28px;
+}
+
+/* 1. الترويسة الملكية مع مؤشرات الإحصاء */
+.aq-db-hero {
+    position: relative;
+    border-radius: 18px;
+    background:
+        radial-gradient(620px 240px at 6% 0%, rgba(196, 148, 58, 0.20), transparent 62%),
+        radial-gradient(500px 240px at 94% 100%, rgba(56, 128, 198, 0.22), transparent 65%),
+        linear-gradient(135deg, #071422 0%, #0e253e 54%, #15395f 100%);
+    color: #ffffff;
+    padding: 24px 28px 20px;
+    box-shadow: 0 18px 42px rgba(8, 21, 36, 0.16);
+    margin-bottom: 16px;
+    overflow: hidden;
+}
+
+.aq-db-hero::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent 0%, rgba(196, 148, 58, 0.85) 35%, rgba(235, 206, 138, 0.95) 55%, rgba(196, 148, 58, 0.55) 75%, transparent 100%);
+}
+
+.aq-db-hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
+}
+
+.aq-db-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #e6c67e;
+    margin-bottom: 6px;
+}
+
+.aq-db-eyebrow-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #e6c67e;
+    box-shadow: 0 0 0 4px rgba(230, 198, 126, 0.18);
+}
+
+.aq-db-hero h1 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 800;
+    color: #ffffff;
+    line-height: 1.3;
+}
+
+.aq-db-hero-sub {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: rgba(226, 232, 240, 0.78);
+    font-weight: 500;
+}
+
+.aq-db-cta-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 22px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #d7a84d 0%, #b9892f 100%);
+    color: #081524;
+    font-family: var(--aq-font-display);
+    font-size: 13.5px;
+    font-weight: 800;
+    text-decoration: none;
+    border: 1px solid rgba(255, 240, 204, 0.45);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.24);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+    white-space: nowrap;
+}
+
+.aq-db-cta-btn:hover {
+    color: #081524;
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.30);
+}
+
+.aq-db-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+.aq-db-stat {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 16px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.065);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    backdrop-filter: blur(8px);
+}
+
+.aq-db-stat-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: rgba(241, 245, 249, 0.85);
+}
+
+.aq-db-stat-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #93c5fd;
+    box-shadow: 0 0 0 4px rgba(147, 197, 253, 0.16);
+}
+
+.aq-db-stat.is-emerald .aq-db-stat-dot {
+    background: #34d399;
+    box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.16);
+}
+
+.aq-db-stat.is-gold .aq-db-stat-dot {
+    background: #f3c86f;
+    box-shadow: 0 0 0 4px rgba(243, 200, 111, 0.16);
+}
+
+.aq-db-stat-num {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 20px;
+    font-weight: 800;
+    color: #ffffff;
+    line-height: 1;
+}
+
+.aq-db-stat.is-emerald .aq-db-stat-num {
+    color: #a7f3d0;
+}
+
+.aq-db-stat.is-gold .aq-db-stat-num {
+    color: #fde68a;
+}
+
+/* 2. شريط التصفية والبحث */
+.aq-db-filter-card {
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 15px;
+    padding: 15px 20px;
+    box-shadow: 0 10px 26px rgba(12, 31, 51, 0.045);
+    margin-bottom: 18px;
+}
+
+.aq-db-filter-form {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+}
+
+.aq-db-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 145px;
+    flex: 1;
+}
+
+.aq-db-field.is-search {
+    min-width: 220px;
+    flex: 1.5;
+}
+
+.aq-db-field label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #475569;
+}
+
+.aq-db-input-wrap {
+    position: relative;
+}
+
+.aq-db-search-icon {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    pointer-events: none;
+}
+
+.aq-db-input,
+.aq-db-select {
+    width: 100%;
+    height: 41px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid #d7e0ea;
+    background: #f8fafc;
+    font-family: var(--aq-font-body);
+    font-size: 13.5px;
+    color: var(--aq-ink);
+    transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.aq-db-input-wrap .aq-db-input {
+    padding-right: 36px;
+}
+
+.aq-db-select {
+    padding-left: 28px;
+}
+
+.aq-db-input:hover,
+.aq-db-select:hover {
+    background: #ffffff;
+    border-color: #aebdce;
+}
+
+.aq-db-input:focus,
+.aq-db-select:focus {
+    outline: none;
+    background: #ffffff;
+    border-color: var(--aq-navy-700);
+    box-shadow: 0 0 0 3px rgba(29, 70, 115, 0.10);
+}
+
+.aq-db-filter-actions {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.aq-db-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 41px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    font-family: var(--aq-font-display);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.aq-db-btn-primary {
+    background: linear-gradient(135deg, #0b223a 0%, #163d66 100%);
+    color: #ffffff;
+    box-shadow: 0 6px 16px rgba(11, 34, 58, 0.18);
+}
+
+.aq-db-btn-primary:hover {
+    background: linear-gradient(135deg, #0e2c4a 0%, #1d4e80 100%);
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 10px 20px rgba(11, 34, 58, 0.24);
+}
+
+.aq-db-btn-soft {
+    background: #eef3f9;
+    border-color: #dde6f2;
+    color: var(--aq-navy-800);
+}
+
+.aq-db-btn-soft:hover {
+    background: #e1eaf5;
+    border-color: #c7d5e7;
+    color: var(--aq-navy-900);
+}
+
+.aq-db-btn-outline {
+    background: #ffffff;
+    border-color: #d5dfe9;
+    color: #334155;
+}
+
+.aq-db-btn-outline:hover {
+    background: #f8fafc;
+    border-color: #aebdce;
+    color: var(--aq-navy-900);
+}
+
+/* 3. بطاقات المقررات الموصّفة */
+.aq-db-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+@keyframes aqDbFadeUp {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.aq-db-card {
+    position: relative;
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-right: 4px solid #c4943a;
+    border-radius: 16px;
+    box-shadow: 0 10px 28px rgba(12, 31, 51, 0.05);
+    overflow: hidden;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+    animation: aqDbFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.aq-db-card.is-approved {
+    border-right-color: #059669;
+}
+
+.aq-db-card.is-returned {
+    border-right-color: #e11d48;
+}
+
+.aq-db-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 36px rgba(12, 31, 51, 0.09);
+    border-color: rgba(29, 70, 115, 0.22);
+}
+
+.aq-db-card-main {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    flex-wrap: wrap;
+    padding: 18px 22px 16px;
+}
+
+.aq-db-card-left {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    flex: 1;
+    min-width: 280px;
+}
+
+.aq-db-code-tile {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 82px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #0b223a 0%, #173c64 100%);
+    color: #f3dba0;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+    box-shadow: 0 6px 14px rgba(11, 34, 58, 0.16);
+}
+
+.aq-db-card-info {
+    min-width: 0;
+    flex: 1;
+}
+
+.aq-db-title-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: wrap;
+}
+
+.aq-db-card-info h2 {
+    margin: 0;
+    font-size: 17.5px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+    line-height: 1.35;
+}
+
+.aq-db-en {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #64748b;
+    margin-top: 2px;
+}
+
+.aq-db-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.aq-db-pill-emerald {
+    background: #ecfdf5;
+    color: #046c4e;
+    border: 1px solid #bbf7d0;
+}
+
+.aq-db-pill-amber {
+    background: #fffbeb;
+    color: #92400e;
+    border: 1px solid #fde68a;
+}
+
+.aq-db-pill-rose {
+    background: #fff1f2;
+    color: #9f1239;
+    border: 1px solid #fecdd3;
+}
+
+.aq-db-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px 14px;
+    flex-wrap: wrap;
+    margin-top: 9px;
+    font-size: 12.5px;
+    color: #475569;
+}
+
+.aq-db-meta strong {
+    color: var(--aq-navy-900);
+    font-weight: 700;
+}
+
+.aq-db-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+}
+
+/* شريط المؤشرات السفلي داخل البطاقة */
+.aq-db-card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 11px 22px;
+    background: #f8fafc;
+    border-top: 1px solid #eef2f6;
+}
+
+.aq-db-metrics {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.aq-db-metric {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 8px;
+    background: #ffffff;
+    border: 1px solid #e6ecf2;
+    font-size: 12px;
+    color: #475569;
+    font-weight: 600;
+}
+
+.aq-db-metric strong {
+    color: var(--aq-navy-900);
+    font-weight: 800;
+}
+
+/* حالة القائمة الفارغة */
+.aq-db-empty {
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 18px;
+    box-shadow: 0 12px 32px rgba(12, 31, 51, 0.05);
+    padding: 56px 24px;
+    text-align: center;
+}
+
+.aq-db-empty-icon {
+    width: 60px;
+    height: 60px;
+    margin: 0 auto 14px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #eef3f9 0%, #e1eaf5 100%);
+    color: var(--aq-navy-700);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.aq-db-empty h2 {
+    margin: 0 0 6px;
+    font-size: 18px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+}
+
+.aq-db-empty p {
+    margin: 0 0 20px;
+    font-size: 13.5px;
+    color: #64748b;
+}
+
+/* استجابة الشاشات */
+@media (max-width: 900px) {
+    .aq-db-stats-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .aq-db-card-main {
+        align-items: flex-start;
+    }
+}
+
+@media (max-width: 640px) {
+    .aq-db-hero {
+        padding: 20px;
+    }
+    .aq-db-card-left {
+        flex-direction: column;
+        gap: 10px;
+    }
+    .aq-db-card-main,
+    .aq-db-card-foot {
+        padding-inline: 16px;
+    }
+    .aq-db-filter-actions {
+        width: 100%;
+    }
+    .aq-db-filter-actions .aq-db-btn {
+        flex: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .aq-db-card,
+    .aq-db-btn,
+    .aq-db-cta-btn {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="aq-db-shell">
+    <!-- الترويسة الملكية ومؤشرات السجل -->
+    <header class="aq-db-hero">
+        <div class="aq-db-hero-top">
+            <div>
+                <div class="aq-db-eyebrow">
+                    <span class="aq-db-eyebrow-dot"></span>
+                    <span>السجل الرسمي لوثائق الجودة</span>
+                </div>
+                <h1>سجل توصيف المقررات الدراسية</h1>
+                <p class="aq-db-hero-sub">متابعة وإدارة واعتماد توصيفات المقررات وخطط الطلاب الرسمية</p>
+            </div>
+            {% if can_create %}
+            <a href="{% url 'course_specs:create_spec' %}" class="aq-db-cta-btn">
+                <span aria-hidden="true">+</span>
+                <span>إنشاء توصيف مقرر</span>
+            </a>
+            {% endif %}
+        </div>
+
+        <div class="aq-db-stats-grid">
+            <div class="aq-db-stat">
+                <span class="aq-db-stat-label">
+                    <span class="aq-db-stat-dot"></span>
+                    <span>المقررات الموصفة</span>
+                </span>
+                <span class="aq-db-stat-num">{{ stats.total_described }}</span>
+            </div>
+            <div class="aq-db-stat is-emerald">
+                <span class="aq-db-stat-label">
+                    <span class="aq-db-stat-dot"></span>
+                    <span>المعتمدة رسمياً</span>
+                </span>
+                <span class="aq-db-stat-num">{{ stats.approved_count }}</span>
+            </div>
+            <div class="aq-db-stat is-gold">
+                <span class="aq-db-stat-label">
+                    <span class="aq-db-stat-dot"></span>
+                    <span>قيد الإعداد / المراجعة</span>
+                </span>
+                <span class="aq-db-stat-num">{{ stats.draft_or_review_count }}</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- شريط التصفية والبحث -->
+    <section class="aq-db-filter-card" aria-label="تصفية وبحث المقررات الموصّفة">
+        <form method="get" action="" class="aq-db-filter-form">
+            {% if programs|length > 1 %}
+            <div class="aq-db-field">
+                <label for="f-program">البرنامج الأكاديمي</label>
+                <select id="f-program" name="program" class="aq-db-select">
+                    <option value="">جميع البرامج</option>
+                    {% for p in programs %}
+                    <option value="{{ p.pk }}" {% if filter_program == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.program_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+            <div class="aq-db-field" style="max-width:190px;">
+                <label for="f-level">المستوى</label>
+                <select id="f-level" name="level" class="aq-db-select">
+                    <option value="">كل المستويات</option>
+                    {% for val, lbl in level_choices %}
+                    <option value="{{ val }}" {% if filter_level == val|stringformat:"s" %}selected{% endif %}>{{ lbl }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="aq-db-field" style="max-width:220px;">
+                <label for="f-status">الحالة</label>
+                <select id="f-status" name="spec_status" class="aq-db-select">
+                    <option value="">جميع الحالات</option>
+                    <option value="approved" {% if filter_status == "approved" %}selected{% endif %}>معتمدة رسمياً</option>
+                    <option value="draft" {% if filter_status == "draft" %}selected{% endif %}>مسودة / قيد المراجعة</option>
+                </select>
+            </div>
+            <div class="aq-db-field is-search">
+                <label for="f-q">بحث عن المقررات الموصفة</label>
+                <div class="aq-db-input-wrap">
+                    <svg class="aq-db-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input id="f-q" type="text" name="q" value="{{ search_q|default:'' }}" class="aq-db-input" placeholder="ابحث برمز أو اسم المقرر...">
+                </div>
+            </div>
+            <div class="aq-db-filter-actions">
+                <button type="submit" class="aq-db-btn aq-db-btn-primary">تصفية</button>
+                <a href="{% url 'course_specs:dashboard' %}" class="aq-db-btn aq-db-btn-outline">الكل</a>
+            </div>
+        </form>
+    </section>
+
+    <!-- قائمة بطاقات المقررات الموصّفة -->
+    {% if course_cards %}
+    <div class="aq-db-list">
+        {% for item in course_cards %}
+        <article class="aq-db-card {% if item.spec.status == 'approved' %}is-approved{% elif item.spec.is_returned %}is-returned{% endif %}">
+            <div class="aq-db-card-main">
+                <div class="aq-db-card-left">
+                    <div class="aq-db-code-tile" dir="ltr">{{ item.course.course_code }}</div>
+                    <div class="aq-db-card-info">
+                        <div class="aq-db-title-row">
+                            <h2>{{ item.course.arabic_name|default:item.course.english_name }}</h2>
+                            {% if item.spec.status == 'approved' %}
+                            <span class="aq-db-pill aq-db-pill-emerald">معتمد رسمياً · v{{ item.spec.version_number }} ✓</span>
+                            {% elif item.spec.is_returned %}
+                            <span class="aq-db-pill aq-db-pill-rose">معاد للتعديل · v{{ item.spec.version_number }}</span>
+                            {% else %}
+                            <span class="aq-db-pill aq-db-pill-amber">{{ item.spec.get_status_display }} · v{{ item.spec.version_number }}</span>
+                            {% endif %}
+                        </div>
+
+                        {% if item.course.english_name and item.course.arabic_name %}
+                        <div class="aq-db-en" dir="ltr" style="text-align:right;">{{ item.course.english_name }}</div>
+                        {% endif %}
+
+                        <div class="aq-db-meta">
+                            {% if item.program %}<span>البرنامج: <strong>{{ item.program.program_name }}</strong></span>{% endif %}
+                            <span>المستوى/الفصل: <strong>{{ item.course.level_number }} / {{ item.course.semester_number }}</strong></span>
+                            <span>الساعات: <strong>{{ item.course.credit_hours_display }} س.م</strong> (نظري {{ item.course.lecture_hours }} / عملي {{ item.course.practical_hours }})</span>
+                            {% if item.spec.academic_year %}<span>العام: <strong>{{ item.spec.academic_year }}</strong></span>{% endif %}
+                            {% if item.spec.prepared_by_display %}<span>إعداد: <strong>{{ item.spec.prepared_by_display }}</strong></span>{% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="aq-db-card-actions">
+                    <a href="{% url 'course_specs:course_workspace' item.spec.pk %}?tab=identity" class="aq-db-btn aq-db-btn-soft">
+                        <span>فتح مواصفات المقرر</span>
+                    </a>
+                    <a href="{% url 'course_specs:course_workspace' item.spec.pk %}?tab=documents" class="aq-db-btn aq-db-btn-soft">
+                        <span>الوثائق الرسمية</span>
+                    </a>
+                </div>
+            </div>
+
+            <div class="aq-db-card-foot">
+                <div class="aq-db-metrics">
+                    <span class="aq-db-metric">المخرجات (CILOs): <strong>{{ item.spec.cilos_count }}</strong></span>
+                    <span class="aq-db-metric">المواضيع النظرية: <strong>{{ item.spec.topics_count }}</strong></span>
+                    {% if item.course.practical_hours > 0 %}<span class="aq-db-metric">المهام العملية: <strong>{{ item.spec.tasks_count }}</strong></span>{% endif %}
+                    <span class="aq-db-metric">التقييم: <strong>{{ item.total_marks }} درجة</strong></span>
+                    <span class="aq-db-metric">المراجع: <strong>{{ item.spec.resources_count }}</strong></span>
+                    <span class="aq-db-metric">السياسات: <strong>{{ item.spec.policies_count }}</strong></span>
+                </div>
+
+                {% if item.is_valid %}
+                <span class="aq-db-pill aq-db-pill-emerald">بوابات الجودة مكتملة ✓</span>
+                {% else %}
+                <span class="aq-db-pill aq-db-pill-amber">ملاحظات استكمال: {{ item.validation_count }}</span>
+                {% endif %}
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <section class="aq-db-empty">
+        <div class="aq-db-empty-icon" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+            </svg>
+        </div>
+        <h2>لا توجد مقررات موصّفة حالياً</h2>
+        <p>ابدأ بإنشاء توصيف مقرر جديد أو عدّل خيارات التصفية والبحث.</p>
+        {% if can_create %}
+        <a href="{% url 'course_specs:create_spec' %}" class="aq-db-btn aq-db-btn-primary">+ إنشاء توصيف مقرر جديد</a>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    {% include "core/_pagination.html" %}
+</div>
+{% endblock %}

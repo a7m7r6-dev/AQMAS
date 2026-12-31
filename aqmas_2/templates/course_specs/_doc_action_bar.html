@@ -1,0 +1,22 @@
+{% if not is_pdf %}
+<div class="action-bar no-print">
+    <div class="action-top">
+        <h1>{{ course.course_code }} — {{ course.english_name|default:course.arabic_name }}{% if course.arabic_name and course.english_name %} ({{ course.arabic_name }}){% endif %}</h1>
+        <div class="btn-group">
+            <a href="?mode=all&lang={{ lang }}" class="btn btn-mode {% if mode == 'all' %}active{% endif %}">الوثيقة الشاملة</a>
+            <a href="?mode=spec&lang={{ lang }}" class="btn btn-mode {% if mode == 'spec' %}active{% endif %}">توصيف المقرر (1–10)</a>
+            <a href="?mode=plan&lang={{ lang }}" class="btn btn-mode {% if mode == 'plan' %}active{% endif %}">خطة الطالب (Syllabus)</a>
+
+            {% if lang == 'ar' %}
+            <a href="?mode={{ mode }}&lang=en" class="btn btn-lang">English (EN)</a>
+            {% else %}
+            <a href="?mode={{ mode }}&lang=ar" class="btn btn-lang">العربية (AR)</a>
+            {% endif %}
+
+            <button type="button" class="btn btn-print" onclick="window.print()">طباعة</button>
+            <a href="?mode={{ mode }}&lang={{ lang }}&format=pdf" class="btn btn-pdf">تحميل PDF</a>
+            <a href="{% url 'export_course_specification' spec.pk %}?mode={{ mode }}" class="btn btn-word">تحميل Word (.docx)</a>
+        </div>
+    </div>
+</div>
+{% endif %}

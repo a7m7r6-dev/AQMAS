@@ -1,0 +1,346 @@
+<!-- التبويب 2: مصفوفات مخرجات تعلم المقرر ومواءمتها مع مخرجات البرنامج والاستراتيجيات -->
+
+<!-- 1. مصفوفة مواءمة مخرجات المقرر × مخرجات البرنامج (CILOs × PILOs) -->
+<section class="aq-lx-card">
+    <div class="aq-lx-card-head" style="border-bottom: 1.5px solid #cbd5e1;">
+        <div class="aq-lx-head-title">
+            <span class="aq-lx-sec-num">01</span>
+            <div>
+                <div style="display:flex; align-items:center; gap:7px;">
+                    <h2>مصفوفة مواءمة مخرجات المقرر مع مخرجات البرنامج (CILOs × PILOs)</h2>
+                    <span class="aq-info-tip" tabindex="0" data-tip="مطابقة لمصفوفة PO × PILO في البرامج الأكاديمية. في وضع المسودة انقر على الخلية لربط أو فصل المخرج مباشرة.">i</span>
+                </div>
+            </div>
+        </div>
+        <div class="aq-lx-head-actions">
+            {% if can_edit %}
+            <span class="aq-lx-pill aq-lx-pill-navy">المرتبط: <span class="js-linked-pilos-count">{{ linked_pilos_count }}</span> / {{ program_pilos|length }}</span>
+            <form method="post" action="?tab=outcomes" style="margin:0;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="pull_cilos">
+            </form>
+            <button type="button" class="aq-lx-btn aq-lx-btn-primary" data-toggle-panel="aq-add-cilo-box">+ إضافة مخرج تعلم</button>
+            {% else %}
+            <span class="aq-lx-pill aq-lx-pill-navy">معتمد للقراءة · <span class="js-linked-pilos-count">{{ linked_pilos_count }}</span> / {{ program_pilos|length }}</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- شريط تغطية المجالات الأربعة -->
+    <div class="aq-lx-domain-strip">
+        {% for b in cilo_domain_buckets %}
+        <div class="aq-lx-domain-pill {% if b.count > 0 %}is-ok{% else %}is-missing{% endif %}">
+            <span class="aq-lx-domain-label">المجال {{ b.code }}</span>
+            <span class="aq-lx-pill aq-lx-domain-count {% if b.count > 0 %}aq-lx-pill-emerald{% else %}aq-lx-pill-rose{% endif %}">{{ b.count }}</span>
+        </div>
+        {% endfor %}
+    </div>
+
+    <div class="aq-lx-card-body">
+        {% if can_edit %}
+        <div id="aq-add-cilo-box" class="aq-lx-drawer" style="display:none;">
+            <div class="aq-lx-drawer-head">إضافة مخرج تعلم مقرر جديد (CILO)</div>
+            <form method="post" action="?tab=outcomes" style="display:grid; gap:12px;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_cilo">
+                <div class="aq-grid-4">
+                    <div class="aq-lx-field">
+                        <label for="add-cilo-code">الرمز <span class="aq-req">*</span></label>
+                        <input id="add-cilo-code" type="text" name="learning_outcome_code" class="aq-lx-input aq-lx-input-locked" placeholder="تلقائي بعد اختيار المجال" readonly tabindex="-1" aria-readonly="true" required dir="ltr">
+                    </div>
+                    <div class="aq-lx-field">
+                        <label for="add-cilo-domain">المجال <span class="aq-req">*</span></label>
+                        <select id="add-cilo-domain" name="cilo_domain" class="aq-lx-select" required>
+                            <option value="">— اختر المجال —</option>
+                            {% for val, lbl in domain_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="aq-lx-field">
+                        <label for="add-cilo-pilo">مخرج البرنامج (PILO) <span class="aq-req">*</span></label>
+                        <select id="add-cilo-pilo" name="pilo_id" class="aq-lx-select" required>
+                            <option value="">— اختر PILO —</option>
+                            {% for p in course_mapped_pilos %}
+                            <option value="{{ p.pk }}">{{ p.plo_code }} — {{ p.pilos_text|truncatechars:60 }}</option>
+                            {% empty %}
+                            <option value="" disabled>لا توجد مخرجات برنامج مرتبطة بهذا المقرر</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="aq-lx-field">
+                        <label for="add-cilo-link-display">مستوى الربط</label>
+                        <input id="add-cilo-link-display" type="text" class="aq-lx-input aq-lx-input-locked aq-lx-input-level" value="{{ default_course_link_type.label }}" data-level="{{ default_course_link_type.label }}" readonly tabindex="-1" aria-readonly="true" dir="ltr">
+                        <input id="add-cilo-link-val" type="hidden" name="link_type" value="{{ default_course_link_type.value }}">
+                    </div>
+                </div>
+                {{ next_cilo_codes|json_script:"aq-next-cilo-codes" }}
+                {{ course_pilo_levels|json_script:"aq-course-pilo-levels" }}
+                {{ default_course_link_type|json_script:"aq-default-link-type" }}
+                <div class="aq-lx-field">
+                    <label>نص مخرج تعلم المقرر (CILO) <span class="aq-req">*</span></label>
+                    <textarea name="learning_outcome_text" rows="2" class="aq-lx-textarea" dir="auto" required></textarea>
+                </div>
+                <div class="aq-grid-2">
+                    <div class="aq-lx-field">
+                        <label>نسبة الطلاب المستهدفة (%)</label>
+                        <input type="number" step="0.01" name="student_percentage" value="70" class="aq-lx-input">
+                    </div>
+                    <div class="aq-lx-field">
+                        <label>درجة الاجتياز المستهدفة (%)</label>
+                        <input type="number" step="0.01" name="grade_percentage" value="50" class="aq-lx-input">
+                    </div>
+                </div>
+                <div style="display:flex; gap:8px;">
+                    <button type="submit" class="aq-lx-btn aq-lx-btn-success">حفظ المخرج ✓</button>
+                    <button type="button" class="aq-lx-btn aq-lx-btn-outline" data-toggle-panel="aq-add-cilo-box">إلغاء</button>
+                </div>
+            </form>
+        </div>
+        {% endif %}
+
+        {% if cilo_pilo_matrix_rows and program_pilos %}
+        <div class="aq-lx-table-wrap aq-outcomes-wrap">
+            <table class="aq-lx-table aq-outcomes-table" id="aq-cilo-pilo-matrix" data-api-url="{% url 'course_specs:api_toggle_cilo_pilo' spec.pk %}">
+                <thead>
+                    <tr>
+                        <th style="width:76px;">الرمز</th>
+                        <th style="width:78px;">المجال</th>
+                        <th style="text-align:right; min-width:250px;">صياغة مخرج تعلم المقرر (CILO)</th>
+                        {% for p in program_pilos %}
+                        <th style="width:56px;" title="{{ p.pilos_text }}">{{ p.plo_code }}</th>
+                        {% endfor %}
+                        {% if can_edit %}<th style="width:124px;">إجراء</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in cilo_pilo_matrix_rows %}
+                    <tr>
+                        <td style="text-align:center;"><span class="aq-lx-code">{{ row.cilo.learning_outcome_code }}</span></td>
+                        <td style="text-align:center;"><span class="aq-lx-pill aq-lx-pill-navy">{{ row.cilo.cilo_domain }}</span></td>
+                        <td dir="ltr" style="text-align:left; font-size:13px; line-height:1.6;">
+                            <strong style="color:var(--aq-navy-900);">{{ row.cilo.verb_word }}</strong> {{ row.cilo.rest_text }}
+                        </td>
+
+                        {% for cell in row.cells %}
+                        <td style="text-align:center;">
+                            {% if cell.checked %}
+                                {% if can_edit %}
+                                <span class="aq-lx-pilo-locked" title="مرتبط ومقفل — لا يمكن تغييره">✓</span>
+                                {% else %}
+                                <span style="font-weight:900; color:var(--aq-emerald-700);">✓</span>
+                                {% endif %}
+                            {% elif can_edit and cell.can_select %}
+                            <button
+                                type="button"
+                                class="aq-check-cell-btn js-cilo-pilo-btn"
+                                data-cilo-id="{{ row.cilo.pk }}"
+                                data-pilo-id="{{ cell.pilo.pk }}"
+                                aria-label="{{ row.cilo.learning_outcome_code }} × {{ cell.pilo.plo_code }}"
+                            ></button>
+                            {% else %}
+                            <span style="color:#cbd5e1;">—</span>
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                        {% if can_edit %}
+                        <td style="text-align:center;">
+                            <div style="display:inline-flex; gap:5px;">
+                                <button type="button" class="aq-lx-btn aq-lx-btn-outline aq-lx-btn-xs" data-toggle-panel="edit-cilo-{{ row.cilo.pk }}">تعديل</button>
+                                <form method="post" action="?tab=outcomes" style="margin:0;" onsubmit="return confirm('حذف المخرج {{ row.cilo.learning_outcome_code }}؟');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="delete_cilo">
+                                    <input type="hidden" name="item_id" value="{{ row.cilo.pk }}">
+                                    <button type="submit" class="aq-lx-btn aq-lx-btn-danger aq-lx-btn-xs">حذف</button>
+                                </form>
+                            </div>
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% if can_edit %}
+                    <tr id="edit-cilo-{{ row.cilo.pk }}" class="aq-lx-drawer-row" style="display:none;">
+                        <td colspan="{{ program_pilos|length|add:5 }}">
+                            <form method="post" action="?tab=outcomes" style="display:grid; gap:12px; margin:0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="update_cilo">
+                                <input type="hidden" name="item_id" value="{{ row.cilo.pk }}">
+                                <div class="aq-grid-4">
+                                    <div class="aq-lx-field">
+                                        <label for="edit-cilo-code-{{ row.cilo.pk }}">الرمز <span class="aq-req">*</span></label>
+                                        <input id="edit-cilo-code-{{ row.cilo.pk }}" type="text" name="learning_outcome_code" value="{{ row.cilo.learning_outcome_code }}" class="aq-lx-input aq-lx-input-locked" readonly tabindex="-1" aria-readonly="true" required dir="ltr">
+                                    </div>
+                                    <div class="aq-lx-field">
+                                        <label for="edit-cilo-domain-{{ row.cilo.pk }}">المجال <span class="aq-req">*</span></label>
+                                        <select id="edit-cilo-domain-{{ row.cilo.pk }}" name="cilo_domain" class="aq-lx-select js-edit-cilo-domain" data-cilo-id="{{ row.cilo.pk }}" data-orig-domain="{{ row.cilo.cilo_domain }}" data-orig-code="{{ row.cilo.learning_outcome_code }}" required>
+                                            <option value="">— اختر المجال —</option>
+                                            {% for val, lbl in domain_choices %}<option value="{{ val }}" {% if row.cilo.cilo_domain == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="aq-lx-field">
+                                        <label for="edit-cilo-pilo-{{ row.cilo.pk }}">مخرج البرنامج (PILO)</label>
+                                        <select id="edit-cilo-pilo-{{ row.cilo.pk }}" name="pilo_id" class="aq-lx-select js-edit-cilo-pilo" data-cilo-id="{{ row.cilo.pk }}">
+                                            <option value="">— اختر PILO —</option>
+                                            {% for p in course_mapped_pilos %}
+                                            <option value="{{ p.pk }}" {% if row.linked_pilo_id == p.pk %}selected{% endif %}>{{ p.plo_code }} — {{ p.pilos_text|truncatechars:60 }}</option>
+                                            {% empty %}
+                                            <option value="" disabled>لا توجد مخرجات برنامج مرتبطة بهذا المقرر</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="aq-lx-field">
+                                        <label for="edit-cilo-link-display-{{ row.cilo.pk }}">مستوى الربط</label>
+                                        <input id="edit-cilo-link-display-{{ row.cilo.pk }}" type="text" class="aq-lx-input aq-lx-input-locked aq-lx-input-level" value="{{ row.link_level_label }}" data-level="{{ row.link_level_label }}" readonly tabindex="-1" aria-readonly="true" dir="ltr">
+                                        <input id="edit-cilo-link-val-{{ row.cilo.pk }}" type="hidden" name="link_type" value="{{ row.link_type_value }}">
+                                    </div>
+                                </div>
+                                <div class="aq-lx-field">
+                                    <label>نص مخرج تعلم المقرر (CILO) <span class="aq-req">*</span></label>
+                                    <textarea name="learning_outcome_text" rows="2" class="aq-lx-textarea" dir="auto" required>{{ row.cilo.learning_outcome_text }}</textarea>
+                                </div>
+                                <div class="aq-grid-2">
+                                    <div class="aq-lx-field">
+                                        <label>نسبة الطلاب المستهدفة (%)</label>
+                                        <input type="number" step="0.01" name="student_percentage" value="{% if row.cilo.target_level %}{{ row.cilo.target_level.student_percentage|floatformat:'-2' }}{% else %}70{% endif %}" class="aq-lx-input">
+                                    </div>
+                                    <div class="aq-lx-field">
+                                        <label>درجة الاجتياز المستهدفة (%)</label>
+                                        <input type="number" step="0.01" name="grade_percentage" value="{% if row.cilo.target_level %}{{ row.cilo.target_level.grade_percentage|floatformat:'-2' }}{% else %}50{% endif %}" class="aq-lx-input">
+                                    </div>
+                                </div>
+                                <div style="display:flex; gap:8px;">
+                                    <button type="submit" class="aq-lx-btn aq-lx-btn-success">حفظ التعديل ✓</button>
+                                    <button type="button" class="aq-lx-btn aq-lx-btn-outline" data-toggle-panel="edit-cilo-{{ row.cilo.pk }}">إلغاء</button>
+                                </div>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endif %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="aq-lx-empty">لا توجد مخرجات تعلم مسجلة — اضغط على «+ إضافة مخرج تعلم» بالأعلى للبدء.</div>
+        {% endif %}
+    </div>
+</section>
+
+<!-- 2. مواءمة مخرجات المقرر مع استراتيجيات التدريس والتقييم -->
+<section class="aq-lx-card">
+    <div class="aq-lx-card-head" style="border-bottom: 1.5px solid #cbd5e1;">
+        <div class="aq-lx-head-title">
+            <span class="aq-lx-sec-num">02</span>
+            <div>
+                <div style="display:flex; align-items:center; gap:7px;">
+                    <h2>مصفوفة مواءمة المخرجات مع استراتيجيات التدريس والتقييم</h2>
+                    <span class="aq-info-tip" tabindex="0" data-tip="انقر على أي استراتيجية تدريس أو تقييم في وضع المسودة لربطها أو فصلها فوراً عن مخرج التعلم.">i</span>
+                </div>
+            </div>
+        </div>
+        <div class="aq-lx-head-actions">
+            <span class="aq-lx-pill aq-lx-pill-navy">التدريس: {{ program_teaching_strategies|length }} · التقييم: {{ program_assessment_strategies|length }}</span>
+            {% if not can_edit %}<span class="aq-lx-pill aq-lx-pill-slate">معتمد للقراءة</span>{% endif %}
+        </div>
+    </div>
+
+    <div class="aq-lx-card-body">
+        {% if cilo_strategy_matrix_rows %}
+            {% if can_edit %}
+            <div id="aq-cilo-strategies-wrap" class="aq-sm-list" data-api-url="{% url 'course_specs:api_toggle_cilo_strategy' spec.pk %}">
+                {% for row in cilo_strategy_matrix_rows %}
+                <div class="aq-sm-card">
+                    <div class="aq-sm-head">
+                        <div class="aq-sm-badges">
+                            <span class="aq-lx-code">{{ row.cilo.learning_outcome_code }}</span>
+                        </div>
+                        <div class="aq-sm-text" dir="ltr">
+                            <strong>{{ row.cilo.verb_word }}</strong> {{ row.cilo.rest_text }}
+                        </div>
+                    </div>
+                    <div class="aq-sm-grid">
+                        <div class="aq-sm-col">
+                            <div class="aq-sm-col-head">
+                                <span class="aq-sm-col-dot" aria-hidden="true"></span>
+                                <span>استراتيجيات التدريس والتعلم</span>
+                            </div>
+                            <div class="aq-sm-chips">
+                                {% for tc in row.teaching_cells %}
+                                <button
+                                    type="button"
+                                    class="aq-chip-toggle js-cilo-strategy-chip {% if tc.checked %}is-checked{% endif %}"
+                                    data-cilo-id="{{ row.cilo.pk }}"
+                                    data-kind="teaching"
+                                    data-strategy-id="{{ tc.strategy.pk }}"
+                                >
+                                    <span class="js-chip-icon">{% if tc.checked %}✓{% else %}+{% endif %}</span>
+                                    <span dir="ltr">{{ tc.strategy.teaching_strategy_name }}</span>
+                                </button>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <div class="aq-sm-col">
+                            <div class="aq-sm-col-head">
+                                <span class="aq-sm-col-dot is-assess" aria-hidden="true"></span>
+                                <span>استراتيجيات وأساليب التقييم</span>
+                            </div>
+                            <div class="aq-sm-chips">
+                                {% for ac in row.assessment_cells %}
+                                <button
+                                    type="button"
+                                    class="aq-chip-toggle js-cilo-strategy-chip {% if ac.checked %}is-checked{% endif %}"
+                                    data-cilo-id="{{ row.cilo.pk }}"
+                                    data-kind="assessment"
+                                    data-strategy-id="{{ ac.strategy.pk }}"
+                                >
+                                    <span class="js-chip-icon">{% if ac.checked %}✓{% else %}+{% endif %}</span>
+                                    <span dir="ltr">{{ ac.strategy.assessment_strategy_name }}</span>
+                                </button>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% if not forloop.last %}
+                <div class="aq-sm-divider" aria-hidden="true"></div>
+                {% endif %}
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="aq-lx-table-wrap aq-outcomes-wrap">
+                <table class="aq-lx-table aq-outcomes-table aq-sm-ro-table">
+                    <thead>
+                        <tr>
+                            <th style="width:82px;">المخرج</th>
+                            <th style="width:110px;">المجال</th>
+                            <th style="text-align:right;">استراتيجيات التدريس والتعلم المرتبطة</th>
+                            <th style="text-align:right;">استراتيجيات وأساليب التقييم المرتبطة</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in cilo_strategy_matrix_rows %}
+                        <tr>
+                            <td style="text-align:center;"><span class="aq-lx-code">{{ row.cilo.learning_outcome_code }}</span></td>
+                            <td style="text-align:center;"><span class="aq-lx-pill aq-lx-pill-slate">{{ row.cilo.domain_meta.short_ar }}</span></td>
+                            <td>
+                                {% if row.ts_names %}
+                                <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                                    {% for name in row.ts_names %}<span class="aq-lx-pill aq-lx-pill-navy" dir="ltr">{{ name }}</span>{% endfor %}
+                                </div>
+                                {% else %}<span style="color:#94a3b8;">—</span>{% endif %}
+                            </td>
+                            <td>
+                                {% if row.as_names %}
+                                <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                                    {% for name in row.as_names %}<span class="aq-lx-pill aq-lx-pill-emerald" dir="ltr">{{ name }}</span>{% endfor %}
+                                </div>
+                                {% else %}<span style="color:#94a3b8;">—</span>{% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        {% else %}
+        <div class="aq-lx-empty">أضف مخرجات التعلم أولاً لإظهار مصفوفة الاستراتيجيات.</div>
+        {% endif %}
+    </div>
+</section>

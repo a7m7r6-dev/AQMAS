@@ -1,0 +1,2166 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}توصيف مقرر — {{ course.arabic_name|default:course.english_name }} ({{ course.course_code }}){% endblock %}
+
+{% block extra_head %}
+<style>
+/* ==========================================================================
+   مساحة عمل توصيف المقرر — تصميم تنفيذي فاخر وسلس (Scoped .aq-lx-*)
+   مطابق لتصميم صفحة إنشاء توصيف مقرر جديد دون تعديل aqmas_portal.css
+   ========================================================================== */
+
+.aq-lx-ws {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding-bottom: 28px;
+}
+
+.aq-lx-ws [hidden] {
+    display: none !important;
+}
+
+/* 1. الترويسة الملكية التنفيذية */
+.aq-lx-hero {
+    position: relative;
+    border-radius: 18px;
+    background:
+        radial-gradient(560px 220px at 6% 0%, rgba(196, 148, 58, 0.18), transparent 62%),
+        radial-gradient(480px 240px at 94% 100%, rgba(56, 128, 198, 0.22), transparent 65%),
+        linear-gradient(135deg, #071422 0%, #0e253e 54%, #15395f 100%);
+    color: #ffffff;
+    padding: 20px 26px 18px;
+    box-shadow: 0 18px 42px rgba(8, 21, 36, 0.16);
+    margin-bottom: 14px;
+    overflow: hidden;
+}
+
+.aq-lx-hero::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent 0%, rgba(196, 148, 58, 0.85) 35%, rgba(235, 206, 138, 0.95) 55%, rgba(196, 148, 58, 0.55) 75%, transparent 100%);
+}
+
+.aq-lx-hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    flex-wrap: wrap;
+}
+
+.aq-lx-hero-main {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+    flex: 1;
+}
+
+.aq-lx-code-monogram {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 84px;
+    padding: 12px 14px;
+    border-radius: 13px;
+    background: linear-gradient(145deg, rgba(230, 198, 126, 0.16) 0%, rgba(255, 255, 255, 0.06) 100%);
+    border: 1px solid rgba(230, 198, 126, 0.38);
+    color: #f4dca1;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    flex-shrink: 0;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+.aq-lx-hero-identity {
+    min-width: 0;
+    flex: 1;
+}
+
+.aq-lx-title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.aq-lx-hero h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 800;
+    color: #ffffff;
+    line-height: 1.3;
+}
+
+.aq-lx-hero-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #f1f5f9;
+}
+
+.aq-lx-hero-pill.is-approved {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(110, 231, 183, 0.45);
+    color: #a7f3d0;
+}
+
+.aq-lx-hero-pill.is-returned {
+    background: rgba(244, 63, 94, 0.20);
+    border-color: rgba(253, 164, 175, 0.45);
+    color: #fecdd3;
+}
+
+.aq-lx-hero-pill.is-draft {
+    background: rgba(245, 158, 11, 0.18);
+    border-color: rgba(252, 211, 77, 0.42);
+    color: #fde68a;
+}
+
+.aq-lx-hero-en {
+    margin: 3px 0 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: rgba(226, 232, 240, 0.76);
+}
+
+.aq-lx-meta-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 15px;
+    padding: 9px 14px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.065);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+.aq-lx-meta-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 8px;
+    background: rgba(8, 21, 36, 0.28);
+    font-size: 12px;
+    color: rgba(241, 245, 249, 0.90);
+}
+
+.aq-lx-meta-key {
+    color: rgba(230, 198, 126, 0.85);
+    font-weight: 700;
+    font-size: 11px;
+}
+
+.aq-lx-meta-chip strong {
+    color: #ffffff;
+    font-weight: 700;
+}
+
+.aq-lx-hero-side {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+}
+
+/* البطاقة الواحدة الموحّدة للهوية والبيانات (التبويب 1) */
+.aq-lx-id-band {
+    padding: 18px 24px 20px;
+}
+
+.aq-lx-id-band.is-official {
+    background: linear-gradient(180deg, #eff3f8 0%, #e9eef5 100%);
+    border-bottom: 1px solid #d5dfe9;
+}
+
+.aq-lx-id-band.is-spec {
+    background: #ffffff;
+    border-bottom: 1.5px solid #cbd5e1;
+}
+
+.aq-lx-id-band.is-prose {
+    background: #fbfcfe;
+}
+
+.aq-lx-band-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+
+.aq-lx-band-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+}
+
+.aq-lx-id-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px 22px;
+}
+
+.aq-lx-id-cell {
+    min-width: 0;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.aq-lx-id-cell.is-span-2 {
+    grid-column: span 2;
+}
+
+.aq-lx-id-cell.is-span-4 {
+    grid-column: 1 / -1;
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.aq-lx-id-spec-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.aq-lx-id-label {
+    font-family: var(--aq-font-body);
+    font-size: 12px;
+    font-weight: 700;
+    color: #64748b;
+    margin-bottom: 4px;
+}
+
+.aq-lx-id-val {
+    font-family: var(--aq-font-body);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--aq-navy-900);
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+.aq-lx-id-sub {
+    font-size: 12px;
+    font-weight: 600;
+    color: #475569;
+    margin-top: 2px;
+}
+
+@media (max-width: 1024px) {
+    .aq-lx-id-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .aq-lx-id-spec-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 680px) {
+    .aq-lx-hero-main {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .aq-lx-id-grid,
+    .aq-lx-id-spec-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .aq-lx-id-cell.is-span-2 {
+        grid-column: span 1;
+    }
+}
+
+.aq-lx-readiness {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(8px);
+    font-size: 12.5px;
+    font-weight: 700;
+    color: rgba(241, 245, 249, 0.88);
+}
+
+.aq-lx-readiness-val {
+    font-weight: 800;
+    color: #fde68a;
+}
+
+.aq-lx-readiness-val.is-complete {
+    color: #6ee7b7;
+}
+
+.aq-lx-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 15px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #f8fafc;
+    font-size: 12.5px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.aq-lx-back-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(230, 198, 126, 0.55);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.aq-lx-hero-alert {
+    margin-top: 12px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: rgba(244, 63, 94, 0.16);
+    border: 1px solid rgba(253, 164, 175, 0.40);
+    color: #ffe4e6;
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
+/* 2. شريط التبويبات الأربعة الفاخر */
+.aq-lx-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 14px;
+    padding: 6px;
+    box-shadow: 0 10px 26px rgba(12, 31, 51, 0.05);
+    margin-bottom: 18px;
+}
+
+.aq-lx-tab {
+    flex: 1 1 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-family: var(--aq-font-display);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #475569;
+    text-decoration: none;
+    transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+    white-space: nowrap;
+}
+
+.aq-lx-tab:hover:not(.is-active) {
+    background: #f1f5f9;
+    color: var(--aq-navy-900);
+}
+
+.aq-lx-tab.is-active {
+    background: linear-gradient(135deg, #0b223a 0%, #163d66 100%);
+    color: #ffffff;
+    box-shadow: 0 8px 18px rgba(11, 34, 58, 0.22);
+}
+
+.aq-lx-tab-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 21px;
+    height: 21px;
+    border-radius: 6px;
+    background: #eef2f6;
+    color: #475569;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.aq-lx-tab.is-active .aq-lx-tab-num {
+    background: rgba(230, 198, 126, 0.22);
+    color: #f3dba0;
+}
+
+.aq-lx-tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: #e8eff7;
+    color: var(--aq-navy-800);
+    font-size: 11px;
+    font-weight: 800;
+}
+
+.aq-lx-tab.is-active .aq-lx-tab-count {
+    background: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+}
+
+/* حركة ظهور سلسة لمحتوى التبويب */
+@keyframes aqLxFadeUp {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.aq-lx-tabpanel {
+    animation: aqLxFadeUp 0.30s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 3. البطاقات التنفيذية المشتركة داخل التبويبات */
+.aq-lx-card {
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.075);
+    border-radius: 16px;
+    box-shadow: 0 12px 32px rgba(12, 31, 51, 0.05);
+    margin-bottom: 18px;
+    overflow: hidden;
+}
+
+.aq-lx-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 18px 24px 15px;
+    border-bottom: 1px solid #eef2f6;
+}
+
+.aq-lx-head-title {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+}
+
+.aq-lx-sec-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #fbf4e2 0%, #f3e4bd 100%);
+    color: #8f6820;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11.5px;
+    font-weight: 800;
+    flex-shrink: 0;
+}
+
+.aq-lx-card-head h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+    line-height: 1.35;
+}
+
+.aq-lx-card-sub {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: #64748b;
+}
+
+.aq-lx-card-body {
+    padding: 20px 24px 22px;
+}
+
+.aq-lx-card-body.is-flush {
+    padding: 0;
+}
+
+.aq-lx-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* 4. شارات الرمز والساعات وحقول التوصيف */
+.aq-lx-ro-code {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 7px;
+    background: var(--aq-navy-900);
+    color: #f3dba0;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    margin-bottom: 8px;
+}
+
+.aq-lx-hour-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.65);
+    color: #334155;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.aq-lx-kv-item {
+    background: #f8fafc;
+    border: 1px solid #eef2f6;
+    border-radius: 12px;
+    padding: 13px 15px;
+}
+
+.aq-lx-kv-label {
+    font-family: var(--aq-font-body);
+    font-size: 12px;
+    font-weight: 700;
+    color: #64748b;
+    margin-bottom: 4px;
+}
+
+.aq-lx-kv-val {
+    font-family: var(--aq-font-body);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--aq-navy-900);
+    line-height: 1.5;
+    word-break: break-word;
+}
+
+/* 5. الشارات والأزرار والحقول */
+.aq-lx-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.aq-lx-pill-navy {
+    background: #eef3f9;
+    color: var(--aq-navy-800);
+}
+
+.aq-lx-pill-slate {
+    background: rgba(15, 39, 68, 0.08);
+    color: #334155;
+}
+
+.aq-lx-pill-emerald {
+    background: #ecfdf5;
+    color: #046c4e;
+    border: 1px solid #bbf7d0;
+}
+
+.aq-lx-pill-amber {
+    background: #fffbeb;
+    color: #92400e;
+    border: 1px solid #fde68a;
+}
+
+.aq-lx-pill-rose {
+    background: #fff1f2;
+    color: #9f1239;
+    border: 1px solid #fecdd3;
+}
+
+.aq-lx-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    font-family: var(--aq-font-display);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.aq-lx-btn-xs {
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 11.5px;
+    border-radius: 8px;
+}
+
+.aq-lx-btn-primary {
+    background: linear-gradient(135deg, #0b223a 0%, #163d66 100%);
+    color: #ffffff;
+    box-shadow: 0 6px 16px rgba(11, 34, 58, 0.18);
+}
+
+.aq-lx-btn-primary:hover {
+    background: linear-gradient(135deg, #0e2c4a 0%, #1d4e80 100%);
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 10px 20px rgba(11, 34, 58, 0.24);
+}
+
+.aq-lx-btn-success {
+    background: linear-gradient(135deg, #047857 0%, #059669 100%);
+    color: #ffffff;
+    box-shadow: 0 6px 16px rgba(4, 120, 87, 0.20);
+}
+
+.aq-lx-btn-success:hover {
+    background: linear-gradient(135deg, #065f46 0%, #047857 100%);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+.aq-lx-btn-outline {
+    background: #ffffff;
+    border-color: #d5dfe9;
+    color: #334155;
+}
+
+.aq-lx-btn-outline:hover {
+    background: #f8fafc;
+    border-color: #aebdce;
+    color: var(--aq-navy-900);
+}
+
+.aq-lx-btn-soft {
+    background: #eef3f9;
+    color: var(--aq-navy-800);
+}
+
+.aq-lx-btn-soft:hover {
+    background: #dfe9f4;
+    color: var(--aq-navy-900);
+}
+
+.aq-lx-btn-danger {
+    background: #fff1f2;
+    border-color: #fecdd3;
+    color: #9f1239;
+}
+
+.aq-lx-btn-danger:hover {
+    background: #ffe4e6;
+    border-color: #fda4af;
+    color: #881337;
+}
+
+/* الحقول واللوحات القابلة للطي */
+.aq-lx-drawer {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 13px;
+    padding: 16px 18px;
+    margin-bottom: 16px;
+}
+
+.aq-lx-drawer-head {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--aq-navy-800);
+    margin-bottom: 12px;
+}
+
+.aq-lx-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.aq-lx-field label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #334155;
+}
+
+.aq-lx-input,
+.aq-lx-select,
+.aq-lx-textarea {
+    width: 100%;
+    font-family: var(--aq-font-body);
+    font-size: 13.5px;
+    color: var(--aq-ink);
+    background: #ffffff;
+    border: 1px solid #d7e0ea;
+    border-radius: 10px;
+    padding: 8px 12px;
+    min-height: 40px;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.aq-lx-textarea {
+    min-height: 84px;
+    resize: vertical;
+    line-height: 1.65;
+}
+
+.aq-lx-input:focus,
+.aq-lx-select:focus,
+.aq-lx-textarea:focus {
+    outline: none;
+    border-color: var(--aq-navy-700);
+    box-shadow: 0 0 0 3px rgba(29, 70, 115, 0.10);
+}
+
+.aq-lx-input.aq-lx-input-locked,
+.aq-lx-input.aq-lx-input-locked:focus {
+    background: #ffffff;
+    border-color: #d7e0ea;
+    color: var(--aq-ink);
+    box-shadow: inset 0 2px 10px rgba(244, 114, 182, 0.20);
+    pointer-events: none;
+    user-select: none;
+    cursor: default;
+}
+
+.aq-lx-input.aq-lx-input-level,
+.aq-lx-input.aq-lx-input-level:focus {
+    border-radius: 7px;
+    border-width: 1.5px;
+    border-style: solid;
+    font-family: Consolas, var(--aq-font-display), sans-serif;
+    font-size: 13.5px;
+    font-weight: 800;
+    text-align: center;
+    box-shadow: none;
+    background: var(--aq-surface-alt);
+    border-color: var(--aq-border-strong);
+    color: #94a3b8;
+}
+
+.aq-lx-input.aq-lx-input-level[data-level="I"],
+.aq-lx-input.aq-lx-input-level[data-level="I"]:focus {
+    background: var(--aq-sky-100);
+    border-color: #60a5fa;
+    color: var(--aq-sky-700);
+}
+
+.aq-lx-input.aq-lx-input-level[data-level="P"],
+.aq-lx-input.aq-lx-input-level[data-level="P"]:focus,
+.aq-lx-input.aq-lx-input-level[data-level="M"],
+.aq-lx-input.aq-lx-input-level[data-level="M"]:focus {
+    background: var(--aq-gold-100);
+    border-color: #d4a442;
+    color: #8f6820;
+}
+
+.aq-lx-input.aq-lx-input-level[data-level="M/A"],
+.aq-lx-input.aq-lx-input-level[data-level="M/A"]:focus,
+.aq-lx-input.aq-lx-input-level[data-level="A"],
+.aq-lx-input.aq-lx-input-level[data-level="A"]:focus {
+    background: var(--aq-emerald-100);
+    border-color: var(--aq-emerald-600);
+    color: var(--aq-emerald-700);
+    font-size: 12.5px;
+}
+
+.aq-lx-check-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 8px;
+    background: #ffffff;
+    border: 1px solid #dde5ef;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--aq-navy-900);
+    cursor: pointer;
+    transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.aq-lx-check-pill:hover {
+    border-color: var(--aq-navy-700);
+    background: #f0f5fb;
+}
+
+/* 6. الجداول والمصفوفات التحريرية */
+.aq-lx-table-wrap {
+    overflow-x: auto;
+    width: 100%;
+}
+
+.aq-lx-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.aq-lx-table thead th {
+    background: #f4f7fb;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 12px 12px;
+    border-bottom: 1px solid #e2e8f0;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.aq-lx-table-wrap.aq-outcomes-wrap {
+    overflow-x: auto;
+    border: 1px solid #94a3b8;
+    border-radius: var(--aq-radius-md);
+    background: #ffffff;
+}
+
+.aq-lx-table.aq-outcomes-table {
+    border: none;
+}
+
+.aq-lx-table.aq-outcomes-table thead th {
+    background: #000000;
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-top: none;
+    border-bottom: 1px solid #000000;
+}
+
+.aq-lx-table.aq-outcomes-table thead th:first-child {
+    border-right: none;
+}
+
+.aq-lx-table.aq-outcomes-table thead th:last-child {
+    border-left: none;
+}
+
+.aq-lx-table.aq-outcomes-table tbody td {
+    border: 1px solid #cbd5e1;
+}
+
+.aq-lx-table.aq-outcomes-table tbody td:first-child {
+    border-right: none;
+}
+
+.aq-lx-table.aq-outcomes-table tbody td:last-child {
+    border-left: none;
+}
+
+.aq-lx-table.aq-outcomes-table tbody tr:last-child td {
+    border-bottom: 1px solid #cbd5e1;
+}
+
+.aq-lx-table.aq-outcomes-table tbody:last-child tr:last-child td {
+    border-bottom: none;
+}
+
+.aq-lx-table.aq-outcomes-table tfoot td {
+    border: 1px solid #cbd5e1;
+    border-bottom: none;
+}
+
+.aq-lx-table.aq-outcomes-table tfoot td:first-child {
+    border-right: none;
+}
+
+.aq-lx-table.aq-outcomes-table tfoot td:last-child {
+    border-left: none;
+}
+
+#aq-cilo-content-matrix thead th {
+    padding: 12px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-top: none;
+    border-bottom: 1px solid #000000;
+}
+
+#aq-cilo-content-matrix thead th.aq-cm-text-col {
+    text-align: right;
+    padding-inline: 18px 14px;
+    min-width: 260px;
+    border-right: none;
+    border-left: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+#aq-cilo-content-matrix thead th:last-child {
+    border-left: none;
+}
+
+#aq-cilo-content-matrix tbody td {
+    padding: 10px 8px;
+    border: 1px solid #cbd5e1;
+    text-align: center;
+}
+
+#aq-cilo-content-matrix tbody td.aq-cm-text-col {
+    text-align: left;
+    padding-inline: 14px 18px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #1e293b;
+    line-height: 1.55;
+    min-width: 260px;
+    border: 1px solid #cbd5e1;
+    border-right: none;
+}
+
+#aq-cilo-content-matrix tbody td:last-child {
+    border-left: none;
+}
+
+#aq-cilo-content-matrix tbody tr.aq-lx-group-row td {
+    padding: 10px 18px;
+    text-align: right;
+    font-size: 12.5px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+    background: linear-gradient(90deg, #f3f7fb 0%, #eaf0f7 100%);
+    border: 1px solid #94a3b8;
+    border-right: none;
+    border-left: none;
+}
+
+#aq-cilo-content-matrix tbody tr:not(.aq-lx-group-row):hover td {
+    background: #f5f8fc;
+}
+
+.aq-lx-table tbody td {
+    padding: 12px 12px;
+    border-bottom: 1px solid #f1f5f9;
+    color: #1e293b;
+    vertical-align: middle;
+}
+
+.aq-lx-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.aq-lx-table tbody tr:hover td {
+    background: #fafcff;
+}
+
+.aq-lx-table tbody tr.aq-lx-group-row td {
+    background: linear-gradient(90deg, #f3f7fb 0%, #eaf0f7 100%);
+    color: var(--aq-navy-900);
+    font-size: 12.5px;
+    font-weight: 800;
+    padding: 9px 16px;
+    text-align: right;
+    border-bottom: 1px solid #dde5ef;
+}
+
+.aq-lx-table tfoot td {
+    background: #f4f7fb;
+    border-top: 1px solid #dce5ef;
+    padding: 12px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+}
+
+.aq-lx-code {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 7px;
+    background: #eef3f9;
+    color: var(--aq-navy-900);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11.5px;
+    font-weight: 800;
+}
+
+.aq-lx-order-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: #f1f5f9;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+/* أزرار المصفوفات */
+.aq-lx-ws .aq-check-cell-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 900;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.aq-lx-ws .aq-check-cell-btn:hover {
+    border-color: var(--aq-navy-700);
+    background: #eef3f9;
+    transform: scale(1.06);
+}
+
+.aq-lx-ws .aq-check-cell-btn.is-checked {
+    background: linear-gradient(135deg, #047857 0%, #10b981 100%);
+    border-color: #059669;
+    color: #ffffff;
+    box-shadow: 0 4px 10px rgba(5, 150, 105, 0.24);
+}
+
+.aq-lx-pilo-locked {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #047857 0%, #10b981 100%);
+    border: 1px solid #059669;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 900;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: not-allowed;
+    user-select: none;
+    box-shadow: 0 4px 10px rgba(5, 150, 105, 0.20);
+}
+
+/* شرائح الاستراتيجيات */
+.aq-lx-ws .aq-chip-toggle,
+.aq-lx-ws .aq-chip-toggle:not(.is-checked) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid #d5dfe9;
+    background: #ffffff;
+    color: #475569;
+    font-family: var(--aq-font-body);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.aq-lx-ws .aq-chip-toggle:not(.is-checked):hover {
+    border-color: var(--aq-navy-700);
+    color: var(--aq-navy-900);
+    background: #ffffff;
+}
+
+.aq-lx-ws .aq-chip-toggle.is-checked {
+    background: linear-gradient(135deg, #0b223a 0%, #18426e 100%);
+    border-color: #0b223a;
+    color: #ffffff;
+    box-shadow: 0 5px 12px rgba(11, 34, 58, 0.18);
+}
+
+.aq-lx-ws .aq-chip-toggle.is-checked .js-chip-icon {
+    color: #f3dba0;
+    font-weight: 900;
+}
+
+/* شريط تغطية المجالات الأربعة */
+.aq-lx-domain-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    padding: 16px 24px;
+    background: #fafcfe;
+}
+
+.aq-lx-domain-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 11px 15px;
+    border-radius: 11px;
+    border: 1px solid #94a3b8;
+    background: #f1f5f9;
+}
+
+.aq-lx-domain-label {
+    font-weight: 800;
+    font-size: 13px;
+    color: #334155;
+}
+
+.aq-lx-domain-pill.is-ok,
+.aq-lx-domain-pill.is-missing {
+    border-color: #94a3b8;
+    background: #f1f5f9;
+}
+
+/* قوائم البطاقات الصفّية (السياسات، المراجع، الاستراتيجيات) */
+.aq-lx-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.aq-lx-row-card {
+    background: #f8fafc;
+    border: 1px solid #eef2f6;
+    border-radius: 12px;
+    padding: 15px 18px;
+    transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.aq-lx-row-card:hover {
+    background: #ffffff;
+    border-color: #d5dfe9;
+}
+
+.aq-lx-empty {
+    text-align: center;
+    padding: 34px 20px;
+    color: #64748b;
+    font-size: 13.5px;
+    font-weight: 600;
+    background: #fafcfe;
+    border-radius: 12px;
+    border: 1px solid #eef2f6;
+}
+
+/* بطاقات التوقيعات (التبويب 1) */
+.aq-lx-sig-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.aq-lx-sig-card {
+    background: #f8fafc;
+    border: 1px solid #e8eef5;
+    border-top: 3px solid #1d4673;
+    border-radius: 12px;
+    padding: 15px 16px;
+}
+
+.aq-lx-sig-card.is-gold {
+    border-top-color: #c4943a;
+}
+
+.aq-lx-sig-card.is-emerald {
+    border-top-color: #059669;
+}
+
+.aq-lx-sig-role {
+    font-family: var(--aq-font-body);
+    font-size: 12px;
+    font-weight: 700;
+    color: #64748b;
+    margin-bottom: 6px;
+}
+
+.aq-lx-sig-name {
+    font-family: var(--aq-font-body);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--aq-navy-900);
+    line-height: 1.5;
+}
+
+/* المواضيع الفرعية المدمجة داخل جدول المواضيع */
+.aq-lx-subtopic-item {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 12.5px;
+    padding: 3px 0;
+    color: #334155;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.aq-lx-subtopic-item:last-of-type {
+    border-bottom: none;
+}
+
+.aq-lx-subtopic-del {
+    border: none;
+    background: transparent;
+    color: #be123c;
+    cursor: pointer;
+    font-size: 11px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    flex-shrink: 0;
+}
+
+.aq-lx-subtopic-del:hover {
+    background: #ffe4e6;
+}
+
+/* التبويب 4: شارات الجاهزية وبطاقات التصدير */
+.aq-lx-status-banner {
+    border-radius: 15px;
+    padding: 16px 22px;
+    margin-bottom: 18px;
+    border: 1px solid transparent;
+}
+
+.aq-lx-status-banner.is-valid {
+    background: linear-gradient(135deg, #ecfdf5 0%, #f0fdf9 100%);
+    border-color: #a7f3d0;
+}
+
+.aq-lx-status-banner.is-pending {
+    background: linear-gradient(135deg, #fffbeb 0%, #fef9e7 100%);
+    border-color: #fde68a;
+}
+
+.aq-lx-export-group-label {
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--aq-navy-700);
+    margin: 0 0 10px;
+}
+
+.aq-lx-export-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.aq-lx-export-tile {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 16px 17px;
+    border-radius: 14px;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    border: 1px solid #dde5ef;
+    text-decoration: none;
+    color: var(--aq-navy-900);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.aq-lx-export-tile:hover {
+    transform: translateY(-2px);
+    border-color: #1d4673;
+    box-shadow: 0 12px 26px rgba(12, 31, 51, 0.10);
+    background: #ffffff;
+}
+
+.aq-lx-export-tile.is-pdf:hover {
+    border-color: #c4943a;
+}
+
+.aq-lx-export-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.aq-lx-export-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: #eef3f9;
+    color: var(--aq-navy-800);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.aq-lx-export-tile.is-pdf .aq-lx-export-icon {
+    background: #fbf4e2;
+    color: #8f6820;
+}
+
+.aq-lx-export-title {
+    display: block;
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+    margin-bottom: 2px;
+}
+
+.aq-lx-export-sub {
+    display: block;
+    font-size: 12px;
+    color: #64748b;
+    font-weight: 500;
+}
+
+.aq-lx-drawer-row td {
+    background: #f8fafc !important;
+    padding: 14px 18px !important;
+}
+
+/* استجابة الشاشات */
+@media (max-width: 1080px) {
+    .aq-lx-export-grid,
+    .aq-lx-sig-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 780px) {
+    .aq-lx-domain-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .aq-lx-hero {
+        padding: 18px;
+    }
+    .aq-lx-card-head,
+    .aq-lx-card-body {
+        padding-inline: 16px;
+    }
+    .aq-lx-tab {
+        flex: 1 1 45%;
+    }
+}
+
+@media (max-width: 540px) {
+    .aq-lx-domain-strip,
+    .aq-lx-export-grid,
+    .aq-lx-sig-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+/* تنظيم مصفوفة مواءمة المخرجات مع استراتيجيات التدريس والتقييم */
+.aq-sm-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.aq-sm-card {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-right: 4px solid #0b223a;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 3px 12px rgba(12, 31, 51, 0.045);
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.aq-sm-card:hover {
+    border-color: #94a3b8;
+    border-right-color: #163d66;
+    box-shadow: 0 8px 22px rgba(12, 31, 51, 0.08);
+}
+
+.aq-sm-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: #f1f5f9;
+    border-bottom: 1px solid #cbd5e1;
+}
+
+.aq-sm-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.aq-sm-badges .aq-lx-code,
+.aq-sm-ro-table .aq-lx-code {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    min-width: 36px;
+    height: 32px;
+    padding: 0 9px;
+    justify-content: center;
+    box-shadow: 0 3px 12px rgba(12, 31, 51, 0.045);
+}
+
+.aq-sm-text {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+    color: var(--aq-navy-900);
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.55;
+}
+
+.aq-sm-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.aq-sm-col {
+    padding: 14px 18px 16px;
+    min-width: 0;
+}
+
+.aq-sm-col + .aq-sm-col {
+    border-right: 1px solid #e2e8f0;
+}
+
+.aq-sm-col-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 800;
+    color: #1e293b;
+    margin-bottom: 11px;
+}
+
+.aq-sm-col-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: #0b223a;
+    flex-shrink: 0;
+}
+
+.aq-sm-col-dot.is-assess {
+    background: #059669;
+}
+
+.aq-sm-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.aq-sm-divider {
+    height: 1px;
+    margin: 16px 0;
+    background: linear-gradient(90deg, transparent 0%, #94a3b8 14%, #94a3b8 86%, transparent 100%);
+}
+
+.aq-sm-ro-table tbody tr:not(:last-child) td {
+    border-bottom: 1.5px solid #94a3b8;
+}
+
+/* تقويم اختيار أسابيع التقييم (1 – 16) */
+.aq-wk-cal {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 3px 12px rgba(12, 31, 51, 0.04);
+}
+
+.aq-wk-cal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    background: #f1f5f9;
+    border-bottom: 1px solid #cbd5e1;
+}
+
+.aq-wk-cal-title {
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+}
+
+.aq-wk-cal-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.aq-wk-cal-summary {
+    font-size: 12px;
+    font-weight: 700;
+    color: #475569;
+    background: #ffffff;
+    border: 1px solid #d5dfe9;
+    border-radius: 999px;
+    padding: 3px 10px;
+}
+
+.aq-wk-cal-summary.has-items {
+    color: var(--aq-navy-900);
+    border-color: #94a3b8;
+}
+
+.aq-wk-cal-grid {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 8px;
+    padding: 12px 14px;
+}
+
+.aq-wk-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 58px;
+    padding: 8px 6px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1.5px solid #d5dfe9;
+    cursor: pointer;
+    user-select: none;
+    transition: border-color 0.14s ease, background 0.14s ease, transform 0.12s ease, box-shadow 0.14s ease;
+}
+
+.aq-wk-tile input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.aq-wk-tile:hover {
+    border-color: var(--aq-navy-700);
+    background: #f0f5fb;
+    transform: translateY(-1px);
+}
+
+.aq-wk-num {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+    line-height: 1.1;
+}
+
+.aq-wk-lbl {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #64748b;
+    white-space: nowrap;
+}
+
+.aq-wk-check {
+    position: absolute;
+    top: 4px;
+    left: 6px;
+    font-size: 11px;
+    font-weight: 900;
+    color: #f3dba0;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+}
+
+.aq-wk-tile.is-selected,
+.aq-wk-tile:has(input:checked) {
+    background: linear-gradient(135deg, #0b223a 0%, #18426e 100%);
+    border-color: #0b223a;
+    box-shadow: 0 5px 12px rgba(11, 34, 58, 0.20);
+}
+
+.aq-wk-tile.is-selected .aq-wk-num,
+.aq-wk-tile:has(input:checked) .aq-wk-num {
+    color: #ffffff;
+}
+
+.aq-wk-tile.is-selected .aq-wk-lbl,
+.aq-wk-tile:has(input:checked) .aq-wk-lbl {
+    color: #f3dba0;
+}
+
+.aq-wk-tile.is-selected .aq-wk-check,
+.aq-wk-tile:has(input:checked) .aq-wk-check {
+    opacity: 1;
+}
+
+@media (max-width: 820px) {
+    .aq-wk-cal-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 420px) {
+    .aq-wk-cal-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.aq-assess-suggest-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+@media (max-width: 820px) {
+    .aq-sm-head {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .aq-sm-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .aq-sm-col + .aq-sm-col {
+        border-right: none;
+        border-top: 1px solid #e2e8f0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .aq-lx-tabpanel,
+    .aq-lx-btn,
+    .aq-lx-tab,
+    .aq-lx-export-tile,
+    .aq-lx-ws .aq-check-cell-btn,
+    .aq-lx-ws .aq-chip-toggle {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="aq-lx-ws">
+    <!-- الترويسة الملكية التنفيذية لمساحة عمل المقرر -->
+    <header class="aq-lx-hero">
+        <div class="aq-lx-hero-top">
+            <div class="aq-lx-hero-main">
+                <div class="aq-lx-code-monogram" dir="ltr">{{ course.course_code }}</div>
+                <div class="aq-lx-hero-identity">
+                    <div class="aq-lx-title-row">
+                        <h1>{{ course.arabic_name|default:course.english_name }}</h1>
+                        {% if spec.status == 'approved' %}
+                        <span class="aq-lx-hero-pill is-approved">معتمد · v{{ spec.version_number }} ✓</span>
+                        {% elif spec.is_returned %}
+                        <span class="aq-lx-hero-pill is-returned">معاد للتعديل · v{{ spec.version_number }}</span>
+                        {% else %}
+                        <span class="aq-lx-hero-pill is-draft">{{ spec.get_status_display }} · v{{ spec.version_number }}</span>
+                        {% endif %}
+                        {% if not can_edit %}
+                        <span class="aq-lx-hero-pill">للقراءة فقط</span>
+                        {% endif %}
+                    </div>
+                    {% if course.english_name and course.arabic_name %}
+                    <div class="aq-lx-hero-en" dir="ltr" style="text-align:right;">{{ course.english_name }}</div>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="aq-lx-hero-side">
+                <div class="aq-lx-readiness">
+                    <span>الجودة:</span>
+                    {% if is_spec_valid %}
+                    <span class="aq-lx-readiness-val is-complete">مكتمل 100% ✓</span>
+                    {% else %}
+                    <span class="aq-lx-readiness-val">{{ validation_errors|length }} ملاحظات</span>
+                    {% endif %}
+                </div>
+                <a href="{% url 'course_specs:dashboard' %}" class="aq-lx-back-btn">&rarr; سجل التوصيفات</a>
+            </div>
+        </div>
+
+        <div class="aq-lx-meta-strip">
+            {% if univ %}
+            <span class="aq-lx-meta-chip"><span class="aq-lx-meta-key">الجامعة</span><strong>{{ univ.arabic_name }}</strong></span>
+            {% endif %}
+            {% if faculty %}
+            <span class="aq-lx-meta-chip"><span class="aq-lx-meta-key">الكلية</span><strong>{{ faculty.arabic_name }}</strong></span>
+            {% endif %}
+            {% if dept %}
+            <span class="aq-lx-meta-chip"><span class="aq-lx-meta-key">القسم</span><strong>{{ dept.arabic_name }}</strong></span>
+            {% endif %}
+            {% if program %}
+            <span class="aq-lx-meta-chip"><span class="aq-lx-meta-key">البرنامج</span><strong>{{ program.program_name }}</strong></span>
+            {% endif %}
+            <span class="aq-lx-meta-chip"><span class="aq-lx-meta-key">المستوى</span><strong>م{{ level_num }} · ف{{ sem_num }}</strong></span>
+            <span class="aq-lx-meta-chip"><span class="aq-lx-meta-key">الساعات</span><strong>{{ credit_hours_display }} س.م</strong></span>
+            {% if effective_academic_year %}
+            <span class="aq-lx-meta-chip"><span class="aq-lx-meta-key">العام</span><strong>{{ effective_academic_year }}</strong></span>
+            {% endif %}
+        </div>
+
+        {% if spec.review_notes and spec.is_returned %}
+        <div class="aq-lx-hero-alert">
+            <strong>ملاحظات المراجعة للإصلاح:</strong> {{ spec.review_notes }}
+        </div>
+        {% endif %}
+    </header>
+
+    <!-- التبويبات الأربعة بتصميم فاخر موحّد -->
+    <nav class="aq-lx-tabs" aria-label="أقسام مواصفات المقرر الدراسي">
+        <a href="?tab=identity" class="aq-lx-tab {% if active_tab == 'identity' %}is-active{% endif %}">
+            <span class="aq-lx-tab-num">1</span>
+            <span>الهوية والبيانات والسياسات</span>
+        </a>
+        <a href="?tab=outcomes" class="aq-lx-tab {% if active_tab == 'outcomes' %}is-active{% endif %}">
+            <span class="aq-lx-tab-num">2</span>
+            <span>المخرجات والمواءمات (CILOs)</span>
+            <span class="aq-lx-tab-count">{{ tab_counts.cilos }}</span>
+        </a>
+        <a href="?tab=content" class="aq-lx-tab {% if active_tab == 'content' %}is-active{% endif %}">
+            <span class="aq-lx-tab-num">3</span>
+            <span>المحتوى والتقييم والمراجع</span>
+            <span class="aq-lx-tab-count">{{ tab_counts.content }}</span>
+        </a>
+        <a href="?tab=documents" class="aq-lx-tab {% if active_tab == 'documents' %}is-active{% endif %}">
+            <span class="aq-lx-tab-num">4</span>
+            <span>الوثائق الرسمية والتصدير</span>
+            {% if spec.status == 'approved' %}<span class="aq-lx-tab-count">v{{ spec.version_number }}</span>{% endif %}
+        </a>
+    </nav>
+
+    <div class="aq-lx-tabpanel">
+    {% if active_tab == 'identity' %}
+        {% include "course_specs/portal/_tab_identity.html" %}
+    {% elif active_tab == 'outcomes' %}
+        {% include "course_specs/portal/_tab_outcomes.html" %}
+    {% elif active_tab == 'content' %}
+        {% include "course_specs/portal/_tab_content.html" %}
+    {% else %}
+        {% include "course_specs/portal/_tab_documents.html" %}
+    {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    function getCsrf() {
+        var inp = document.querySelector('input[name="csrfmiddlewaretoken"]');
+        return inp ? inp.value : "";
+    }
+    function showToast(msg, isErr) {
+        var el = document.getElementById("aq-save-toast");
+        if (!el) return;
+        el.textContent = msg;
+        el.style.background = isErr ? "#9f1239" : "";
+        el.classList.add("is-visible");
+        clearTimeout(el._t);
+        el._t = setTimeout(function () { el.classList.remove("is-visible"); }, 1800);
+    }
+    function postJson(url, payload, onOk) {
+        fetch(url, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-CSRFToken": getCsrf(),
+            },
+            body: JSON.stringify(payload),
+        })
+        .then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); })
+        .then(function (res) {
+            if (!res.data || !res.data.ok) {
+                showToast((res.data && res.data.error) || "تعذر الحفظ", true);
+                return;
+            }
+            onOk(res.data);
+            showToast("تم الحفظ ✓", false);
+        })
+        .catch(function () { showToast("خطأ في الاتصال", true); });
+    }
+
+    var cpMatrix = document.getElementById("aq-cilo-pilo-matrix");
+    if (cpMatrix) {
+        var cpUrl = cpMatrix.getAttribute("data-api-url");
+        cpMatrix.querySelectorAll(".js-cilo-pilo-btn").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                var ciloId = btn.getAttribute("data-cilo-id");
+                var piloId = btn.getAttribute("data-pilo-id");
+                postJson(cpUrl, { cilo_id: ciloId, pilo_id: piloId }, function (d) {
+                    cpMatrix.querySelectorAll('.js-cilo-pilo-btn[data-cilo-id="' + ciloId + '"]').forEach(function (other) {
+                        var isSel = d.selected_pilo_id && String(other.getAttribute("data-pilo-id")) === String(d.selected_pilo_id);
+                        if (d.locked) {
+                            var replacement = document.createElement("span");
+                            if (isSel) {
+                                replacement.className = "aq-lx-pilo-locked";
+                                replacement.title = "مرتبط ومقفل — لا يمكن تغييره";
+                                replacement.textContent = "✓";
+                            } else {
+                                replacement.style.color = "#cbd5e1";
+                                replacement.textContent = "—";
+                            }
+                            other.replaceWith(replacement);
+                        } else {
+                            other.classList.toggle("is-checked", Boolean(isSel));
+                            other.textContent = isSel ? "✓" : "";
+                        }
+                    });
+                    var hiddenPilo = document.querySelector('#edit-cilo-' + ciloId + ' [name="pilo_id"]');
+                    if (hiddenPilo) {
+                        hiddenPilo.value = d.selected_pilo_id || "";
+                        hiddenPilo.dispatchEvent(new Event("change"));
+                    }
+                    if (typeof d.linked_pilos_count === "number") {
+                        document.querySelectorAll(".js-linked-pilos-count").forEach(function (el) {
+                            el.textContent = String(d.linked_pilos_count);
+                        });
+                    }
+                });
+            });
+        });
+    }
+
+    var stWrap = document.getElementById("aq-cilo-strategies-wrap");
+    if (stWrap) {
+        var stUrl = stWrap.getAttribute("data-api-url");
+        stWrap.querySelectorAll(".js-cilo-strategy-chip").forEach(function (chip) {
+            chip.addEventListener("click", function () {
+                postJson(stUrl, {
+                    cilo_id: chip.getAttribute("data-cilo-id"),
+                    kind: chip.getAttribute("data-kind"),
+                    strategy_id: chip.getAttribute("data-strategy-id"),
+                }, function (d) {
+                    chip.classList.toggle("is-checked", Boolean(d.checked));
+                    var icon = chip.querySelector(".js-chip-icon");
+                    if (icon) icon.textContent = d.checked ? "✓" : "+";
+                });
+            });
+        });
+    }
+
+    // تعبئة الرمز تلقائياً عند اختيار المجال ومستوى الربط تلقائياً من المقرر
+    var addDomSel = document.getElementById("add-cilo-domain");
+    var addCodeInp = document.getElementById("add-cilo-code");
+    var nextCodesEl = document.getElementById("aq-next-cilo-codes");
+    if (addDomSel && addCodeInp && nextCodesEl) {
+        var nextCodes = JSON.parse(nextCodesEl.textContent || "{}");
+        function syncAddCiloCode() {
+            var dom = (addDomSel.value || "").toUpperCase();
+            addCodeInp.value = nextCodes[dom] || "";
+        }
+        addDomSel.addEventListener("change", syncAddCiloCode);
+        syncAddCiloCode();
+    }
+
+    var addPiloSel = document.getElementById("add-cilo-pilo");
+    var addLinkDisp = document.getElementById("add-cilo-link-display");
+    var addLinkVal = document.getElementById("add-cilo-link-val");
+    var piloLevelsEl = document.getElementById("aq-course-pilo-levels");
+    var defLinkEl = document.getElementById("aq-default-link-type");
+    if (addLinkDisp && addLinkVal && defLinkEl) {
+        var piloLevels = piloLevelsEl ? JSON.parse(piloLevelsEl.textContent || "{}") : {};
+        var defLink = JSON.parse(defLinkEl.textContent || "{}");
+        function syncAddCiloLinkType() {
+            var pid = addPiloSel ? String(addPiloSel.value || "") : "";
+            var info = (pid && piloLevels[pid]) ? piloLevels[pid] : defLink;
+            addLinkDisp.value = (info && info.label) || "";
+            addLinkDisp.setAttribute("data-level", (info && info.label) || "");
+            addLinkVal.value = (info && info.value) || "";
+        }
+        if (addPiloSel) {
+            addPiloSel.addEventListener("change", syncAddCiloLinkType);
+        }
+        syncAddCiloLinkType();
+    }
+
+    // مزامنة نموذج التعديل (تلقائية الرمز ومستوى الربط) بنفس آلية نموذج الإنشاء
+    if (nextCodesEl) {
+        var editNextCodes = JSON.parse(nextCodesEl.textContent || "{}");
+        document.querySelectorAll(".js-edit-cilo-domain").forEach(function (sel) {
+            var cid = sel.getAttribute("data-cilo-id");
+            var codeInp = document.getElementById("edit-cilo-code-" + cid);
+            if (!codeInp) return;
+            var origDom = (sel.getAttribute("data-orig-domain") || "").toUpperCase();
+            var origCode = sel.getAttribute("data-orig-code") || "";
+            sel.addEventListener("change", function () {
+                var dom = (sel.value || "").toUpperCase();
+                if (!dom) {
+                    codeInp.value = "";
+                } else if (dom === origDom) {
+                    codeInp.value = origCode;
+                } else {
+                    codeInp.value = editNextCodes[dom] || "";
+                }
+            });
+        });
+    }
+
+    if (defLinkEl) {
+        var editPiloLevels = piloLevelsEl ? JSON.parse(piloLevelsEl.textContent || "{}") : {};
+        var editDefLink = JSON.parse(defLinkEl.textContent || "{}");
+        document.querySelectorAll(".js-edit-cilo-pilo").forEach(function (sel) {
+            var cid = sel.getAttribute("data-cilo-id");
+            var disp = document.getElementById("edit-cilo-link-display-" + cid);
+            var valInp = document.getElementById("edit-cilo-link-val-" + cid);
+            if (!disp || !valInp) return;
+            sel.addEventListener("change", function () {
+                var pid = String(sel.value || "");
+                var info = (pid && editPiloLevels[pid]) ? editPiloLevels[pid] : editDefLink;
+                disp.value = (info && info.label) || "";
+                disp.setAttribute("data-level", (info && info.label) || "");
+                valInp.value = (info && info.value) || "";
+            });
+        });
+    }
+    // حساب ساعات الموضوع النظري تلقائياً = الأسابيع × (العملي إن وُجد، وإلا النظري)
+    var addTopicWeeks = document.getElementById("add-topic-weeks");
+    var addTopicHours = document.getElementById("add-topic-hours");
+    if (addTopicWeeks && addTopicHours) {
+        var unitHours = parseInt(addTopicHours.getAttribute("data-unit-hours") || "0", 10) || 0;
+        function syncAddTopicHours() {
+            var raw = String(addTopicWeeks.value || "").trim();
+            var w = parseInt(raw, 10);
+            if (raw && !isNaN(w) && w > 0) {
+                addTopicHours.value = String(w * unitHours);
+            } else {
+                addTopicHours.value = "";
+            }
+        }
+        addTopicWeeks.addEventListener("input", syncAddTopicHours);
+        addTopicWeeks.addEventListener("change", syncAddTopicHours);
+        syncAddTopicHours();
+    }
+
+    document.querySelectorAll(".js-edit-topic-weeks").forEach(function (inp) {
+        var tid = inp.getAttribute("data-topic-id");
+        var hrsInp = document.getElementById("edit-topic-hours-" + tid);
+        if (!hrsInp) return;
+        var tUnit = parseInt(hrsInp.getAttribute("data-unit-hours") || "0", 10) || 0;
+        function syncEditTopicHours() {
+            var raw = String(inp.value || "").trim();
+            var w = parseInt(raw, 10);
+            if (raw && !isNaN(w) && w > 0) {
+                hrsInp.value = String(w * tUnit);
+            } else {
+                hrsInp.value = "";
+            }
+        }
+        inp.addEventListener("input", syncEditTopicHours);
+        inp.addEventListener("change", syncEditTopicHours);
+    });
+
+    // حساب ساعات المهمة العملية تلقائياً = ساعات العملي × عدد الأسابيع
+    var addTaskWeeks = document.getElementById("add-task-weeks");
+    var addTaskHours = document.getElementById("add-task-hours");
+    if (addTaskWeeks && addTaskHours) {
+        var taskPracHours = parseInt(addTaskHours.getAttribute("data-practical-hours") || "0", 10) || 0;
+        function syncAddTaskHours() {
+            var raw = String(addTaskWeeks.value || "").trim();
+            var w = parseInt(raw, 10);
+            if (raw && !isNaN(w) && w > 0) {
+                addTaskHours.value = String(w * taskPracHours);
+            } else {
+                addTaskHours.value = "";
+            }
+        }
+        addTaskWeeks.addEventListener("input", syncAddTaskHours);
+        addTaskWeeks.addEventListener("change", syncAddTaskHours);
+        syncAddTaskHours();
+    }
+
+    document.querySelectorAll(".js-edit-task-weeks").forEach(function (inp) {
+        var tid = inp.getAttribute("data-task-id");
+        var hrsInp = document.getElementById("edit-task-hours-" + tid);
+        if (!hrsInp) return;
+        var ptPrac = parseInt(hrsInp.getAttribute("data-practical-hours") || "0", 10) || 0;
+        function syncEditTaskHours() {
+            var raw = String(inp.value || "").trim();
+            var w = parseInt(raw, 10);
+            if (raw && !isNaN(w) && w > 0) {
+                hrsInp.value = String(w * ptPrac);
+            } else {
+                hrsInp.value = "";
+            }
+        }
+        inp.addEventListener("input", syncEditTaskHours);
+        inp.addEventListener("change", syncEditTaskHours);
+    });
+
+    // تقويم اختيار أسابيع التقييم (1 – 16)
+    var addAssessForm = document.getElementById("aq-add-assess-form");
+    var assessWeekCbs = Array.prototype.slice.call(document.querySelectorAll(".js-add-assess-week"));
+    var assessSummary = document.getElementById("add-assess-weeks-summary");
+    var assessClearBtn = document.getElementById("add-assess-weeks-clear");
+    if (assessWeekCbs.length) {
+        function syncAssessWeeks() {
+            var picked = [];
+            assessWeekCbs.forEach(function (cb) {
+                var tile = cb.closest(".aq-wk-tile");
+                if (tile) tile.classList.toggle("is-selected", cb.checked);
+                if (cb.checked) picked.push(parseInt(cb.value, 10));
+            });
+            picked.sort(function (a, b) { return a - b; });
+            if (assessSummary) {
+                if (picked.length) {
+                    assessSummary.textContent = "المختار (" + picked.length + "): الأسبوع " + picked.join("، ");
+                    assessSummary.classList.add("has-items");
+                } else {
+                    assessSummary.textContent = "لم يتم اختيار أسابيع بعد";
+                    assessSummary.classList.remove("has-items");
+                }
+            }
+        }
+        assessWeekCbs.forEach(function (cb) {
+            cb.addEventListener("change", syncAssessWeeks);
+        });
+        if (assessClearBtn) {
+            assessClearBtn.addEventListener("click", function () {
+                assessWeekCbs.forEach(function (cb) { cb.checked = false; });
+                syncAssessWeeks();
+            });
+        }
+        if (addAssessForm) {
+            addAssessForm.addEventListener("submit", function (e) {
+                var anyChecked = assessWeekCbs.some(function (cb) { return cb.checked; });
+                if (!anyChecked) {
+                    e.preventDefault();
+                    showToast("يرجى اختيار أسبوع واحد على الأقل من التقويم.", true);
+                }
+            });
+        }
+        syncAssessWeeks();
+    }
+
+    // تعبئة اسم نشاط التقييم من اختيارات توصيف المقرر (متعدد الاختيار بفاصل & مع بقاء الكتابة الحرة متاحة)
+    var assessNameInp = document.getElementById("add-assess-name");
+    var assessSuggestChips = Array.prototype.slice.call(document.querySelectorAll(".js-assess-suggest-chip"));
+    if (assessNameInp && assessSuggestChips.length) {
+        function parseAssessParts(raw) {
+            return String(raw || "")
+                .split("&")
+                .map(function (s) { return s.trim(); })
+                .filter(Boolean);
+        }
+        function syncAssessSuggestChips() {
+            var parts = parseAssessParts(assessNameInp.value);
+            assessSuggestChips.forEach(function (chip) {
+                var val = String(chip.getAttribute("data-value") || "").trim();
+                chip.classList.toggle("is-checked", parts.indexOf(val) !== -1);
+            });
+        }
+        assessSuggestChips.forEach(function (chip) {
+            chip.addEventListener("click", function () {
+                var val = String(chip.getAttribute("data-value") || "").trim();
+                if (!val) return;
+                var parts = parseAssessParts(assessNameInp.value);
+                var idx = parts.indexOf(val);
+                if (idx !== -1) {
+                    parts.splice(idx, 1);
+                } else {
+                    parts.push(val);
+                }
+                var nextVal = parts.join(" & ");
+                if (nextVal.length > 150) {
+                    showToast("الحد الأقصى لطول اسم النشاط 150 حرفاً.", true);
+                    return;
+                }
+                assessNameInp.value = nextVal;
+                syncAssessSuggestChips();
+                assessNameInp.focus();
+            });
+        });
+        assessNameInp.addEventListener("input", syncAssessSuggestChips);
+        syncAssessSuggestChips();
+    }
+
+    // مزامنة نماذج تعديل أنشطة التقييم (التقويم + الاختيار المتعدد للأسماء)
+    document.querySelectorAll(".js-edit-assess-form").forEach(function (form) {
+        var aid = form.getAttribute("data-assess-id");
+        var wCbs = Array.prototype.slice.call(form.querySelectorAll(".js-edit-assess-week"));
+        var wSum = document.getElementById("edit-assess-weeks-summary-" + aid);
+        var wClear = form.querySelector(".js-edit-assess-weeks-clear");
+        var nameInp = document.getElementById("edit-assess-name-" + aid);
+        var sChips = Array.prototype.slice.call(form.querySelectorAll(".js-edit-assess-suggest-chip"));
+
+        function syncEditWeeks() {
+            var picked = [];
+            wCbs.forEach(function (cb) {
+                var tile = cb.closest(".aq-wk-tile");
+                if (tile) tile.classList.toggle("is-selected", cb.checked);
+                if (cb.checked) picked.push(parseInt(cb.value, 10));
+            });
+            picked.sort(function (a, b) { return a - b; });
+            if (wSum) {
+                if (picked.length) {
+                    wSum.textContent = "المختار (" + picked.length + "): الأسبوع " + picked.join("، ");
+                    wSum.classList.add("has-items");
+                } else {
+                    wSum.textContent = "لم يتم اختيار أسابيع بعد";
+                    wSum.classList.remove("has-items");
+                }
+            }
+        }
+        wCbs.forEach(function (cb) { cb.addEventListener("change", syncEditWeeks); });
+        if (wClear) {
+            wClear.addEventListener("click", function () {
+                wCbs.forEach(function (cb) { cb.checked = false; });
+                syncEditWeeks();
+            });
+        }
+        form.addEventListener("submit", function (e) {
+            if (!wCbs.some(function (cb) { return cb.checked; })) {
+                e.preventDefault();
+                showToast("يرجى اختيار أسبوع واحد على الأقل من التقويم.", true);
+            }
+        });
+        syncEditWeeks();
+
+        if (nameInp && sChips.length) {
+            function parseParts(raw) {
+                return String(raw || "").split("&").map(function (s) { return s.trim(); }).filter(Boolean);
+            }
+            function syncChips() {
+                var parts = parseParts(nameInp.value);
+                sChips.forEach(function (chip) {
+                    var val = String(chip.getAttribute("data-value") || "").trim();
+                    chip.classList.toggle("is-checked", parts.indexOf(val) !== -1);
+                });
+            }
+            sChips.forEach(function (chip) {
+                chip.addEventListener("click", function () {
+                    var val = String(chip.getAttribute("data-value") || "").trim();
+                    if (!val) return;
+                    var parts = parseParts(nameInp.value);
+                    var idx = parts.indexOf(val);
+                    if (idx !== -1) parts.splice(idx, 1);
+                    else parts.push(val);
+                    var nextVal = parts.join(" & ");
+                    if (nextVal.length > 150) {
+                        showToast("الحد الأقصى لطول اسم النشاط 150 حرفاً.", true);
+                        return;
+                    }
+                    nameInp.value = nextVal;
+                    syncChips();
+                    nameInp.focus();
+                });
+            });
+            nameInp.addEventListener("input", syncChips);
+            syncChips();
+        }
+    });
+})();
+</script>
+{% endblock %}

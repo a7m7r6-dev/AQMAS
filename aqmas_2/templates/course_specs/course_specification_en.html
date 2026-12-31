@@ -1,0 +1,846 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Course Specification — {{ course.english_name|default:course.arabic_name }} ({{ course.course_code }})</title>
+    {% include "course_specs/_doc_styles.html" %}
+</head>
+<body dir="ltr">
+    {% include "course_specs/_doc_action_bar.html" %}
+
+    <div class="document-wrapper" dir="ltr">
+        {% if not is_pdf %}
+            {% if is_spec_valid %}
+            <div class="validation-strip is-valid no-print" dir="ltr">
+                <span>✓</span>
+                <span>Course specification validation gates passed 100% — CILOs ({{ cilos|length }}), Theoretical Topics ({{ topics|length }}){% if has_practical_hours %}, Practical Tasks ({{ practical_tasks|length }}){% endif %}, Total Assessments ({{ total_marks }} marks / {{ total_pct }}%).</span>
+            </div>
+            {% else %}
+            <div class="validation-strip is-warn no-print">
+                <span>⚠</span>
+                <div>
+                    <strong>Validation notes ({{ validation_errors|length }}):</strong>
+                    <ul style="margin:3px 16px 0 0; padding:0;">
+                        {% for err in validation_errors %}<li>{{ err }}</li>{% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+        {% endif %}
+
+        {% if mode == 'all' or mode == 'spec' %}
+        <!-- ========================================================================= -->
+        <!-- Official Cover Page (CAQA Format) -->
+        <!-- ========================================================================= -->
+        <section class="cover-page">
+            <div>
+                {% include 'academic_structure/_official_header.html' with doc_banner_title="Course Specification" doc_banner_subtitle=course.english_name|default:course.arabic_name doc_banner_badge=doc_banner_badge %}
+            </div>
+
+            <div>
+                <div class="cover-hierarchy">
+                    {% if faculty %}<div>{{ faculty.english_name|default:faculty.arabic_name }}</div>{% endif %}
+                    {% if dept %}<div>{{ dept.english_name|default:dept.arabic_name }}</div>{% endif %}
+                    {% if program %}<div dir="auto">{{ program.program_name }}</div>{% endif %}
+                </div>
+
+                <div class="cover-doc-type">Course Specification</div>
+                <div class="cover-course-title">{{ course.english_name|default:course.arabic_name }}</div>
+                {% if course.arabic_name and course.english_name %}
+                <div class="cover-course-subtitle" dir="rtl">{{ course.arabic_name }}</div>
+                {% endif %}
+                <div><span class="cover-code-pill">{{ course.course_code }}</span></div>
+                <div class="cover-term">
+                    {% if level_num and sem_num %}Year ( {{ level_num }} ) — Semester ( {{ sem_num }} ){% endif %}
+                </div>
+            </div>
+
+            <div>
+                <div class="cover-meta-grid">
+                    <div class="cover-meta-card">
+                        <div class="cover-meta-label">Prepared by</div>
+                        <div class="cover-meta-value">{{ prepared_by_display }}</div>
+                    </div>
+                    <div class="cover-meta-card">
+                        <div class="cover-meta-label">Reviewed by</div>
+                        <div class="cover-meta-value">{{ reviewed_by_display }}</div>
+                    </div>
+                </div>
+                <div class="cover-year">{% firstof effective_academic_year ssot_active_academic_year "—" %}</div>
+                <div class="muted" style="font-size:10.5px; margin-top:4px;">Version: v{{ spec.version_number }} — Status: {{ status_display_label }}</div>
+            </div>
+        </section>
+
+        <div class="page-break"></div>
+
+        {% include 'academic_structure/_official_header.html' with doc_banner_title=course.english_name|default:course.arabic_name doc_banner_subtitle="Course Specification Document" doc_banner_badge=doc_banner_badge %}
+
+        <!-- 1. Course Identification and General Information -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">1</span>
+                <span>Course Identification and General Information</span>
+            </div>
+            <table class="data-table">
+                <tbody>
+                    <tr>
+                        <td class="row-num">1</td>
+                        <td class="label-col">Course Title:</td>
+                        <td class="bold">{{ course.english_name|default:course.arabic_name }}</td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">2</td>
+                        <td class="label-col">Course Number &amp; Code:</td>
+                        <td><span class="badge-code">{{ course.course_code }}</span></td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">3</td>
+                        <td class="label-col">Credit hours:</td>
+                        <td style="padding:0;">
+                            <table class="ch-subtable">
+                                <thead>
+                                    <tr>
+                                        <th colspan="4">C.H</th>
+                                        <th rowspan="2">Total</th>
+                                    </tr>
+                                    <tr>
+                                        <th>Th.</th>
+                                        <th>Pr.</th>
+                                        <th>Tr.</th>
+                                        <th>Seminar / Tut.</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>{{ course.lecture_hours|default:"0" }}</td>
+                                        <td>{{ course.practical_hours|default:"0" }}</td>
+                                        <td>{% if course.training_hours %}{{ course.training_hours }}{% else %}&nbsp;{% endif %}</td>
+                                        <td>{% if course.tutorial_hours %}{{ course.tutorial_hours }}{% else %}&nbsp;{% endif %}</td>
+                                        <td class="ch-total">{{ credit_hours_display }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">4</td>
+                        <td class="label-col">Study level / semester at which this course is offered:</td>
+                        <td>{% if level_num and sem_num %}Semester {{ sem_num }} - Year {{ level_num }}{% else %}—{% endif %}</td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">5</td>
+                        <td class="label-col">Pre-requisite (if any):</td>
+                        <td>{% if course.pre_request %}{{ course.pre_request.english_name|default:course.pre_request.arabic_name }} (<span class="badge-code">{{ course.pre_request.course_code }}</span>){% else %}None{% endif %}</td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">6</td>
+                        <td class="label-col">Co-requisite (if any):</td>
+                        <td>{% if course.course_request %}{{ course.course_request.english_name|default:course.course_request.arabic_name }} (<span class="badge-code">{{ course.course_request.course_code }}</span>){% else %}&nbsp;{% endif %}</td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">7</td>
+                        <td class="label-col">Program(s) in which the course is offered:</td>
+                        <td>{% if dept %}{{ dept.english_name|default:program.program_name }}{% else %}{{ program.program_name|default:"—" }}{% endif %}</td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">8</td>
+                        <td class="label-col">Language of teaching the course:</td>
+                        <td class="bold">{{ effective_language }}</td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">9</td>
+                        <td class="label-col">Location of teaching the course:</td>
+                        <td>{{ effective_location }}</td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">10</td>
+                        <td class="label-col">Prepared By:</td>
+                        <td class="bold">{{ prepared_by_display }}</td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">11</td>
+                        <td class="label-col">Approved By:</td>
+                        <td>
+                            {% for body in approved_by_list %}
+                            <div>{{ body }}</div>
+                            {% endfor %}
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- 2. Course Description -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">2</span>
+                <span>Course Description</span>
+            </div>
+            <div class="info-card has-accent-ltr">
+                <div>{{ spec.general_description|default:course.description|default:"—"|linebreaksbr }}</div>
+                {% if spec.course_aims %}
+                <div style="margin-top:10px; padding-top:8px; border-top:1px dashed #cbd5e1;">
+                    <strong style="color:#1e3a8a;">Course Aims:</strong><br>
+                    {{ spec.course_aims|linebreaksbr }}
+                </div>
+                {% endif %}
+            </div>
+        </section>
+
+        <!-- 3. Intended Learning Outcomes (ILOs) of the course -->
+        <div class="page-break"></div>
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">3</span>
+                <span>Intended Learning Outcomes (ILOs) of the Course</span>
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="width:45%;">Program Intended Learning Outcomes (PILOs)<br><span style="font-weight:400; font-size:9px;">After completing this program, students would be able to:</span></th>
+                        <th style="width:55%;">Course Intended Learning Outcomes (CILOs)<br><span style="font-weight:400; font-size:9px;">After participating in the course, students would be able to:</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for dg in cilo_domain_groups %}
+                    <tr class="domain-row">
+                        <td colspan="2">{{ dg.title_en }}</td>
+                    </tr>
+                    {% for pb in dg.pilo_rows %}
+                        {% for c in pb.cilos %}
+                        <tr>
+                            {% if forloop.first %}
+                            <td rowspan="{{ pb.cilos|length }}" style="background:#f8fafc;">
+                                {% if pb.pilo_code != '—' %}
+                                <strong style="color:#1e3a8a;">({{ pb.pilo_code }})</strong> {{ pb.pilo_text }}
+                                {% else %}—{% endif %}
+                            </td>
+                            {% endif %}
+                            <td>
+                                <strong>{{ c.learning_outcome_code }} - {{ c.verb_word }}</strong> {{ c.rest_text }}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% endfor %}
+                    {% empty %}
+                    <tr><td colspan="2" class="text-center muted">No learning outcomes recorded yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <!-- 4. Alignment CILOs to Teaching and Assessment Methods -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">4</span>
+                <span>Alignment CILOs to Teaching and Assessment Methods</span>
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="width:46%;">Course Intended Learning Outcomes (CILOs)</th>
+                        <th style="width:27%;">Teaching Strategies to be Used</th>
+                        <th style="width:27%;">Methods of Assessment</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for grp in cilo_alignment_groups %}
+                    <tr>
+                        <td>
+                            {% for c in grp.cilos %}
+                            <div class="cilo-item">
+                                <strong>{{ c.learning_outcome_code }} - {{ c.verb_word }}</strong> {{ c.rest_text }}
+                            </div>
+                            {% endfor %}
+                        </td>
+                        <td>
+                            <ul class="clean-list">
+                                {% for ts_name in grp.teaching_strategies %}
+                                <li>{{ ts_name }}</li>
+                                {% empty %}<li class="muted">—</li>{% endfor %}
+                            </ul>
+                        </td>
+                        <td>
+                            <ul class="clean-list">
+                                {% for as_name in grp.assessment_methods %}
+                                <li>{{ as_name }}</li>
+                                {% empty %}<li class="muted">—</li>{% endfor %}
+                            </ul>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="3" class="text-center muted">No alignment data available.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <!-- 5. Course Content -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">5</span>
+                <span>Course Content</span>
+            </div>
+            <div class="sub-bar is-accent">a – Theoretical Aspect:</div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="width:6%;">Order</th>
+                        <th style="width:19%;">Topic List / Units</th>
+                        <th style="width:45%;">Sub Topics List</th>
+                        <th style="width:8%;">Number of Weeks</th>
+                        <th style="width:8%;">Contact Hours</th>
+                        <th style="width:14%;">CILOs (symbols)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in topics %}
+                    <tr>
+                        <td class="row-num">{{ t.topic_order }}</td>
+                        <td class="bold">{{ t.topic_units }}</td>
+                        <td>
+                            {% for st in t.sub_topics_list %}
+                            <div class="subtopic-item">
+                                - {% if st.sub_text %}<strong>{{ st.sub_title }}:</strong> {{ st.sub_text }}{% else %}{{ st.sub_title }}{% endif %}
+                            </div>
+                            {% empty %}<span class="muted">—</span>{% endfor %}
+                        </td>
+                        <td class="text-center">{{ t.number_of_weeks }}</td>
+                        <td class="text-center bold">{{ t.contact_hours }}</td>
+                        <td class="text-center"><span class="badge-code">{{ t.cilo_codes|default:"—" }}</span></td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="text-center muted">No theoretical topics recorded.</td></tr>
+                    {% endfor %}
+                    <tr class="total-row">
+                        <td colspan="3">Number of Weeks / and Units Per Semester</td>
+                        <td>{{ total_topic_weeks }}</td>
+                        <td>{{ total_topic_hours }}</td>
+                        <td>&nbsp;</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            {% if has_practical_hours %}
+            <div class="sub-bar is-accent">b – Practical Aspect: (if any)</div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="width:6%;">Order</th>
+                        <th style="width:62%;">Tasks / Experiments</th>
+                        <th style="width:9%;">Number of Weeks</th>
+                        <th style="width:9%;">Contact Hours</th>
+                        <th style="width:14%;">CILOs (symbols)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for pt in practical_tasks %}
+                    <tr>
+                        <td class="row-num">{{ pt.task_order }}.</td>
+                        <td>
+                            {% if pt.task_title %}
+                            <div class="bold" style="margin-bottom:2px;">{{ pt.task_title }}</div>
+                            <div>{{ pt.task_body|linebreaksbr }}</div>
+                            {% else %}
+                            {{ pt.task_body|linebreaksbr }}
+                            {% endif %}
+                        </td>
+                        <td class="text-center">{{ pt.number_of_weeks }}</td>
+                        <td class="text-center bold">{{ pt.contact_hours }}</td>
+                        <td class="text-center"><span class="badge-code">{{ pt.cilo_codes|default:"—" }}</span></td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5" class="text-center muted">No practical tasks recorded.</td></tr>
+                    {% endfor %}
+                    <tr class="total-row">
+                        <td colspan="2">Number of Weeks / and Units Per Semester</td>
+                        <td>{{ total_task_weeks }}</td>
+                        <td>{{ total_task_hours }}</td>
+                        <td>&nbsp;</td>
+                    </tr>
+                </tbody>
+            </table>
+            {% endif %}
+        </section>
+
+        <!-- 6. Teaching strategies of the course -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">6</span>
+                <span>Teaching Strategies of the Course</span>
+            </div>
+            <div class="info-card has-accent-ltr">
+                <ul class="clean-list">
+                    {% for ts in course_teaching_strategies %}
+                    <li>{{ ts.teaching_strategy_name }}</li>
+                    {% empty %}<li class="muted">—</li>{% endfor %}
+                </ul>
+            </div>
+        </section>
+
+        <!-- 7. Methods of assessment of the course -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">7</span>
+                <span>Methods of Assessment of the Course</span>
+            </div>
+            <div class="info-card has-accent-ltr">
+                <ul class="clean-list">
+                    {% for ast in course_assessment_strategies %}
+                    <li>{{ ast.assessment_strategy_name }}</li>
+                    {% empty %}<li class="muted">—</li>{% endfor %}
+                </ul>
+            </div>
+        </section>
+
+        <!-- 8. Activities and Assessment Methods -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">8</span>
+                <span>Activities and Assessment Methods</span>
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="width:5%;">No</th>
+                        <th style="width:27%;">Assessment Method</th>
+                        <th style="width:18%;">Week Due</th>
+                        <th style="width:9%;">Mark</th>
+                        <th style="width:12%;">Proportion of Final Assessment</th>
+                        <th style="width:29%;">Aligned Course Learning Outcomes (CILOs symbols)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for a in assessments %}
+                    <tr>
+                        <td class="row-num">{{ forloop.counter }}.</td>
+                        <td class="bold">{{ a.assessment_method_name }}</td>
+                        <td class="text-center">{{ a.week_due_display_en }}</td>
+                        <td class="text-center bold">{{ a.mark_display }}</td>
+                        <td class="text-center bold">{{ a.percentage_display }}%</td>
+                        <td class="text-center"><span class="badge-code">{{ a.aligned_cilo_codes|default:"—" }}</span></td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="text-center muted">No assessment activities recorded.</td></tr>
+                    {% endfor %}
+                    <tr class="total-row">
+                        <td colspan="3">Total</td>
+                        <td>{{ total_marks }}</td>
+                        <td>{{ total_pct }}%</td>
+                        <td>&nbsp;</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- 9. Learning Resources -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">9</span>
+                <span>Learning Resources</span>
+            </div>
+            <table class="data-table">
+                <tbody class="resource-cat-group">
+                    <tr class="resource-cat-row"><td colspan="2">1- Required Textbook(s) ( maximum two )</td></tr>
+                    {% for r in required_textbooks %}
+                    <tr>
+                        <td class="row-num">{{ forloop.counter }}-</td>
+                        <td><strong>{{ r.resource_title }}</strong>{% if r.resource_details %}<br>{{ r.resource_details }}{% endif %}</td>
+                    </tr>
+                    {% empty %}<tr><td colspan="2" class="text-center muted">—</td></tr>{% endfor %}
+                </tbody>
+                <tbody class="resource-cat-group">
+                    <tr class="resource-cat-row"><td colspan="2">2- Recommended Readings and Reference Materials</td></tr>
+                    {% for r in recommended_readings %}
+                    <tr>
+                        <td class="row-num">{{ forloop.counter }}-</td>
+                        <td><strong>{{ r.resource_title }}</strong>{% if r.resource_details %}<br>{{ r.resource_details }}{% endif %}</td>
+                    </tr>
+                    {% empty %}<tr><td colspan="2" class="text-center muted">—</td></tr>{% endfor %}
+                </tbody>
+                <tbody class="resource-cat-group">
+                    <tr class="resource-cat-row"><td colspan="2">3- Electronic Materials and Web Sites etc.</td></tr>
+                    {% for r in electronic_resources %}
+                    <tr>
+                        <td class="row-num">{{ forloop.counter }}-</td>
+                        <td>
+                            {% if r.resource_url %}<a href="{{ r.resource_url }}" target="_blank" rel="noopener" class="resource-url">{{ r.resource_url }}</a><br>{% endif %}
+                            <strong>{{ r.resource_title }}</strong>{% if r.resource_detail_text %}: {{ r.resource_detail_text }}{% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}<tr><td colspan="2" class="text-center muted">—</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <!-- 10. Course Policies -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">10</span>
+                <span>Course Policies</span>
+            </div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="width:5%;">No</th>
+                        <th style="width:22%;">Policy</th>
+                        <th style="width:73%;">Description</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for pol in policies %}
+                    <tr>
+                        <td class="row-num">{{ forloop.counter }}</td>
+                        <td class="label-col" style="width:22%;">{{ pol.course_policy_title }}</td>
+                        <td>
+                            {% if pol.policy_lines|length > 1 %}
+                            <ul class="clean-list">
+                                {% for ln in pol.policy_lines %}<li>{{ ln }}</li>{% endfor %}
+                            </ul>
+                            {% else %}
+                            {{ pol.description|linebreaksbr }}
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}<tr><td colspan="3" class="text-center muted">—</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </section>
+        {% endif %}
+
+        {% if mode == 'all' or mode == 'plan' %}
+        <!-- ========================================================================= -->
+        <!-- Part II: Course Plan (Syllabus) -->
+        <!-- ========================================================================= -->
+        <div class="{% if mode == 'all' %}page-break{% endif %}">
+            {% include 'academic_structure/_official_header.html' with doc_banner_title="Course Plan (Syllabus)" doc_banner_subtitle=course.english_name|default:course.arabic_name doc_banner_badge=doc_banner_badge %}
+
+            <!-- 1. Course Identification and General Information -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">1</span>
+                    <span>Course Identification and General Information</span>
+                </div>
+                <table class="data-table is-syllabus">
+                    <tbody>
+                        <tr>
+                            <td class="row-num">1</td>
+                            <td class="label-col">Course Title:</td>
+                            <td class="bold">{{ course.english_name|default:course.arabic_name }}</td>
+                        </tr>
+                        <tr>
+                            <td class="row-num">2</td>
+                            <td class="label-col">Course Number &amp; Code:</td>
+                            <td><span class="badge-code">{{ course.course_code }}</span></td>
+                        </tr>
+                        <tr>
+                            <td class="row-num">3</td>
+                            <td class="label-col">Credit hours:</td>
+                            <td style="padding:0;">
+                                <table class="ch-subtable">
+                                    <thead>
+                                        <tr>
+                                            <th colspan="4">C.H</th>
+                                            <th rowspan="2">Total</th>
+                                        </tr>
+                                        <tr>
+                                            <th>Th.</th>
+                                            <th>Pr.</th>
+                                            <th>Tr.</th>
+                                            <th>Seminar / Tut.</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr>
+                                            <td>{{ course.lecture_hours|default:"0" }}</td>
+                                            <td>{{ course.practical_hours|default:"0" }}</td>
+                                            <td>{% if course.training_hours %}{{ course.training_hours }}{% else %}&nbsp;{% endif %}</td>
+                                            <td>{% if course.tutorial_hours %}{{ course.tutorial_hours }}{% else %}&nbsp;{% endif %}</td>
+                                            <td class="ch-total">{{ credit_hours_display }}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="row-num">4</td>
+                            <td class="label-col">Study level / semester:</td>
+                            <td>{% if level_num and sem_num %}Semester {{ sem_num }} - Year {{ level_num }}{% else %}—{% endif %}</td>
+                        </tr>
+                        <tr>
+                            <td class="row-num">5</td>
+                            <td class="label-col">Pre-requisite / Co-requisite:</td>
+                            <td>{% if course.pre_request %}{{ course.pre_request.english_name|default:course.pre_request.course_code }}{% else %}None{% endif %} / {% if course.course_request %}{{ course.course_request.english_name|default:course.course_request.course_code }}{% else %}None{% endif %}</td>
+                        </tr>
+                        <tr>
+                            <td class="row-num">6</td>
+                            <td class="label-col">Language / Location:</td>
+                            <td>{{ effective_language }} — {{ effective_location }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- 2. Course Description -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">2</span>
+                    <span>Course Description</span>
+                </div>
+                <div class="info-card has-accent-ltr">
+                    {{ spec.general_description|default:course.description|default:"—"|linebreaksbr }}
+                </div>
+            </section>
+
+            <!-- Course Intended Learning Outcomes (CILOs) -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">3</span>
+                    <span>Course Intended Learning Outcomes (CILOs)</span>
+                </div>
+                <table class="data-table is-syllabus">
+                    <tbody>
+                        {% for c in cilos %}
+                        <tr>
+                            <td class="row-num" style="width:9%;">{{ c.learning_outcome_code }}</td>
+                            <td><strong>{{ c.verb_word }}</strong> {{ c.rest_text }}</td>
+                        </tr>
+                        {% empty %}<tr><td colspan="2" class="text-center muted">—</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- 5. Course Content -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">5</span>
+                    <span>Course Content</span>
+                </div>
+                <div class="sub-bar is-accent">a – Theoretical Aspect:</div>
+                <table class="data-table is-syllabus">
+                    <thead>
+                        <tr>
+                            <th style="width:6%;">Order</th>
+                            <th style="width:24%;">Topic List / Units</th>
+                            <th style="width:52%;">Sub Topics List</th>
+                            <th style="width:9%;">Weeks</th>
+                            <th style="width:9%;">Hours</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for t in topics %}
+                        <tr>
+                            <td class="row-num">{{ t.topic_order }}</td>
+                            <td class="bold">{{ t.topic_units }}</td>
+                            <td>
+                                {% for st in t.sub_topics_list %}
+                                <div class="subtopic-item">- {% if st.sub_text %}<strong>{{ st.sub_title }}:</strong> {{ st.sub_text }}{% else %}{{ st.sub_title }}{% endif %}</div>
+                                {% endfor %}
+                            </td>
+                            <td class="text-center">{{ t.number_of_weeks }}</td>
+                            <td class="text-center bold">{{ t.contact_hours }}</td>
+                        </tr>
+                        {% endfor %}
+                        <tr class="total-row">
+                            <td colspan="3">Number of Weeks / and Units Per Semester</td>
+                            <td>{{ total_topic_weeks }}</td>
+                            <td>{{ total_topic_hours }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                {% if has_practical_hours %}
+                <div class="sub-bar is-accent">b – Practical Aspect: (if any)</div>
+                <table class="data-table is-syllabus">
+                    <thead>
+                        <tr>
+                            <th style="width:6%;">Order</th>
+                            <th style="width:74%;">Tasks / Experiments</th>
+                            <th style="width:10%;">Weeks</th>
+                            <th style="width:10%;">Hours</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for pt in practical_tasks %}
+                        <tr>
+                            <td class="row-num">{{ pt.task_order }}.</td>
+                            <td>
+                                {% if pt.task_title %}<strong>{{ pt.task_title }}</strong><br>{{ pt.task_body|linebreaksbr }}{% else %}{{ pt.task_body|linebreaksbr }}{% endif %}
+                            </td>
+                            <td class="text-center">{{ pt.number_of_weeks }}</td>
+                            <td class="text-center bold">{{ pt.contact_hours }}</td>
+                        </tr>
+                        {% endfor %}
+                        <tr class="total-row">
+                            <td colspan="2">Number of Weeks / and Units Per Semester</td>
+                            <td>{{ total_task_weeks }}</td>
+                            <td>{{ total_task_hours }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+                {% endif %}
+            </section>
+
+            <!-- 6 & 7. Teaching Strategies & Methods of Assessment -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">6</span>
+                    <span>Teaching Strategies &amp; Methods of Assessment</span>
+                </div>
+                <table class="data-table is-syllabus">
+                    <thead>
+                        <tr>
+                            <th style="width:50%;">6 – Teaching Strategies of the Course</th>
+                            <th style="width:50%;">7 – Methods of Assessment of the Course</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>
+                                <ul class="clean-list">
+                                    {% for ts in course_teaching_strategies %}<li>{{ ts.teaching_strategy_name }}</li>{% endfor %}
+                                </ul>
+                            </td>
+                            <td>
+                                <ul class="clean-list">
+                                    {% for ast in course_assessment_strategies %}<li>{{ ast.assessment_strategy_name }}</li>{% endfor %}
+                                </ul>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- 8. Activities and Assessment Methods -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">8</span>
+                    <span>Activities and Assessment Methods</span>
+                </div>
+                <table class="data-table is-syllabus">
+                    <thead>
+                        <tr>
+                            <th style="width:6%;">No</th>
+                            <th style="width:36%;">Assessment Method</th>
+                            <th style="width:24%;">Week Due</th>
+                            <th style="width:17%;">Mark</th>
+                            <th style="width:17%;">Proportion</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for a in assessments %}
+                        <tr>
+                            <td class="row-num">{{ forloop.counter }}.</td>
+                            <td class="bold">{{ a.assessment_method_name }}</td>
+                            <td class="text-center">{{ a.week_due_display_en }}</td>
+                            <td class="text-center bold">{{ a.mark_display }}</td>
+                            <td class="text-center bold">{{ a.percentage_display }}%</td>
+                        </tr>
+                        {% endfor %}
+                        <tr class="total-row">
+                            <td colspan="3">Total</td>
+                            <td>{{ total_marks }}</td>
+                            <td>{{ total_pct }}%</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- 9. Learning Resources -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">9</span>
+                    <span>Learning Resources</span>
+                </div>
+                <table class="data-table is-syllabus">
+                    <tbody class="resource-cat-group">
+                        <tr class="resource-cat-row"><td colspan="2">1- Required Textbook(s) ( maximum two )</td></tr>
+                        {% for r in required_textbooks %}
+                        <tr><td class="row-num">{{ forloop.counter }}-</td><td><strong>{{ r.resource_title }}</strong>{% if r.resource_details %}<br>{{ r.resource_details }}{% endif %}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    <tbody class="resource-cat-group">
+                        <tr class="resource-cat-row"><td colspan="2">2- Recommended Readings and Reference Materials</td></tr>
+                        {% for r in recommended_readings %}
+                        <tr><td class="row-num">{{ forloop.counter }}-</td><td><strong>{{ r.resource_title }}</strong>{% if r.resource_details %}<br>{{ r.resource_details }}{% endif %}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    <tbody class="resource-cat-group">
+                        <tr class="resource-cat-row"><td colspan="2">3- Electronic Materials and Web Sites etc.</td></tr>
+                        {% for r in electronic_resources %}
+                        <tr>
+                            <td class="row-num">{{ forloop.counter }}-</td>
+                            <td>
+                                {% if r.resource_url %}<a href="{{ r.resource_url }}" target="_blank" rel="noopener" class="resource-url">{{ r.resource_url }}</a><br>{% endif %}
+                                <strong>{{ r.resource_title }}</strong>{% if r.resource_detail_text %}: {{ r.resource_detail_text }}{% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- 10. Course Policies -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">10</span>
+                    <span>Course Policies</span>
+                </div>
+                <table class="data-table is-syllabus">
+                    <thead>
+                        <tr>
+                            <th style="width:5%;">No</th>
+                            <th style="width:22%;">Policy</th>
+                            <th style="width:73%;">Description</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for pol in policies %}
+                        <tr>
+                            <td class="row-num">{{ forloop.counter }}</td>
+                            <td class="label-col" style="width:22%;">{{ pol.course_policy_title }}</td>
+                            <td>
+                                {% if pol.policy_lines|length > 1 %}
+                                <ul class="clean-list">
+                                    {% for ln in pol.policy_lines %}<li>{{ ln }}</li>{% endfor %}
+                                </ul>
+                                {% else %}{{ pol.description|linebreaksbr }}{% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+        </div>
+        {% endif %}
+
+        <!-- Official Signatures Grid -->
+        <div class="signatures-grid">
+            <div class="signature-box">
+                <div class="signature-role">Prepared By / Instructor</div>
+                <div class="signature-line"></div>
+                <div class="signature-name">{{ prepared_by_display }}</div>
+            </div>
+            <div class="signature-box">
+                <div class="signature-role">Reviewed By / Head of {{ dept.english_name|default:"Department" }}</div>
+                <div class="signature-line"></div>
+                <div class="signature-name">{{ reviewed_by_display }}</div>
+            </div>
+            <div class="signature-box">
+                <div class="signature-role">Dean of {{ faculty.english_name|default:"Faculty" }}</div>
+                <div class="signature-line"></div>
+                <div class="signature-name">{{ faculty_dean_name|default:"Signature & Approval" }}</div>
+            </div>
+            <div class="signature-box">
+                <div class="signature-role">Dean of {% firstof ssot_qa_center_en institution.qa_center_name_en "Quality Assurance Center" %}</div>
+                <div class="signature-line"></div>
+                <div class="signature-name">{{ qa_dean_name|default:"Signature & Approval" }}</div>
+            </div>
+        </div>
+
+        {% include 'academic_structure/_official_footer.html' %}
+    </div>
+</body>
+</html>

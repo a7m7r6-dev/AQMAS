@@ -3,12 +3,14 @@
 """
 
 from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from core.context_processors import get_ssot_context
+from core.models import WorkflowNotification
 from core.permissions import get_user_role_profile
 
 
@@ -63,3 +65,27 @@ def aqmas_logout_view(request):
     """تسجيل الخروج الآمن عبر POST فقط والعودة لشاشة الدخول الرسمية."""
     logout(request)
     return redirect("aqmas_login")
+
+
+@login_required
+def notification_read_redirect_view(request, notif_id: int):
+    """تعليم إشعار المستخدم الحالي كمقروء عند الضغط عليه ثم توجيهه إلى رابط الإجراء."""
+    role_prof = get_user_role_profile(request.user)
+    fallback_url = role_prof["home_url"]
+    staff = role_prof.get("staff")
+    if staff is None:
+        return redirect(fallback_url)
+
+    notif = WorkflowNotification.objects.filter(pk=notif_id, recipient=staff).first()
+    if notif is None:
+        return redirect(fallback_url)
+
+    notif.mark_read()
+    target_url = (notif.action_url or "").strip()
+    if target_url and url_has_allowed_host_and_scheme(
+        url=target_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(target_url)
+    return redirect(fallback_url)

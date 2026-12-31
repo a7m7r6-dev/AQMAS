@@ -10,7 +10,11 @@ from academic_structure.views import (
 from assessments.views import (
     attainment_report_view,
 )
-from core.auth_views import aqmas_login_view, aqmas_logout_view
+from core.auth_views import (
+    aqmas_login_view,
+    aqmas_logout_view,
+    notification_read_redirect_view,
+)
 from course_specs.views import (
     export_course_specification_docx,
     print_course_specification,
@@ -36,9 +40,11 @@ urlpatterns = [
     ),
     path("login/", aqmas_login_view, name="aqmas_login"),
     path("logout/", aqmas_logout_view, name="aqmas_logout"),
+    path("notifications/<int:notif_id>/read/", notification_read_redirect_view, name="notification_read"),
     path("manage/", include("core.urls", namespace="system_admin")),
     path("structure/", include("academic_structure.urls", namespace="academic_structure")),
     path("program-specs/", include("program_specs.urls", namespace="program_specs")),
+    path("course-specs/", include("course_specs.urls", namespace="course_specs")),
     path("assessments/", include("assessments.urls", namespace="assessments")),
     path("admin/", admin.site.urls),
     # مسارات الطباعة والتصدير الرسمية للهيكل الأكاديمي والبرنامج

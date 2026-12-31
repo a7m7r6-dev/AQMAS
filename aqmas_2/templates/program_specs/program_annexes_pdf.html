@@ -1324,6 +1324,20 @@
         </div>
         {% endif %}
 
+        <!-- ==================== ملحق 21 ==================== -->
+        {% if selected_annex == 'all' or selected_annex == '21' %}
+        <div class="annex-block">
+            <div class="annex-header">
+                <span>ملحق (21): مواصفات المقررات والخطّة الدراسية للبرنامج</span>
+                <span class="annex-badge">Annex 21</span>
+            </div>
+            <div style="padding:16px; text-align:center;">
+                <p style="margin:0 0 12px; color:#334155;">استعراض جميع وثائق مواصفات المقررات الدراسية وخططها الخاصة بهذا البرنامج عبر بوابة توصيفات المقررات.</p>
+                <a href="{{ annex21_course_specs_url }}" target="_blank" class="btn btn-primary">فتح بوابة مواصفات المقررات للبرنامج</a>
+            </div>
+        </div>
+        {% endif %}
+
         {% include 'academic_structure/_official_footer.html' %}
     </div>
 </body>

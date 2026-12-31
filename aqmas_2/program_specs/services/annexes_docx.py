@@ -197,6 +197,13 @@ ANNEX_CATALOG_META = [
         "19. ملحق (19) السير الذاتية لفريق إعداد وثيقة توصيف البرنامج.docx",
         False,
     ),
+    (
+        "21",
+        "ملحق (21): مواصفات المقررات والخطّة الدراسية للبرنامج",
+        "Annex (21): Program Course Specifications and Study Plan",
+        "21. ملحق (21) مواصفات المقررات والخطّة الدراسية للبرنامج.docx",
+        False,
+    ),
 ]
 
 ANNEX_META_BY_KEY = {item[0]: item for item in ANNEX_CATALOG_META}
@@ -1940,6 +1947,71 @@ def _render_annex_section(doc, key: str, spec, ctx, base_url: str = "http://127.
                     _fill_row(t.add_row(), [idx, name], center_cols=(0,), bold_cols=(0, 1), shaded_cols=(0,))
             else:
                 _fill_row(t.add_row(), ["—", "لم تُسجل أسماء لجنة إعداد الوثيقة بعد."], center_cols=(0,))
+
+    # =========================================================================
+    # ملحق (21): مواصفات المقررات والخطّة الدراسية للبرنامج
+    # =========================================================================
+    elif key == "21":
+        clean_base = (base_url or "http://127.0.0.1:8000").rstrip("/")
+        portal_url = (
+            f"{clean_base}/course-specs/?program={program.pk}"
+            if program is not None
+            else f"{clean_base}/course-specs/"
+        )
+        p_link = doc.add_paragraph()
+        p_link.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        set_rtl(p_link)
+        p_link.add_run("رابط بوابة مواصفات المقررات والخطّة الدراسية للبرنامج: ")
+        _add_docx_hyperlink(p_link, portal_url, portal_url, font_size=9.5)
+
+        t = _create_table(
+            doc,
+            ["م", "رمز المقرر", "اسم المقرر الدراسي", "الحالة", "الوثيقة الكاملة"],
+            font_size=8.5,
+        )
+        prog_specs = []
+        if CourseSpecification is not None and program is not None:
+            prog_q = (
+                models.Q(course_id__course_offering__study_plan__academic_program_id=program)
+                | models.Q(course_id__domain__academic_program_id=program)
+            )
+            seen_courses = set()
+            for cs in (
+                CourseSpecification.objects.filter(prog_q)
+                .select_related("course_id")
+                .distinct()
+                .order_by("course_id__course_code", "-is_active", "-version_number", "-pk")
+            ):
+                if cs.course_id_id in seen_courses:
+                    continue
+                seen_courses.add(cs.course_id_id)
+                prog_specs.append(cs)
+        if prog_specs:
+            for idx, cs in enumerate(prog_specs, start=1):
+                crs = cs.course_id
+                name_str = crs.arabic_name or crs.english_name or "—"
+                if crs.arabic_name and crs.english_name:
+                    name_str = f"{crs.arabic_name} ({crs.english_name})"
+                doc_url = f"{clean_base}/print-course-specification/{cs.pk}/?mode=all&lang=ar"
+                r = t.add_row()
+                _fill_row(
+                    r,
+                    [idx, crs.course_code or "—", name_str, cs.get_status_display(), ""],
+                    center_cols=(0, 1, 3, 4),
+                    bold_cols=(0, 1),
+                    shaded_cols=(0,),
+                    font_size=8.5,
+                )
+                lc = r.cells[4]
+                lc.paragraphs[0].text = ""
+                lc.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+                _add_docx_hyperlink(lc.paragraphs[0], doc_url, "فتح الوثيقة", font_size=8.5)
+        else:
+            _fill_row(
+                t.add_row(),
+                ["—", "—", "لا توجد مقررات موصّفة لهذا البرنامج بعد.", "—", "—"],
+                center_cols=(0, 1, 3, 4),
+            )
 
 
 def _resolve_spec_and_context(spec_id=None):

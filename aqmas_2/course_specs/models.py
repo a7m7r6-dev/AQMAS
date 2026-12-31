@@ -31,6 +31,63 @@ class CourseSpecification(VersionedDocument):
         related_name="authored_course_specifications",
         verbose_name="موصّف / أستاذ المقرر",
     )
+    prepared_by_name = models.CharField(
+        max_length=200,
+        null=True,
+        blank=True,
+        verbose_name="إعداد (Prepared By)",
+        help_text="اسم مُعِدّ الوثيقة في حال لم يُربط بحساب عضو هيئة تدريس.",
+    )
+    reviewed_by = models.ForeignKey(
+        AcademicStaff,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="reviewed_course_specifications",
+        verbose_name="المراجع الأكاديمي (Reviewed By)",
+    )
+    reviewed_by_name = models.CharField(
+        max_length=200,
+        null=True,
+        blank=True,
+        verbose_name="اسم المراجع الأكاديمي",
+        help_text="اسم المراجع في حال لم يُربط بحساب عضو هيئة تدريس.",
+    )
+    faculty_dean_name = models.CharField(
+        max_length=200,
+        null=True,
+        blank=True,
+        verbose_name="عميد الكلية",
+        help_text="اسم عميد الكلية عند التعديل اليدوي؛ يُترك فارغاً لاستخدام القيمة الافتراضية.",
+    )
+    qa_dean_name = models.CharField(
+        max_length=200,
+        null=True,
+        blank=True,
+        verbose_name="ضابط / عميد الجودة",
+        help_text="اسم ضابط أو عميد الجودة عند التعديل اليدوي؛ يُترك فارغاً لاستخدام القيمة الافتراضية.",
+    )
+    approved_by_bodies = models.CharField(
+        max_length=255,
+        null=True,
+        blank=True,
+        verbose_name="جهات الاعتماد (Approved By)",
+        help_text="مثال: Department council, Faculty council, University council",
+    )
+    language_of_teaching = models.CharField(
+        max_length=100,
+        null=True,
+        blank=True,
+        verbose_name="لغة تدريس المقرر (Language of Teaching)",
+        help_text="مثال: English/Arabic",
+    )
+    teaching_location = models.CharField(
+        max_length=200,
+        null=True,
+        blank=True,
+        verbose_name="مكان تدريس المقرر (Location of Teaching)",
+        help_text="مثال: Main u building",
+    )
     general_description = models.TextField(
         null=True, blank=True, verbose_name="وصف عام للمقرر"
     )
@@ -42,6 +99,12 @@ class CourseSpecification(VersionedDocument):
         null=True,
         blank=True,
         verbose_name="الساعات المكتبية ومكان المكتب (Office Hours & Location)",
+    )
+    office_hours_schedule = models.JSONField(
+        null=True,
+        blank=True,
+        verbose_name="جدول الساعات المكتبية (SAT–THU)",
+        help_text="قاموس اختياري بمواعيد الساعات المكتبية لأيام SAT, SUN, MON, TUE, WED, THU",
     )
 
     class Meta(VersionedDocument.Meta):
@@ -58,6 +121,36 @@ class CourseSpecification(VersionedDocument):
                 name="one_active_spec_per_course",
             ),
         ]
+
+    @property
+    def prepared_by_display(self) -> str:
+        if (self.prepared_by_name or "").strip():
+            return self.prepared_by_name.strip()
+        if self.instructor_id and self.instructor and self.instructor.full_name:
+            return self.instructor.full_name
+        return ""
+
+    @property
+    def reviewed_by_display(self) -> str:
+        if self.reviewed_by_id and self.reviewed_by and self.reviewed_by.full_name:
+            return self.reviewed_by.full_name
+        return (self.reviewed_by_name or "").strip()
+
+    @property
+    def office_hours_display(self) -> str:
+        if (self.office_hours or "").strip():
+            return self.office_hours.strip()
+        if self.instructor_id and self.instructor and (self.instructor.office_hours or "").strip():
+            return self.instructor.office_hours.strip()
+        return ""
+
+    @property
+    def approved_by_list(self) -> list[str]:
+        raw = (self.approved_by_bodies or "").strip()
+        if not raw:
+            return []
+        normalized = raw.replace("،", "\n").replace(",", "\n")
+        return [ln.strip() for ln in normalized.splitlines() if ln.strip()]
 
     def __str__(self):
         return f"{self.course_id.course_code} - v{self.version_number} ({self.get_status_display()})"
@@ -81,6 +174,8 @@ class PracticalTask(BaseModel):
     cilos = models.TextField(null=True, blank=True)
 
     class Meta(BaseModel.Meta):
+        verbose_name = "مهمة عملية / معملية"
+        verbose_name_plural = "المهام والتجارب العملية / المعملية"
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
                 fields=["course_id", "task_order"], name="unique_practical_task_order"
@@ -108,6 +203,8 @@ class TheoreticalTopic(BaseModel):
     contact_hours = models.PositiveSmallIntegerField(default=0)
 
     class Meta(BaseModel.Meta):
+        verbose_name = "موضوع نظري"
+        verbose_name_plural = "المواضيع النظرية الأسبوعية"
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
                 fields=["course_id", "topic_order"],
@@ -131,10 +228,24 @@ class ActivitiesAndAssessmentMethod(BaseModel):
         related_name="assessment_methods",
     )
 
-    assessment_method_name = models.CharField(max_length=150)
-    week_due = models.PositiveIntegerField(default=1)
+    assessment_method_name = models.CharField(
+        max_length=150, verbose_name="طريقة / نشاط التقييم"
+    )
+    week_due = models.PositiveIntegerField(
+        default=1, verbose_name="أسبوع التقييم (رقمي)"
+    )
+    week_due_label = models.CharField(
+        max_length=120,
+        null=True,
+        blank=True,
+        verbose_name="نص موعد التقييم (Week Due)",
+        help_text="مثال: Weekly أو W2, w4, w5, w7, w9, w11, w13, w14 أو Week 15",
+    )
     mark = models.DecimalField(
-        max_digits=7, decimal_places=2, validators=[MinValueValidator(0)]
+        max_digits=7,
+        decimal_places=2,
+        validators=[MinValueValidator(0)],
+        verbose_name="الدرجة",
     )
     percentage = models.DecimalField(
         max_digits=6,
@@ -144,6 +255,24 @@ class ActivitiesAndAssessmentMethod(BaseModel):
         validators=[MinValueValidator(0), MaxValueValidator(100)],
         verbose_name="النسبة المئوية من إجمالي المقرر (%)",
     )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "نشاط / أسلوب تقييم"
+        verbose_name_plural = "أنشطة وأساليب التقييم وتوزيع الدرجات"
+
+    @property
+    def week_due_display_en(self) -> str:
+        lbl = (self.week_due_label or "").strip()
+        if lbl:
+            return lbl
+        return f"Week {self.week_due}"
+
+    @property
+    def week_due_display_ar(self) -> str:
+        lbl = (self.week_due_label or "").strip()
+        if lbl:
+            return lbl
+        return f"الأسبوع {self.week_due}"
 
     def __str__(self):
         return f"{self.course_id.course_code}:{self.assessment_method_name}"
@@ -270,6 +399,8 @@ class CourseOutcomes(BaseModel):
     )
 
     class Meta(BaseModel.Meta):
+        verbose_name = "مخرج تعلم مقرر (CILO)"
+        verbose_name_plural = "مخرجات تعلم المقررات (CILOs)"
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
                 fields=["course_id", "learning_outcome_code"],
@@ -293,8 +424,16 @@ class CoursePolicy(BaseModel):
         related_name="policies",
     )
 
-    course_policy_title = models.CharField(max_length=150, null=True, blank=True)
-    description = models.TextField(null=True, blank=True)
+    course_policy_title = models.CharField(
+        max_length=150, null=True, blank=True, verbose_name="عنوان السياسة"
+    )
+    description = models.TextField(
+        null=True, blank=True, verbose_name="وصف وضوابط السياسة"
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "سياسة مقرر"
+        verbose_name_plural = "سياسات وضوابط المقررات"
 
     def __str__(self):
         return f"{self.course_id} - {self.course_policy_title}"
@@ -304,10 +443,12 @@ class SubTopic(BaseModel):
     theoretical_topic_id = models.ForeignKey(
         TheoreticalTopic, on_delete=models.PROTECT, related_name="sub_topic"
     )
-    sub_title = models.CharField(max_length=150)
-    sub_text = models.TextField(null=True, blank=True)
+    sub_title = models.CharField(max_length=150, verbose_name="عنوان الموضوع الفرعي")
+    sub_text = models.TextField(null=True, blank=True, verbose_name="تفاصيل الموضوع الفرعي")
 
     class Meta(BaseModel.Meta):
+        verbose_name = "موضوع فرعي"
+        verbose_name_plural = "المواضيع الفرعية التفصيلية"
         constraints = [  # noqa: RUF012
             models.UniqueConstraint(
                 fields=["theoretical_topic_id", "sub_title"],
@@ -321,12 +462,15 @@ class SubTopic(BaseModel):
 
 class LearningResource(BaseModel):
     class SourcesTypes(models.TextChoices):
-        ONE = "RequiredTextbook", "RequiredTextbook."
+        ONE = "RequiredTextbook", "1- الكتب المقررة (Required Textbooks)"
         TWO = (
             "RecommendedReadingsAndReferenceMaterials",
-            "RecommendedReadingsAndReferenceMaterials.",
+            "2- المراجع والقراءات الموصى بها (Recommended Readings)",
         )
-        THREE = "ElectronicMaterialsAndWebSites", "ElectronicMaterialsAndWebSites."
+        THREE = (
+            "ElectronicMaterialsAndWebSites",
+            "3- المواد الإلكترونية والمواقع (Electronic Materials & Web Sites)",
+        )
 
     course_id = models.ForeignKey(
         Course, on_delete=models.PROTECT, related_name="learning_resource"
@@ -338,10 +482,38 @@ class LearningResource(BaseModel):
         on_delete=models.PROTECT,
         related_name="learning_resources",
     )
-    resource_title = models.CharField(max_length=150)
-    resource_details = models.TextField(null=True, blank=True)
-    resource_type = models.CharField(max_length=80, null=True, blank=True)
-    source_type = models.CharField(max_length=50, choices=SourcesTypes.choices)
+    resource_title = models.CharField(max_length=150, verbose_name="عنوان المرجع")
+    resource_details = models.TextField(
+        null=True, blank=True, verbose_name="بيانات النشر والتفاصيل والروابط"
+    )
+    resource_type = models.CharField(
+        max_length=80, null=True, blank=True, verbose_name="تصنيف فرعي"
+    )
+    source_type = models.CharField(
+        max_length=50, choices=SourcesTypes.choices, verbose_name="نوع المصدر"
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "مرجع / مصدر تعلم"
+        verbose_name_plural = "المراجع ومصادر التعلم"
+
+    @property
+    def source_type_label_ar(self) -> str:
+        mapping = {
+            self.SourcesTypes.ONE: "الكتب المقررة (Required Textbooks)",
+            self.SourcesTypes.TWO: "المراجع والقراءات الموصى بها (Recommended Readings)",
+            self.SourcesTypes.THREE: "المواد الإلكترونية والمواقع (Electronic Materials)",
+        }
+        return mapping.get(self.source_type, self.get_source_type_display())
+
+    @property
+    def source_type_label_en(self) -> str:
+        mapping = {
+            self.SourcesTypes.ONE: "Required Textbook(s)",
+            self.SourcesTypes.TWO: "Recommended Readings and Reference Materials",
+            self.SourcesTypes.THREE: "Electronic Materials and Web Sites",
+        }
+        return mapping.get(self.source_type, self.source_type)
 
     def __str__(self):
         return f"{self.course_id.course_code}:{self.resource_title}"
@@ -365,6 +537,10 @@ class TargetLevel(BaseModel):
         validators=[MinValueValidator(0), MaxValueValidator(100)],
         verbose_name="درجة الاجتياز المستهدفة للطالب الواحد (%)",
     )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = "المستوى المستهدف (Target Level)"
+        verbose_name_plural = "المستويات المستهدفة لتحقق المخرجات"
 
     def __str__(self):
         return f"Students>={self.student_percentage}% @ Grade>={self.grade_percentage}%"

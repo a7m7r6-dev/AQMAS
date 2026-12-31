@@ -252,25 +252,29 @@ def aqmas_user_context(request=None):
             )
             staff_obj = role_prof.get("staff")
             if staff_obj is not None:
-                unread_qs = WorkflowNotification.objects.filter(
+                all_qs = WorkflowNotification.objects.filter(
                     recipient=staff_obj,
-                    is_read=False,
                 ).select_related("sender", "program_spec").order_by("-created", "-pk")
+                unread_qs = all_qs.filter(is_read=False)
                 ctx["aq_unread_notifications_count"] = unread_qs.count()
                 ctx["aq_unread_notifications"] = list(unread_qs[:5])
+                ctx["aq_notifications"] = list(all_qs[:20])
             else:
                 ctx["aq_unread_notifications_count"] = 0
                 ctx["aq_unread_notifications"] = []
+                ctx["aq_notifications"] = []
         except Exception:
             ctx["aq_role"] = None
             ctx["aq_pending_review_count"] = 0
             ctx["aq_pending_qa_count"] = 0
             ctx["aq_unread_notifications_count"] = 0
             ctx["aq_unread_notifications"] = []
+            ctx["aq_notifications"] = []
     else:
         ctx["aq_role"] = None
         ctx["aq_pending_review_count"] = 0
         ctx["aq_pending_qa_count"] = 0
         ctx["aq_unread_notifications_count"] = 0
         ctx["aq_unread_notifications"] = []
+        ctx["aq_notifications"] = []
     return ctx

@@ -648,6 +648,11 @@ def qa_spec_detail_view(request, spec_id: int):
         ApprovalStatus.SUBMITTED_TO_QA_DEAN,
     )
 
+    course_specs_url = (
+        f"{reverse('course_specs:dashboard')}?program={spec.academic_program_id_id}"
+        if spec.academic_program_id_id
+        else reverse("course_specs:dashboard")
+    )
     annexes_list = [
         {
             "index_num": f"{idx:02d}",
@@ -655,7 +660,11 @@ def qa_spec_detail_view(request, spec_id: int):
             "title_ar": re.sub(r"^ملحق\s*\([^)]+\)\s*:\s*", "", title_ar).strip(),
             "title_en": re.sub(r"^Annex\s*\([^)]+\)\s*:\s*", "", title_en, flags=re.IGNORECASE).strip(),
             "is_landscape": is_land,
-            "preview_url": f"{reverse('print_program_annexes', args=[spec.pk])}?annex={key}",
+            "preview_url": (
+                course_specs_url
+                if key == "21"
+                else f"{reverse('print_program_annexes', args=[spec.pk])}?annex={key}"
+            ),
             "docx_url": reverse("export_single_annex", args=[spec.pk, key]),
         }
         for idx, (key, title_ar, title_en, _fn, is_land) in enumerate(ANNEX_CATALOG_META, start=1)

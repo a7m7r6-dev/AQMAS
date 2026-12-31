@@ -1,0 +1,212 @@
+<!-- التبويب 4: الوثائق الرسمية والتصدير وبوابات الاعتماد -->
+
+{% if is_spec_valid %}
+<section class="aq-lx-status-banner is-valid">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap;">
+        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <span class="aq-lx-pill aq-lx-pill-emerald">بوابات التحقق مكتملة 100% ✓</span>
+            <span style="font-size:13px; color:#065f46; font-weight:600;">
+                المخرجات: <strong>{{ cilos|length }}</strong> · المواضيع النظرية: <strong>{{ topics|length }}</strong>{% if has_practical_hours %} ·
+                المهام العملية: <strong>{{ practical_tasks|length }}</strong>{% endif %} · التقييم: <strong>{{ total_marks }} درجة</strong>
+            </span>
+        </div>
+        <span class="aq-lx-pill {% if spec.status == 'approved' %}aq-lx-pill-emerald{% else %}aq-lx-pill-amber{% endif %}">{{ spec.get_status_display }}</span>
+    </div>
+</section>
+{% else %}
+<section class="aq-lx-status-banner is-pending">
+    <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+        <span class="aq-lx-pill aq-lx-pill-amber">ملاحظات استكمال قبل الاعتماد ({{ validation_errors|length }})</span>
+    </div>
+    <ul style="margin:0; padding-right:20px; color:#78350f; font-size:13px; line-height:1.8;">
+        {% for err in validation_errors %}<li>{{ err }}</li>{% endfor %}
+    </ul>
+</section>
+{% endif %}
+
+<!-- 1. إجراءات الحوكمة والاعتماد -->
+{% if can_edit or can_review or role_prof.is_manager %}
+<section class="aq-lx-card">
+    <div class="aq-lx-card-head" style="border-bottom: 1.5px solid #cbd5e1;">
+        <div class="aq-lx-head-title">
+            <span class="aq-lx-sec-num">01</span>
+            <div>
+                <h2>حالة الاعتماد وإجراءات الحوكمة</h2>
+                <p class="aq-lx-card-sub">الإصدار الحالي: <strong>v{{ spec.version_number }}</strong> — الحالة: <strong>{{ spec.get_status_display }}</strong></p>
+            </div>
+        </div>
+        <span class="aq-lx-pill {% if spec.status == 'approved' %}aq-lx-pill-emerald{% elif spec.is_returned %}aq-lx-pill-rose{% else %}aq-lx-pill-amber{% endif %}">
+            {{ spec.get_status_display }}
+        </span>
+    </div>
+
+    <div class="aq-lx-card-body">
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+            {% if can_edit and is_spec_valid %}
+            <form method="post" action="?tab=documents" style="margin:0;" onsubmit="return confirm('إرسال توصيف المقرر للمراجعة الأكاديمية؟');">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="submit_spec">
+                <button type="submit" class="aq-lx-btn aq-lx-btn-primary">إرسال للمراجعة الأكاديمية &larr;</button>
+            </form>
+            {% endif %}
+
+            {% if can_review and spec.status != 'approved' and is_spec_valid %}
+            <form method="post" action="?tab=documents" style="margin:0;" onsubmit="return confirm('اعتماد وتفعيل توصيف المقرر رسمياً؟');">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="approve_spec">
+                <button type="submit" class="aq-lx-btn aq-lx-btn-success">اعتماد وتفعيل رسمياً ✓</button>
+            </form>
+            {% endif %}
+
+            {% if can_review and spec.status != 'draft' and spec.status != 'approved' %}
+            <button type="button" class="aq-lx-btn aq-lx-btn-outline" data-toggle-panel="aq-return-course-box">إرجاع للتعديل مع ملاحظة</button>
+            {% endif %}
+
+            {% if role_prof.is_manager and spec.status == 'approved' %}
+            <form method="post" action="?tab=documents" style="margin:0;" onsubmit="return confirm('إعادة فتح التوصيف المعتمد للتعديل كمسودة؟');">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="reopen_spec">
+                <button type="submit" class="aq-lx-btn aq-lx-btn-outline">فتح للتعديل (إرجاع لمسودة)</button>
+            </form>
+            {% endif %}
+
+            {% if can_edit and spec.status == 'draft' %}
+            <form method="post" action="{% url 'course_specs:delete_draft_spec' spec.pk %}" style="margin:0;" onsubmit="return confirm('حذف مسودة توصيف المقرر {{ course.course_code }} نهائياً؟');">
+                {% csrf_token %}
+                <button type="submit" class="aq-lx-btn aq-lx-btn-danger">حذف المسودة</button>
+            </form>
+            {% endif %}
+        </div>
+
+        {% if can_review and spec.status != 'draft' and spec.status != 'approved' %}
+        <div id="aq-return-course-box" class="aq-lx-drawer" style="display:none; margin-top:14px; margin-bottom:0;">
+            <div class="aq-lx-drawer-head">توجيه ملاحظات الإرجاع للتعديل</div>
+            <form method="post" action="?tab=documents" style="display:grid; gap:10px;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="return_spec">
+                <div class="aq-lx-field">
+                    <label>ملاحظات التوجيه المطلوبة للتعديل <span class="aq-req">*</span></label>
+                    <textarea name="review_notes" rows="3" class="aq-lx-textarea" required></textarea>
+                </div>
+                <div><button type="submit" class="aq-lx-btn aq-lx-btn-primary">تأكيد الإرجاع للتعديل</button></div>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+</section>
+{% endif %}
+
+<!-- 2. مركز الوثائق الرسمية المعتمدة (CAQA) -->
+<section class="aq-lx-card">
+    <div class="aq-lx-card-head" style="border-bottom: 1.5px solid #cbd5e1;">
+        <div class="aq-lx-head-title">
+            <span class="aq-lx-sec-num">02</span>
+            <div>
+                <h2>وثائق توصيف المقرر وخطة الطالب الرسمية (CAQA)</h2>
+            </div>
+        </div>
+    </div>
+
+    <div class="aq-lx-card-body">
+        <div class="aq-lx-export-grid">
+            <a href="{% url 'print_course_specification' spec.pk %}?mode=all&lang=ar" target="_blank" class="aq-lx-export-tile">
+                <div class="aq-lx-export-top">
+                    <span class="aq-lx-export-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                    </span>
+                </div>
+                <div>
+                    <span class="aq-lx-export-title">الوثيقة الشاملة (عربي)</span>
+                    <span class="aq-lx-export-sub">التوصيف + خطة الطالب</span>
+                </div>
+            </a>
+
+            <a href="{% url 'print_course_specification' spec.pk %}?mode=all&lang=en" target="_blank" class="aq-lx-export-tile">
+                <div class="aq-lx-export-top">
+                    <span class="aq-lx-export-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                    </span>
+                </div>
+                <div>
+                    <span class="aq-lx-export-title">Full Specification (EN)</span>
+                    <span class="aq-lx-export-sub">CAQA English Preview</span>
+                </div>
+            </a>
+
+            <a href="{% url 'print_course_specification' spec.pk %}?mode=all&lang=ar&format=pdf" target="_blank" class="aq-lx-export-tile is-pdf">
+                <div class="aq-lx-export-top">
+                    <span class="aq-lx-export-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    </span>
+                </div>
+                <div>
+                    <span class="aq-lx-export-title">ملف PDF عربي</span>
+                    <span class="aq-lx-export-sub">تحميل جاهز للطباعة</span>
+                </div>
+            </a>
+
+            <a href="{% url 'print_course_specification' spec.pk %}?mode=all&lang=en&format=pdf" target="_blank" class="aq-lx-export-tile is-pdf">
+                <div class="aq-lx-export-top">
+                    <span class="aq-lx-export-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    </span>
+                </div>
+                <div>
+                    <span class="aq-lx-export-title">ملف PDF إنجليزي</span>
+                    <span class="aq-lx-export-sub">Download English PDF</span>
+                </div>
+            </a>
+        </div>
+
+        <div class="aq-lx-export-group-label" style="margin-top:20px;"></div>
+        <div class="aq-lx-export-grid">
+            <a href="{% url 'print_course_specification' spec.pk %}?mode=spec&lang=ar" target="_blank" class="aq-lx-export-tile">
+                <div class="aq-lx-export-top">
+                    <span class="aq-lx-export-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                    </span>
+                </div>
+                <div>
+                    <span class="aq-lx-export-title">التوصيف فقط (1–10) عربي</span>
+                    <span class="aq-lx-export-sub">للقسم وضمان الجودة</span>
+                </div>
+            </a>
+
+            <a href="{% url 'print_course_specification' spec.pk %}?mode=spec&lang=en" target="_blank" class="aq-lx-export-tile">
+                <div class="aq-lx-export-top">
+                    <span class="aq-lx-export-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                    </span>
+                </div>
+                <div>
+                    <span class="aq-lx-export-title">Course Spec (1–10) EN</span>
+                    <span class="aq-lx-export-sub">Official CAQA Spec</span>
+                </div>
+            </a>
+
+            <a href="{% url 'print_course_specification' spec.pk %}?mode=plan&lang=ar" target="_blank" class="aq-lx-export-tile">
+                <div class="aq-lx-export-top">
+                    <span class="aq-lx-export-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    </span>
+                </div>
+                <div>
+                    <span class="aq-lx-export-title">خطة الطالب (Syllabus) عربي</span>
+                    <span class="aq-lx-export-sub">ملخص خطة الطالب الأسبوعية</span>
+                </div>
+            </a>
+
+            <a href="{% url 'print_course_specification' spec.pk %}?mode=plan&lang=en" target="_blank" class="aq-lx-export-tile">
+                <div class="aq-lx-export-top">
+                    <span class="aq-lx-export-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                    </span>
+                </div>
+                <div>
+                    <span class="aq-lx-export-title">Student Syllabus (EN)</span>
+                    <span class="aq-lx-export-sub">Course Plan Preview</span>
+                </div>
+            </a>
+        </div>
+    </div>
+</section>

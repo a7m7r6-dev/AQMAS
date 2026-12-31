@@ -108,6 +108,7 @@ class ActivitiesAssessmentInline(admin.TabularInline):
     fields = (
         "assessment_method_name",
         "week_due",
+        "week_due_label",
         "mark",
         "percentage",
         "aligned_cilos_display",
@@ -147,18 +148,58 @@ class CourseSpecificationAdmin(BaseModelAdmin):
         "course_id",
         "version_number",
         "academic_year",
-        "instructor",
+        "prepared_by_column",
+        "status",
         "is_active",
         "print_and_export_buttons",
     )
-    list_filter = ("is_active", "academic_year")
+    list_filter = ("status", "is_active", "academic_year")
     search_fields = (
         "course_id__course_code",
         "course_id__english_name",
         "course_id__arabic_name",
         "instructor__full_name",
+        "prepared_by_name",
+        "reviewed_by_name",
     )
     autocomplete_fields = ("course_id",)
+    fieldsets = (
+        (
+            "البيانات الأساسية والإصدار وحالة الاعتماد",
+            {
+                "fields": (
+                    "course_id",
+                    ("version_number", "academic_year"),
+                    ("status", "is_active"),
+                    "review_notes",
+                )
+            },
+        ),
+        (
+            "بيانات الإعداد والمراجعة والتدريس",
+            {
+                "fields": (
+                    ("instructor", "prepared_by_name"),
+                    ("reviewed_by", "reviewed_by_name"),
+                    "approved_by_bodies",
+                    ("language_of_teaching", "teaching_location"),
+                )
+            },
+        ),
+        (
+            "وصف المقرر وأهدافه",
+            {
+                "fields": ("general_description", "course_aims"),
+            },
+        ),
+        (
+            "بيانات التدقيق",
+            {
+                "fields": ("order", "created", "updated"),
+                "classes": ("collapse",),
+            },
+        ),
+    )
     inlines = [
         CourseOutcomesInline,
         TheoreticalTopicInline,
@@ -168,6 +209,10 @@ class CourseSpecificationAdmin(BaseModelAdmin):
         CoursePolicyInline,
     ]
     actions = ("action_validate_course_spec", "action_mark_approved")
+
+    @admin.display(description="إعداد / أستاذ المقرر")
+    def prepared_by_column(self, obj):
+        return obj.prepared_by_display or "—"
 
     def save_formset(self, request, form, formset, change):
         instances = formset.save(commit=False)
@@ -191,10 +236,14 @@ class CourseSpecificationAdmin(BaseModelAdmin):
         docx_url = reverse("export_course_specification", args=[obj.pk])
         attainment_url = reverse("attainment_report_course", args=[obj.course_id_id])
         return format_html(
-            '<a class="button" href="{}?mode=spec" target="_blank">توصيف المقرر</a> '
-            '<a class="button" href="{}?mode=plan" target="_blank">خطة المقرر</a> '
-            '<a class="button" href="{}">تصدير Word</a> '
-            '<a class="button" href="{}" target="_blank">تقرير القياس</a>',
+            '<a class="button" href="{}?mode=spec&lang=ar" target="_blank">التوصيف (عربي)</a> '
+            '<a class="button" href="{}?mode=spec&lang=en" target="_blank">Spec (EN)</a> '
+            '<a class="button" href="{}?mode=plan&lang=en" target="_blank">Syllabus</a> '
+            '<a class="button" href="{}?mode=all&lang=en&format=pdf" target="_blank">PDF</a> '
+            '<a class="button" href="{}">Word</a> '
+            '<a class="button" href="{}" target="_blank">القياس</a>',
+            base_url,
+            base_url,
             base_url,
             base_url,
             docx_url,

@@ -4,522 +4,849 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>توصيف وخطة مقرر {{ course.english_name }} ({{ course.course_code }})</title>
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body {
-            font-family: 'Segoe UI', 'Cairo', Tahoma, Arial, sans-serif;
-            background-color: #f8fafc;
-            color: #0f172a;
-            line-height: 1.65;
-            font-size: 11.5px;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
-        }
-        h1, .section-header-box, h2, h3, .panel-box {
-            font-family: 'Segoe UI', 'Cairo', Tahoma, Arial, sans-serif;
-        }
-        .action-bar {
-            position: sticky; top: 0; z-index: 1000;
-            background: linear-gradient(135deg, #1e3a8a, #1b3b6f);
-            color: white; padding: 12px 24px;
-            box-shadow: 0 4px 15px rgba(30, 58, 138, 0.25);
-            border-bottom: 2px solid #2563eb;
-        }
-        .action-top {
-            display: flex; align-items: center; justify-content: space-between;
-            flex-wrap: wrap; gap: 10px;
-        }
-        .action-bar h1 { font-size: 14.5px; font-weight: 800; }
-        .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
-        .btn {
-            display: inline-flex; align-items: center; gap: 6px;
-            padding: 7px 14px; border-radius: 6px; font-weight: 700;
-            font-size: 12px; cursor: pointer; text-decoration: none; border: none;
-        }
-        .btn-print { background: linear-gradient(135deg, #10b981, #059669); color: white; }
-        .btn-mode { background: rgba(255,255,255,0.12); color: white; border: 1px solid rgba(255,255,255,0.25); }
-        .btn-mode.active { background: #38bdf8; color: #0f172a; border-color: #38bdf8; }
-        .btn-portal { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; }
-        .document-wrapper {
-            max-width: 1080px; margin: 22px auto; background: white;
-            padding: 36px 44px; box-shadow: 0 5px 25px rgba(0,0,0,0.08);
-            border: 1px solid #cbd5e1; border-radius: 4px;
-        }
-        .section-block { margin-bottom: 24px; page-break-inside: auto; }
-        .page-break { page-break-before: always; margin-top: 20px; padding-top: 15px; }
-        .section-header-box {
-            background: #1e3a8a;
-            color: white; padding: 8px 16px; border-radius: 6px;
-            font-size: 13.5px; font-weight: 700; margin-bottom: 12px;
-            display: flex; align-items: center; gap: 10px;
-        }
-        .section-header-box .sec-num {
-            background: #ffffff; color: #1e3a8a; min-width: 24px; height: 24px;
-            border-radius: 50%; display: inline-flex; align-items: center;
-            justify-content: center; font-size: 12px; font-weight: 800;
-        }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 10.5px; }
-        th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: right; vertical-align: middle; }
-        th { background: #f1f5f9; color: #0f172a; font-weight: 700; }
-        .th-main { background: #1e3a8a; color: white; font-weight: 700; text-align: center; }
-        .text-center { text-align: center !important; }
-        .text-left { text-align: left !important; direction: ltr !important; }
-        .bold { font-weight: 700; }
-        .badge-code {
-            display: inline-block; background: #f1f5f9; color: #0f172a;
-            font-family: Consolas, monospace; font-weight: 800;
-            padding: 2px 6px; border-radius: 3px; border: 1px solid #cbd5e1;
-        }
-        .badge-domain {
-            display: inline-block; background: #e0f2fe; color: #0369a1;
-            padding: 2px 7px; border-radius: 4px; font-weight: 700; font-size: 10px;
-            margin-left: 3px;
-        }
-        .panel-box {
-            background: #ffffff; border: 1px solid #cbd5e1;
-            border-right: 4px solid #1e3a8a; padding: 12px 16px;
-            border-radius: 4px; margin-bottom: 12px;
-        }
-        .signatures-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 12px;
-            margin-top: 26px;
-            margin-bottom: 18px;
-            break-inside: avoid;
-            page-break-inside: avoid;
-            direction: rtl;
-        }
-        .signature-box {
-            border: 1px solid #cbd5e1;
-            border-radius: 8px;
-            padding: 12px 10px;
-            text-align: center;
-            background-color: #ffffff;
-        }
-        .signature-role {
-            font-size: 11.5px;
-            font-weight: 700;
-            color: #1e3a8a;
-            min-height: 32px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin-bottom: 24px;
-        }
-        .signature-line {
-            height: 1px;
-            background-color: #94a3b8;
-            margin: 0 10px 8px 10px;
-        }
-        .signature-name {
-            font-size: 11px;
-            color: #475569;
-            font-weight: 600;
-        }
-        @media print {
-            .action-bar { display: none !important; }
-            .document-wrapper { max-width: 100% !important; margin: 0 !important; padding: 0 !important; border: none !important; box-shadow: none !important; }
-        }
-    </style>
+    <title>توصيف وخطة مقرر {{ course.arabic_name|default:course.english_name }} ({{ course.course_code }})</title>
+    {% include "course_specs/_doc_styles.html" %}
 </head>
 <body>
-    <div class="action-bar">
-        <div class="action-top">
-            <h1>📑 {{ course.course_code }} — {{ course.english_name }} ({{ course.arabic_name }})</h1>
-            <div class="btn-group">
-                <a href="?mode=all" class="btn btn-mode {% if mode == 'all' %}active{% endif %}">📚 الوثيقة الشاملة (التوصيف + الخطة)</a>
-                <a href="?mode=spec" class="btn btn-mode {% if mode == 'spec' %}active{% endif %}">📄 الجزء (1): توصيف المقرر فقط (للقسم والجودة)</a>
-                <a href="?mode=plan" class="btn btn-mode {% if mode == 'plan' %}active{% endif %}">📋 الجزء (2): خطة المقرر فقط (Syllabus للطالب)</a>
-                <button class="btn btn-print" onclick="window.print()">🖨️ طباعة كـ PDF</button>
-                <a href="{% url 'export_course_specification' spec.pk %}" class="btn" style="background:#0f766e; color:#fff;">📥 تحميل Word (.docx)</a>
-                <a href="{% url 'attainment_report_course' course.pk %}" class="btn btn-portal">📊 تقرير قياس المخرجات</a>
-                <a href="{% url 'admin:course_specs_coursespecification_change' spec.pk %}" class="btn btn-mode" style="background: #1e3a8a; color: #fff;">🔙 العودة لتوصيف المقرر (Admin)</a>
-                <a href="{% url 'admin:index' %}" class="btn btn-mode">🏛️ لوحة تحكم النظام</a>
-            </div>
-        </div>
-    </div>
+    {% include "course_specs/_doc_action_bar.html" %}
 
     <div class="document-wrapper">
+        {% if not is_pdf %}
+            {% if is_spec_valid %}
+            <div class="validation-strip is-valid no-print">
+                <span>✓</span>
+                <span>بوابات التحقق لتوصيف المقرر مكتملة بنسبة 100% — المخرجات ({{ cilos|length }})، المواضيع النظرية ({{ topics|length }}){% if has_practical_hours %}، المهام العملية ({{ practical_tasks|length }}){% endif %}، وإجمالي التقييم ({{ total_marks }} درجة / {{ total_pct }}%).</span>
+            </div>
+            {% else %}
+            <div class="validation-strip is-warn no-print">
+                <span>⚠</span>
+                <div>
+                    <strong>ملاحظات استكمال توصيف المقرر ({{ validation_errors|length }}):</strong>
+                    <ul style="margin:3px 16px 0 0; padding:0;">
+                        {% for err in validation_errors %}<li>{{ err }}</li>{% endfor %}
+                    </ul>
+                </div>
+            </div>
+            {% endif %}
+        {% endif %}
+
         {% if mode == 'all' or mode == 'spec' %}
         <!-- ========================================================================= -->
-        <!-- الجزء الأول: وثيقة توصيف المقرر الدراسي (Course Specification - CAQA) -->
+        <!-- صفحة الغلاف الرسمية (Cover Page) -->
         <!-- ========================================================================= -->
-        {% include 'academic_structure/_official_header.html' with doc_banner_title=course.english_name doc_banner_subtitle="وثيقة توصيف المقرر الدراسي (Course Specification Document)" doc_banner_badge=doc_banner_badge %}
-
-        <!-- 1. البيانات العامة للمقرر -->
-        <div class="section-block">
-            <div class="section-header-box">
-                <span class="sec-num">1</span>
-                <span>1- البيانات العامة للمقرر (Course Identification & General Information)</span>
+        <section class="cover-page">
+            <div>
+                {% include 'academic_structure/_official_header.html' with doc_banner_title="وثيقة توصيف المقرر الدراسي" doc_banner_subtitle="Course Specification Document" doc_banner_badge=doc_banner_badge %}
             </div>
-            <table>
+
+            <div>
+                <div class="cover-hierarchy">
+                    {% if faculty %}<div>{{ faculty.arabic_name }}</div>{% endif %}
+                    {% if dept %}<div>{{ dept.arabic_name }}</div>{% endif %}
+                    {% if program %}<div>برنامج {{ program.program_name }}</div>{% endif %}
+                </div>
+
+                <div class="cover-doc-type">توصيف مقرر دراسي (Course Specification)</div>
+                <div class="cover-course-title">{{ course.arabic_name|default:course.english_name }}</div>
+                {% if course.english_name and course.arabic_name %}
+                <div class="cover-course-subtitle" dir="ltr">{{ course.english_name }}</div>
+                {% endif %}
+                <div><span class="cover-code-pill">{{ course.course_code }}</span></div>
+                <div class="cover-term">
+                    {% if level_num and sem_num %}السنة / المستوى ({{ level_num }}) — الفصل الدراسي ({{ sem_num }}){% endif %}
+                </div>
+            </div>
+
+            <div>
+                <div class="cover-meta-grid">
+                    <div class="cover-meta-card">
+                        <div class="cover-meta-label">إعداد (Prepared By)</div>
+                        <div class="cover-meta-value">{{ prepared_by_display }}</div>
+                    </div>
+                    <div class="cover-meta-card">
+                        <div class="cover-meta-label">مراجعة (Reviewed By)</div>
+                        <div class="cover-meta-value">{{ reviewed_by_display }}</div>
+                    </div>
+                </div>
+                <div class="cover-year">{% firstof effective_academic_year ssot_active_academic_year "—" %}</div>
+                <div class="muted" style="font-size:10.5px; margin-top:4px;">الإصدار: v{{ spec.version_number }} — الحالة: {{ spec.get_status_display }}</div>
+            </div>
+        </section>
+
+        <div class="page-break"></div>
+
+        {% include 'academic_structure/_official_header.html' with doc_banner_title=course.arabic_name|default:course.english_name doc_banner_subtitle="وثيقة توصيف المقرر الدراسي (Course Specification)" doc_banner_badge=doc_banner_badge %}
+
+        <!-- 1. التعريف بالمقرر والمعلومات العامة -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">1</span>
+                <span>التعريف بالمقرر والمعلومات العامة <bdi class="en-tag">(Course Identification and General Information)</bdi></span>
+            </div>
+            <table class="data-table">
                 <tbody>
                     <tr>
-                        <td class="bold" style="width: 22%;">اسم المقرر (Course Title)</td>
-                        <td style="width: 28%;"><strong>{{ course.english_name }}</strong> ({{ course.arabic_name }})</td>
-                        <td class="bold" style="width: 22%;">رمز المقرر (Course Code)</td>
-                        <td style="width: 28%;"><span class="badge-code">{{ course.course_code }}</span></td>
+                        <td class="row-num">1</td>
+                        <td class="label-col">اسم المقرر <bdi class="en-tag">(Course Title)</bdi></td>
+                        <td><strong>{{ course.arabic_name|default:"—" }}</strong>{% if course.english_name %} — <bdi class="en-tag">{{ course.english_name }}</bdi>{% endif %}</td>
                     </tr>
                     <tr>
-                        <td class="bold">الساعات المعتمدة والتوزيع الأسبوعي</td>
-                        <td><strong>{{ course.credit_hours }}</strong> (نظري: {{ course.lecture_hours }} | عملي: {{ course.practical_hours }} | تمارين: {{ course.tutorial_hours }} | تدريب: {{ course.training_hours }})</td>
-                        <td class="bold">البرنامج والقسم الأكاديمي</td>
-                        <td>{{ program.program_name|default:"—" }} — {{ dept.arabic_name|default:"—" }}{% if faculty %} ({{ faculty.arabic_name }}){% endif %}</td>
+                        <td class="row-num">2</td>
+                        <td class="label-col">رقم ورمز المقرر <bdi class="en-tag">(Course Number &amp; Code)</bdi></td>
+                        <td><span class="badge-code">{{ course.course_code }}</span></td>
                     </tr>
                     <tr>
-                        <td class="bold">تصنيف المقرر الدراسي</td>
+                        <td class="row-num">3</td>
+                        <td class="label-col">الساعات المعتمدة <bdi class="en-tag">(Credit Hours)</bdi></td>
+                        <td style="padding:0;">
+                            <table class="ch-subtable">
+                                <thead>
+                                    <tr>
+                                        <th colspan="4">ساعات الاتصال الأسبوعية <bdi class="en-tag">(C.H)</bdi></th>
+                                        <th rowspan="2">المجموع <bdi class="en-tag">(Total)</bdi></th>
+                                    </tr>
+                                    <tr>
+                                        <th>نظري <bdi class="en-tag">(Th.)</bdi></th>
+                                        <th>عملي <bdi class="en-tag">(Pr.)</bdi></th>
+                                        <th>تدريب <bdi class="en-tag">(Tr.)</bdi></th>
+                                        <th>تمارين/سمنار <bdi class="en-tag">(Tut./Sem.)</bdi></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>{{ course.lecture_hours|default:"0" }}</td>
+                                        <td>{{ course.practical_hours|default:"0" }}</td>
+                                        <td>{% if course.training_hours %}{{ course.training_hours }}{% else %}—{% endif %}</td>
+                                        <td>{% if course.tutorial_hours %}{{ course.tutorial_hours }}{% else %}—{% endif %}</td>
+                                        <td class="ch-total">{{ credit_hours_display }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">4</td>
+                        <td class="label-col">المستوى والفصل الدراسي <bdi class="en-tag">(Study Level / Semester)</bdi></td>
+                        <td>{% if level_num and sem_num %}السنة / المستوى {{ level_num }} — الفصل الدراسي {{ sem_num }}{% else %}—{% endif %}</td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">5</td>
+                        <td class="label-col">المتطلب السابق <bdi class="en-tag">(Pre-requisite)</bdi></td>
+                        <td>{% if course.pre_request %}<span class="badge-code">{{ course.pre_request.course_code }}</span> {{ course.pre_request.arabic_name|default:"" }}{% if course.pre_request.english_name %} (<bdi class="en-tag">{{ course.pre_request.english_name }}</bdi>){% endif %}{% else %}لا يوجد{% endif %}</td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">6</td>
+                        <td class="label-col">المتطلب المصاحب <bdi class="en-tag">(Co-requisite)</bdi></td>
+                        <td>{% if course.course_request %}<span class="badge-code">{{ course.course_request.course_code }}</span> {{ course.course_request.arabic_name|default:course.course_request.english_name }}{% else %}لا يوجد{% endif %}</td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">7</td>
+                        <td class="label-col">البرنامج الأكاديمي الذي يُقدّم فيه المقرر</td>
+                        <td>{{ program.program_name|default:"—" }}{% if dept %} — {{ dept.arabic_name }}{% endif %}{% if faculty %} ({{ faculty.arabic_name }}){% endif %}</td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">8</td>
+                        <td class="label-col">لغة تدريس المقرر <bdi class="en-tag">(Language of Teaching)</bdi></td>
+                        <td class="bold"><bdi class="en-tag">{{ effective_language }}</bdi></td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">9</td>
+                        <td class="label-col">مكان تدريس المقرر <bdi class="en-tag">(Location of Teaching)</bdi></td>
+                        <td><bdi class="en-tag">{{ effective_location }}</bdi></td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">10</td>
+                        <td class="label-col">إعداد <bdi class="en-tag">(Prepared By)</bdi></td>
+                        <td class="bold"><bdi class="en-tag">{{ prepared_by_display }}</bdi></td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">11</td>
+                        <td class="label-col">جهات الاعتماد <bdi class="en-tag">(Approved By)</bdi></td>
+                        <td class="text-left">
+                            {% for body in approved_by_list %}
+                            <div>• {{ body }}</div>
+                            {% endfor %}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="row-num">12</td>
+                        <td class="label-col">تصنيف المقرر والإصدار</td>
                         <td>
-                            <span class="badge-domain">{{ course.get_course_type_display }}</span>
-                            <span class="badge-domain">{{ course.get_course_source_display }}</span>
-                            <span class="badge-domain">{{ course.get_course_nature_display }}</span>
+                            <span class="badge-pill">{{ course.get_course_type_display }}</span>
+                            <span class="badge-pill">{{ course.get_course_source_display }}</span>
+                            <span class="badge-pill">{{ course.get_course_nature_display }}</span>
                             {% if course.elective_mode and course.elective_mode != 'not_elective' %}
-                                <span class="badge-domain">{{ course.get_elective_mode_display }}</span>
+                            <span class="badge-pill">{{ course.get_elective_mode_display }}</span>
                             {% endif %}
-                        </td>
-                        <td class="bold">
-                            {% if course.elective_mode == 'elective_option' and course.parent_elective_course %}
-                                المقرر الاختياري التابع له في الخطة
-                            {% else %}
-                                العام الجامعي والإصدار
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if course.elective_mode == 'elective_option' and course.parent_elective_course %}
-                                <span class="badge-code">{{ course.parent_elective_course.course_code }}</span> — {{ course.parent_elective_course.arabic_name|default:course.parent_elective_course.english_name }}
-                            {% else %}
-                                {% firstof effective_academic_year spec.academic_year ssot_active_academic_year institution.active_academic_year "—" %} (v{{ spec.version_number }})
-                            {% endif %}
+                            <span class="badge-pill">v{{ spec.version_number }} — {{ spec.get_status_display }}</span>
                         </td>
                     </tr>
+                    {% if course.elective_mode == 'elective_option' and course.parent_elective_course %}
                     <tr>
-                        <td class="bold">المستوى والفصل الدراسي</td>
-                        <td>{% if offering and offering.academic_level %}المستوى {{ offering.academic_level.level_number }} - الفصل {{ offering.academic_level.semester_number }}{% elif course.level_number %}المستوى {{ course.level_number }} - الفصل {{ course.semester_number }}{% else %}—{% endif %}</td>
-                        <td class="bold">المتطلب السابق (Pre-requisite)</td>
-                        <td>{% if course.pre_request %}{{ course.pre_request.course_code }} - {{ course.pre_request.english_name }}{% else %}None{% endif %}</td>
+                        <td class="row-num">13</td>
+                        <td class="label-col">المقرر الاختياري التابع له في الخطة</td>
+                        <td><span class="badge-code">{{ course.parent_elective_course.course_code }}</span> — {{ course.parent_elective_course.arabic_name|default:course.parent_elective_course.english_name }}</td>
                     </tr>
-                    <tr>
-                        <td class="bold">أستاذ / موصّف المقرر (Instructor)</td>
-                        <td>{{ spec.instructor.full_name|default:"—" }}</td>
-                        <td class="bold">حالة الاعتماد</td>
-                        <td><span class="badge-domain">{{ spec.get_status_display }}</span>{% if effective_academic_year %} | {{ effective_academic_year }}{% endif %}</td>
-                    </tr>
+                    {% endif %}
                 </tbody>
             </table>
+        </section>
 
-            <div class="panel-box">
-                <h4>• وصف المقرر وأهدافه (Course General Description & Aims):</h4>
-                <p class="text-left">{{ spec.general_description|default:course.description|default:"—" }}</p>
+        <!-- 2. وصف المقرر -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">2</span>
+                <span>وصف المقرر الدراسي <bdi class="en-tag">(Course Description)</bdi></span>
+            </div>
+            <div class="info-card has-accent-rtl">
+                <div dir="auto">{{ spec.general_description|default:course.description|default:"—"|linebreaksbr }}</div>
                 {% if spec.course_aims %}
-                <p class="text-left" style="margin-top: 6px;"><strong>Course Aims:</strong> {{ spec.course_aims }}</p>
+                <div style="margin-top:10px; padding-top:8px; border-top:1px dashed #cbd5e1;" dir="auto">
+                    <strong style="color:#1e3a8a;">أهداف المقرر <bdi class="en-tag">(Course Aims)</bdi>:</strong><br>
+                    {{ spec.course_aims|linebreaksbr }}
+                </div>
                 {% endif %}
             </div>
-        </div>
+        </section>
 
-        <!-- 2. مخرجات تعلم المقرر ومصفوفة البناء التوافقي (CILOs Constructive Alignment Matrix) -->
-        <div class="section-block">
-            <div class="section-header-box">
-                <span class="sec-num">2</span>
-                <span>2- مخرجات التعلم المقصودة للمقرر ومصفوفة المواءمة التوافقية (CILOs × PILOs × Strategies × Assessments)</span>
+        <div class="page-break"></div>
+
+        <!-- 3. مخرجات تعلم المقرر ومواءمتها مع مخرجات البرنامج -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">3</span>
+                <span>مخرجات التعلم المقصودة للمقرر <bdi class="en-tag">(Intended Learning Outcomes - ILOs)</bdi></span>
             </div>
-            <table>
+            <table class="data-table">
                 <thead>
                     <tr>
-                        <th class="text-center" style="width: 6%;">CILO</th>
-                        <th style="width: 14%;">المجال (Domain)</th>
-                        <th style="width: 28%;">نص مخرج تعلم المقرر (Course ILO)</th>
-                        <th class="text-center" style="width: 7%;">PILO</th>
-                        <th class="text-center" style="width: 9%;">العتبة (Target)</th>
-                        <th style="width: 18%;">استراتيجيات التدريس (Teaching)</th>
-                        <th style="width: 18%;">أنشطة التقييم (Assessment)</th>
+                        <th style="width:45%;">مخرجات التعلم المقصودة للبرنامج <bdi class="en-tag">(PILOs)</bdi><br><span style="font-weight:400; font-size:9px;">بعد إتمام هذا البرنامج يكون الطالب قادراً على</span></th>
+                        <th style="width:55%;">مخرجات التعلم المقصودة للمقرر <bdi class="en-tag">(CILOs)</bdi><br><span style="font-weight:400; font-size:9px;">بعد دراسة هذا المقرر يكون الطالب قادراً على</span></th>
                     </tr>
                 </thead>
                 <tbody>
-                    {% for c in cilos %}
-                    <tr>
-                        <td class="text-center"><span class="badge-code">{{ c.learning_outcome_code }}</span></td>
-                        <td><strong>{{ c.get_cilo_domain_display }}</strong></td>
-                        <td class="text-left">{{ c.learning_outcome_text }}</td>
-                        <td class="text-center">
-                            {% if c.curriculum_map %}
-                                <span class="badge-code">{{ c.curriculum_map.pilo.plo_code }}</span>
-                            {% else %}—{% endif %}
-                        </td>
-                        <td class="text-center">
-                            {% if c.target_level %}
-                                {{ c.target_level.student_percentage }}% @ ≥{{ c.target_level.grade_percentage }}%
-                            {% else %}—{% endif %}
-                        </td>
-                        <td class="text-left">
-                            {% for ts in c.teaching_strategy_id.all %}
-                                <div>• {{ ts.teaching_strategy_name }}</div>
-                            {% empty %}—{% endfor %}
-                        </td>
-                        <td class="text-left">
-                            {% for act in c.activities_assessment_id.all %}
-                                <div>• {{ act.assessment_method_name }}</div>
-                            {% empty %}—{% endfor %}
-                        </td>
+                    {% for dg in cilo_domain_groups %}
+                    <tr class="domain-row">
+                        <td colspan="2">({{ dg.domain_code }}) {{ dg.short_ar }} <bdi class="en-tag">({{ dg.short_en }})</bdi></td>
                     </tr>
+                    {% for pb in dg.pilo_rows %}
+                        {% for c in pb.cilos %}
+                        <tr>
+                            {% if forloop.first %}
+                            <td rowspan="{{ pb.cilos|length }}" class="text-left" style="background:#f8fafc;">
+                                {% if pb.pilo_code != '—' %}
+                                <strong style="color:#1e3a8a;">({{ pb.pilo_code }})</strong> {{ pb.pilo_text }}
+                                {% else %}—{% endif %}
+                            </td>
+                            {% endif %}
+                            <td class="text-left">
+                                <span class="badge-code">{{ c.learning_outcome_code }}</span>
+                                <strong>{{ c.verb_word }}</strong> {{ c.rest_text }}
+                                {% if c.target_level %}
+                                <div class="muted" style="font-size:8.8px; direction:rtl; text-align:right; margin-top:2px;">العتبة المستهدفة: {{ c.target_level.student_percentage|floatformat:"-2" }}% من الطلاب بدرجة {{ c.target_level.grade_percentage|floatformat:"-2" }}% فأعلى</div>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% endfor %}
+                    {% empty %}
+                    <tr><td colspan="2" class="text-center muted">لا توجد مخرجات تعلم مسجلة للمقرر بعد.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
-        </div>
+        </section>
 
-        <!-- 3. المواضيع النظرية والفرعية (Theoretical Topics) -->
-        <div class="section-block">
-            <div class="section-header-box">
-                <span class="sec-num">3</span>
-                <span>3- المواضيع النظرية والوحدات الفرعية ومخرجات التعلم المرتبطة بها (Theoretical Course Topics)</span>
+        <!-- 4. مواءمة المخرجات مع استراتيجيات التدريس وأساليب التقييم -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">4</span>
+                <span>مواءمة مخرجات المقرر مع استراتيجيات التدريس وأساليب التقييم <bdi class="en-tag">(Alignment CILOs)</bdi></span>
             </div>
-            <table>
+            <table class="data-table">
                 <thead>
                     <tr>
-                        <th class="text-center" style="width: 5%;">م.</th>
-                        <th style="width: 26%;">عنوان الوحدة / الموضوع النظري (Topic Title)</th>
-                        <th>المواضيع الفرعية التفصيلية (Sub-Topics)</th>
-                        <th class="text-center" style="width: 9%;">عدد الأسابيع</th>
-                        <th class="text-center" style="width: 9%;">ساعات الاتصال</th>
-                        <th class="text-center" style="width: 13%;">مخرجات CILO</th>
+                        <th style="width:46%;">مخرجات تعلم المقرر <bdi class="en-tag">(CILOs)</bdi></th>
+                        <th style="width:27%;">استراتيجيات التدريس<br><bdi class="en-tag" style="font-weight:400; font-size:9px;">(Teaching Strategies)</bdi></th>
+                        <th style="width:27%;">أساليب التقييم<br><bdi class="en-tag" style="font-weight:400; font-size:9px;">(Methods of Assessment)</bdi></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for grp in cilo_alignment_groups %}
+                    <tr>
+                        <td class="text-left">
+                            {% for c in grp.cilos %}
+                            <div class="cilo-item">
+                                <span class="badge-code">{{ c.learning_outcome_code }}</span>
+                                <strong>{{ c.verb_word }}</strong> {{ c.rest_text }}
+                            </div>
+                            {% endfor %}
+                        </td>
+                        <td class="text-left">
+                            <ul class="clean-list">
+                                {% for ts_name in grp.teaching_strategies %}
+                                <li>{{ ts_name }}</li>
+                                {% empty %}
+                                <li class="muted">—</li>
+                                {% endfor %}
+                            </ul>
+                        </td>
+                        <td class="text-left">
+                            <ul class="clean-list">
+                                {% for as_name in grp.assessment_methods %}
+                                <li>{{ as_name }}</li>
+                                {% empty %}
+                                <li class="muted">—</li>
+                                {% endfor %}
+                            </ul>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="3" class="text-center muted">لا توجد بيانات مواءمة متاحة.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <!-- 5. محتوى المقرر الدراسي (نظري + عملي) -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">5</span>
+                <span>محتوى المقرر الدراسي <bdi class="en-tag">(Course Content)</bdi></span>
+            </div>
+            <div class="sub-bar is-accent">أ – الجانب النظري <bdi class="en-tag">(a – Theoretical Aspect)</bdi></div>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="width:5%;">م</th>
+                        <th style="width:20%;">الوحدة / الموضوع النظري</th>
+                        <th style="width:45%;">الموضوعات الفرعية التفصيلية <bdi class="en-tag">(Sub Topics)</bdi></th>
+                        <th style="width:8%;">عدد الأسابيع</th>
+                        <th style="width:8%;">ساعات الاتصال</th>
+                        <th style="width:14%;">مخرجات <bdi class="en-tag">CILOs</bdi></th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for t in topics %}
                     <tr>
-                        <td class="text-center bold">{{ t.topic_order }}</td>
+                        <td class="row-num">{{ t.topic_order }}</td>
                         <td class="text-left bold">{{ t.topic_units }}</td>
                         <td class="text-left">
-                            {% for st in t.sub_topic.all %}
-                                <div>• {{ st.sub_title }}</div>
+                            {% for st in t.sub_topics_list %}
+                            <div class="subtopic-item">
+                                - {% if st.sub_text %}<strong>{{ st.sub_title }}:</strong> {{ st.sub_text }}{% else %}{{ st.sub_title }}{% endif %}
+                            </div>
+                            {% empty %}
+                            <span class="muted">—</span>
                             {% endfor %}
                         </td>
                         <td class="text-center">{{ t.number_of_weeks }}</td>
                         <td class="text-center bold">{{ t.contact_hours }}</td>
                         <td class="text-center"><span class="badge-code">{{ t.cilo_codes|default:"—" }}</span></td>
                     </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="text-center muted">لا توجد موضوعات نظرية مسجلة.</td></tr>
                     {% endfor %}
-                    <tr style="background: #e2e8f0; font-weight: 800;">
-                        <td colspan="3" class="text-center">إجمالي الأسابيع وساعات الاتصال للجانب النظري (Total Theoretical Hours)</td>
-                        <td class="text-center">{{ total_topic_weeks }}</td>
-                        <td class="text-center">{{ total_topic_hours }}</td>
+                    <tr class="total-row">
+                        <td colspan="3">إجمالي عدد الأسابيع وساعات الاتصال للجانب النظري</td>
+                        <td>{{ total_topic_weeks }}</td>
+                        <td>{{ total_topic_hours }}</td>
                         <td>—</td>
                     </tr>
                 </tbody>
             </table>
-        </div>
 
-        <!-- 4. المهام والتجارب العملية (Practical Tasks) -->
-        <div class="section-block">
-            <div class="section-header-box">
-                <span class="sec-num">4</span>
-                <span>4- قائمة التجارب والمهام العملية والمعملية (Practical / Laboratory Tasks)</span>
-            </div>
-            <table>
+            {% if has_practical_hours %}
+            <div class="sub-bar is-accent">ب – الجانب العملي والمعمل <bdi class="en-tag">(b – Practical Aspect)</bdi></div>
+            <table class="data-table">
                 <thead>
                     <tr>
-                        <th class="text-center" style="width: 6%;">م.</th>
-                        <th>وصف التجربة / المهمة العملية (Practical Task Description)</th>
-                        <th class="text-center" style="width: 10%;">عدد الأسابيع</th>
-                        <th class="text-center" style="width: 10%;">ساعات الاتصال</th>
-                        <th class="text-center" style="width: 16%;">مخرجات CILO المرتبطة</th>
+                        <th style="width:6%;">م</th>
+                        <th style="width:62%;">المهام والتجارب العملية <bdi class="en-tag">(Tasks / Experiments)</bdi></th>
+                        <th style="width:9%;">عدد الأسابيع</th>
+                        <th style="width:9%;">ساعات الاتصال</th>
+                        <th style="width:14%;">مخرجات <bdi class="en-tag">CILOs</bdi></th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for pt in practical_tasks %}
                     <tr>
-                        <td class="text-center bold">{{ pt.task_order }}</td>
-                        <td class="text-left">{{ pt.task_description }}</td>
+                        <td class="row-num">{{ pt.task_order }}</td>
+                        <td class="text-left">
+                            {% if pt.task_title %}
+                            <div class="bold" style="margin-bottom:2px;">{{ pt.task_title }}</div>
+                            <div>{{ pt.task_body|linebreaksbr }}</div>
+                            {% else %}
+                            {{ pt.task_body|linebreaksbr }}
+                            {% endif %}
+                        </td>
                         <td class="text-center">{{ pt.number_of_weeks }}</td>
                         <td class="text-center bold">{{ pt.contact_hours }}</td>
                         <td class="text-center"><span class="badge-code">{{ pt.cilo_codes|default:"—" }}</span></td>
                     </tr>
+                    {% empty %}
+                    <tr><td colspan="5" class="text-center muted">لا توجد مهام عملية مسجلة.</td></tr>
                     {% endfor %}
-                    <tr style="background: #e2e8f0; font-weight: 800;">
-                        <td colspan="2" class="text-center">إجمالي الجانب العملي (Total Practical Hours)</td>
-                        <td class="text-center">{{ total_task_weeks }}</td>
-                        <td class="text-center">{{ total_task_hours }}</td>
+                    <tr class="total-row">
+                        <td colspan="2">إجمالي عدد الأسابيع وساعات الاتصال للجانب العملي</td>
+                        <td>{{ total_task_weeks }}</td>
+                        <td>{{ total_task_hours }}</td>
                         <td>—</td>
                     </tr>
                 </tbody>
             </table>
-        </div>
+            {% endif %}
+        </section>
 
-        <!-- 5. جدول أنشطة التقييم والمراجع والسياسات -->
-        <div class="section-block">
-            <div class="section-header-box">
-                <span class="sec-num">5</span>
-                <span>5- جدول تقييم الطلاب وتوزيع الدرجات والمراجع المعتمدة</span>
+        <!-- 6. استراتيجيات التدريس -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">6</span>
+                <span>استراتيجيات التدريس في المقرر <bdi class="en-tag">(Teaching Strategies of the Course)</bdi></span>
             </div>
-            <table>
+            <div class="info-card has-accent-rtl">
+                <ul class="clean-list text-left">
+                    {% for ts in course_teaching_strategies %}
+                    <li>{{ ts.teaching_strategy_name }}</li>
+                    {% empty %}
+                    <li class="muted">—</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </section>
+
+        <!-- 7. أساليب وطرق التقييم -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">7</span>
+                <span>أساليب وطرق التقييم في المقرر <bdi class="en-tag">(Methods of Assessment of the Course)</bdi></span>
+            </div>
+            <div class="info-card has-accent-rtl">
+                <ul class="clean-list text-left">
+                    {% for ast in course_assessment_strategies %}
+                    <li>{{ ast.assessment_strategy_name }}</li>
+                    {% empty %}
+                    <li class="muted">—</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </section>
+
+        <!-- 8. أنشطة وأساليب التقييم وتوزيع الدرجات -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">8</span>
+                <span>أنشطة وأساليب التقييم وتوزيع الدرجات <bdi class="en-tag">(Activities and Assessment Methods)</bdi></span>
+            </div>
+            <table class="data-table">
                 <thead>
                     <tr>
-                        <th class="text-center" style="width: 6%;">م.</th>
-                        <th>أسلوب / نشاط التقييم (Assessment Method)</th>
-                        <th class="text-center" style="width: 14%;">أسبوع التقييم</th>
-                        <th class="text-center" style="width: 14%;">الدرجة (Mark)</th>
-                        <th class="text-center" style="width: 14%;">النسبة المئوية (%)</th>
+                        <th style="width:5%;">م</th>
+                        <th style="width:27%;">نشاط / أسلوب التقييم</th>
+                        <th style="width:18%;">موعد الاستحقاق<br><bdi class="en-tag" style="font-weight:400; font-size:9px;">(Week Due)</bdi></th>
+                        <th style="width:10%;">الدرجة</th>
+                        <th style="width:11%;">النسبة (%)</th>
+                        <th style="width:29%;">مخرجات التعلم المقاسة <bdi class="en-tag">(CILOs)</bdi></th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for a in assessments %}
                     <tr>
-                        <td class="text-center bold">{{ forloop.counter }}</td>
+                        <td class="row-num">{{ forloop.counter }}</td>
                         <td class="text-left bold">{{ a.assessment_method_name }}</td>
-                        <td class="text-center">الأسبوع {{ a.week_due }}</td>
-                        <td class="text-center bold">{{ a.mark }}</td>
-                        <td class="text-center bold">{{ a.percentage }} %</td>
+                        <td class="text-center">{{ a.week_due_display_ar }}</td>
+                        <td class="text-center bold">{{ a.mark_display }}</td>
+                        <td class="text-center bold">{{ a.percentage_display }}%</td>
+                        <td class="text-center"><span class="badge-code">{{ a.aligned_cilo_codes|default:"—" }}</span></td>
                     </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="text-center muted">لا توجد أنشطة تقييم مسجلة.</td></tr>
                     {% endfor %}
-                    <tr style="background: #e2e8f0; font-weight: 800;">
-                        <td colspan="3" class="text-center">المجموع الكلي (Total Score)</td>
-                        <td class="text-center">{{ total_marks }}</td>
-                        <td class="text-center">{{ total_pct }} %</td>
+                    <tr class="total-row">
+                        <td colspan="3">المجموع الكلي (Total)</td>
+                        <td>{{ total_marks }}</td>
+                        <td>{{ total_pct }}%</td>
+                        <td>—</td>
                     </tr>
                 </tbody>
             </table>
+        </section>
 
-            <table>
+        <!-- 9. مراجع ومصادر التعلم -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">9</span>
+                <span>مراجع ومصادر التعلم <bdi class="en-tag">(Learning Resources)</bdi></span>
+            </div>
+            <table class="data-table">
+                <tbody class="resource-cat-group">
+                    <tr class="resource-cat-row"><td colspan="2">1- الكتب المقررة <bdi class="en-tag">(Required Textbooks — max 2)</bdi></td></tr>
+                    {% for r in required_textbooks %}
+                    <tr>
+                        <td class="row-num">{{ forloop.counter }}</td>
+                        <td class="text-left"><strong>{{ r.resource_title }}</strong>{% if r.resource_details %}<br>{{ r.resource_details }}{% endif %}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="2" class="text-center muted">—</td></tr>
+                    {% endfor %}
+                </tbody>
+                <tbody class="resource-cat-group">
+                    <tr class="resource-cat-row"><td colspan="2">2- المراجع والقراءات الموصى بها <bdi class="en-tag">(Recommended Readings and Reference Materials)</bdi></td></tr>
+                    {% for r in recommended_readings %}
+                    <tr>
+                        <td class="row-num">{{ forloop.counter }}</td>
+                        <td class="text-left"><strong>{{ r.resource_title }}</strong>{% if r.resource_details %}<br>{{ r.resource_details }}{% endif %}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="2" class="text-center muted">—</td></tr>
+                    {% endfor %}
+                </tbody>
+                <tbody class="resource-cat-group">
+                    <tr class="resource-cat-row"><td colspan="2">3- المواد الإلكترونية والمواقع <bdi class="en-tag">(Electronic Materials and Web Sites)</bdi></td></tr>
+                    {% for r in electronic_resources %}
+                    <tr>
+                        <td class="row-num">{{ forloop.counter }}</td>
+                        <td class="text-left">
+                            {% if r.resource_url %}<a href="{{ r.resource_url }}" target="_blank" rel="noopener" class="resource-url">{{ r.resource_url }}</a><br>{% endif %}
+                            <strong>{{ r.resource_title }}</strong>{% if r.resource_detail_text %}: {{ r.resource_detail_text }}{% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="2" class="text-center muted">—</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <!-- 10. سياسات وضوابط المقرر -->
+        <section class="section-block">
+            <div class="section-bar">
+                <span class="num-badge">10</span>
+                <span>سياسات وضوابط المقرر الدراسي <bdi class="en-tag">(Course Policies)</bdi></span>
+            </div>
+            <table class="data-table">
                 <thead>
                     <tr>
-                        <th style="width: 26%;">نوع المرجع (Source Type)</th>
-                        <th style="width: 34%;">عنوان المرجع (Resource Title)</th>
-                        <th>التفاصيل والناشر (Details)</th>
+                        <th style="width:5%;">م</th>
+                        <th style="width:22%;">السياسة <bdi class="en-tag">(Policy)</bdi></th>
+                        <th style="width:73%;">الضوابط والتفاصيل <bdi class="en-tag">(Description)</bdi></th>
                     </tr>
                 </thead>
                 <tbody>
-                    {% for r in resources %}
+                    {% for pol in policies %}
                     <tr>
-                        <td><span class="badge-domain">{{ r.get_source_type_display|default:r.resource_type|default:"—" }}</span></td>
-                        <td class="text-left bold">{{ r.resource_title }}</td>
-                        <td class="text-left">{{ r.resource_details }}</td>
+                        <td class="row-num">{{ forloop.counter }}</td>
+                        <td class="label-col text-left" style="width:22%;">{{ pol.course_policy_title }}</td>
+                        <td class="text-left">
+                            {% if pol.policy_lines|length > 1 %}
+                            <ul class="clean-list">
+                                {% for ln in pol.policy_lines %}<li>{{ ln }}</li>{% endfor %}
+                            </ul>
+                            {% else %}
+                            {{ pol.description|linebreaksbr }}
+                            {% endif %}
+                        </td>
                     </tr>
+                    {% empty %}
+                    <tr><td colspan="3" class="text-center muted">لا توجد سياسات مسجلة.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
-        </div>
+        </section>
         {% endif %}
 
         {% if mode == 'all' or mode == 'plan' %}
         <!-- ========================================================================= -->
-        <!-- الجزء الثاني: خطة المقرر الدراسي للطالب (Course Plan / Student Syllabus) -->
+        <!-- الجزء الثاني: خطة المقرر الدراسي للطالب (Course Plan / Syllabus) -->
         <!-- ========================================================================= -->
         <div class="{% if mode == 'all' %}page-break{% endif %}">
-            {% include 'academic_structure/_official_header.html' with doc_banner_title=course.english_name doc_banner_subtitle="خطة المقرر الدراسي للطالب (Student Course Plan / Syllabus)" doc_banner_badge=doc_banner_badge %}
+            {% include 'academic_structure/_official_header.html' with doc_banner_title=course.arabic_name|default:course.english_name doc_banner_subtitle="خطة المقرر الدراسي للطالب (Course Plan / Syllabus)" doc_banner_badge=doc_banner_badge %}
 
-            <!-- بيانات أستاذ المقرر والساعات المكتبية -->
-            <div class="section-block">
-                <div class="section-header-box">
-                    <span class="sec-num">I</span>
-                    <span>أولاً: بيانات أستاذ المقرر والساعات المكتبية (Course Instructor & Office Hours)</span>
+            <!-- 1. البيانات العامة للمقرر (موجز في الخطة) -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">1</span>
+                    <span>التعريف بالمقرر والمعلومات العامة <bdi class="en-tag">(Course Identification)</bdi></span>
                 </div>
-                <table>
+                <table class="data-table is-syllabus">
                     <tbody>
                         <tr>
-                            <td class="bold" style="width: 22%;">اسم أستاذ المقرر (Instructor Name)</td>
-                            <td style="width: 28%;">{{ spec.instructor.full_name|default:"—" }}</td>
-                            <td class="bold" style="width: 22%;">الرتبة العلمية والتخصص</td>
-                            <td style="width: 28%;">{% if spec.instructor %}{{ spec.instructor.academic_rank|default:"—" }} — {{ spec.instructor.specialization|default:"—" }}{% else %}—{% endif %}</td>
+                            <td class="label-col" style="width:24%;">اسم المقرر</td>
+                            <td style="width:26%;"><strong>{{ course.arabic_name|default:course.english_name }}</strong></td>
+                            <td class="label-col" style="width:24%;">رمز المقرر</td>
+                            <td style="width:26%;"><span class="badge-code">{{ course.course_code }}</span></td>
                         </tr>
                         <tr>
-                            <td class="bold">مكان المكتب (Office Location)</td>
-                            <td>{% if spec.instructor %}{{ spec.instructor.office_location|default:"—" }}{% else %}—{% endif %}</td>
-                            <td class="bold">الساعات المكتبية (Office Hours)</td>
-                            <td class="bold">{% if spec.office_hours %}{{ spec.office_hours }}{% elif spec.instructor %}{{ spec.instructor.office_hours|default:"—" }}{% else %}—{% endif %}</td>
+                            <td class="label-col">الساعات المعتمدة والتوزيع</td>
+                            <td><strong>{{ credit_hours_display }}</strong> (نظري: {{ course.lecture_hours }} | عملي: {{ course.practical_hours }})</td>
+                            <td class="label-col">المستوى والفصل</td>
+                            <td>{% if level_num and sem_num %}السنة {{ level_num }} — الفصل {{ sem_num }}{% else %}—{% endif %}</td>
                         </tr>
                         <tr>
-                            <td class="bold">البريد الإلكتروني (Email)</td>
-                            <td class="text-left">{% if spec.instructor %}{% firstof spec.instructor.user.email spec.instructor.email "—" %}{% else %}—{% endif %}</td>
-                            <td class="bold">رقم التواصل (Phone)</td>
-                            <td class="text-left">{% if spec.instructor %}{{ spec.instructor.phone|default:"—" }}{% else %}—{% endif %}</td>
+                            <td class="label-col">المتطلب السابق / المصاحب</td>
+                            <td>{% if course.pre_request %}{{ course.pre_request.course_code }}{% else %}لا يوجد{% endif %} / {% if course.course_request %}{{ course.course_request.course_code }}{% else %}لا يوجد{% endif %}</td>
+                            <td class="label-col">اللغة / مكان التدريس</td>
+                            <td>{{ effective_language }} — {{ effective_location }}</td>
                         </tr>
                     </tbody>
                 </table>
-            </div>
+            </section>
 
-            <!-- التقويم الأسبوعي للمواضيع النظرية والعملية -->
-            <div class="section-block">
-                <div class="section-header-box" style="background: linear-gradient(135deg, #0369a1, #0284c7);">
-                    <span class="sec-num">II</span>
-                    <span>ثانياً: الخطة الأسبوعية لتنفيذ مفردات المقرر النظرية والعملية (Weekly Schedule)</span>
+            <!-- 2. وصف المقرر -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">2</span>
+                    <span>وصف المقرر <bdi class="en-tag">(Course Description)</bdi></span>
                 </div>
-                <table>
+                <div class="info-card has-accent-rtl" dir="auto">
+                    {{ spec.general_description|default:course.description|default:"—"|linebreaksbr }}
+                </div>
+            </section>
+
+            <!-- 3. مخرجات تعلم المقرر (قائمة مختصرة للطالب) -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">3</span>
+                    <span>مخرجات التعلم المقصودة للمقرر <bdi class="en-tag">(CILOs)</bdi></span>
+                </div>
+                <table class="data-table is-syllabus">
+                    <tbody>
+                        {% for c in cilos %}
+                        <tr>
+                            <td class="row-num" style="width:10%;">{{ c.learning_outcome_code }}</td>
+                            <td class="text-left"><strong>{{ c.verb_word }}</strong> {{ c.rest_text }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="2" class="text-center muted">—</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- 5. الخطة الأسبوعية (نظري + عملي) -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">5</span>
+                    <span>الخطة الأسبوعية ومحتوى المقرر <bdi class="en-tag">(Weekly Course Content)</bdi></span>
+                </div>
+                <div class="sub-bar is-accent">أ – الجانب النظري <bdi class="en-tag">(a – Theoretical Aspect)</bdi></div>
+                <table class="data-table is-syllabus">
                     <thead>
                         <tr>
-                            <th class="text-center" style="width: 6%;">الوحدة</th>
-                            <th style="width: 32%;">الموضوع النظري (Theoretical Topic)</th>
-                            <th>المفردات التفصيلية (Sub-Topics)</th>
-                            <th class="text-center" style="width: 10%;">عدد الأسابيع</th>
-                            <th class="text-center" style="width: 10%;">الساعات</th>
+                            <th style="width:6%;">م</th>
+                            <th style="width:24%;">الوحدة / الموضوع النظري</th>
+                            <th style="width:52%;">الموضوعات الفرعية التفصيلية</th>
+                            <th style="width:9%;">الأسابيع</th>
+                            <th style="width:9%;">الساعات</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for t in topics %}
                         <tr>
-                            <td class="text-center bold">{{ t.topic_order }}</td>
+                            <td class="row-num">{{ t.topic_order }}</td>
                             <td class="text-left bold">{{ t.topic_units }}</td>
                             <td class="text-left">
-                                {% for st in t.sub_topic.all %}
-                                    <span>{{ st.sub_title }}{% if not forloop.last %} | {% endif %}</span>
+                                {% for st in t.sub_topics_list %}
+                                <div class="subtopic-item">- {% if st.sub_text %}<strong>{{ st.sub_title }}:</strong> {{ st.sub_text }}{% else %}{{ st.sub_title }}{% endif %}</div>
                                 {% endfor %}
                             </td>
                             <td class="text-center">{{ t.number_of_weeks }}</td>
                             <td class="text-center bold">{{ t.contact_hours }}</td>
                         </tr>
                         {% endfor %}
+                        <tr class="total-row">
+                            <td colspan="3">المجموع</td>
+                            <td>{{ total_topic_weeks }}</td>
+                            <td>{{ total_topic_hours }}</td>
+                        </tr>
                     </tbody>
                 </table>
-            </div>
 
-            <!-- تقويم الاختبارات والواجبات وسياسات المقرر -->
-            <div class="section-block">
-                <div class="section-header-box" style="background: linear-gradient(135deg, #0369a1, #0284c7);">
-                    <span class="sec-num">III</span>
-                    <span>ثالثاً: تقويم التقييمات وسياسات وضوابط المقرر الدراسي للطلاب (Assessment Schedule & Course Policies)</span>
-                </div>
-                <table>
+                {% if has_practical_hours %}
+                <div class="sub-bar is-accent">ب – الجانب العملي <bdi class="en-tag">(b – Practical Aspect)</bdi></div>
+                <table class="data-table is-syllabus">
                     <thead>
                         <tr>
-                            <th class="text-center" style="width: 6%;">م.</th>
-                            <th style="width: 24%;">السياسة (Policy Title)</th>
-                            <th>الضوابط المعتمدة في المقرر (Policy Description)</th>
+                            <th style="width:6%;">م</th>
+                            <th style="width:74%;">المهام والتجارب العملية</th>
+                            <th style="width:10%;">الأسابيع</th>
+                            <th style="width:10%;">الساعات</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for pt in practical_tasks %}
+                        <tr>
+                            <td class="row-num">{{ pt.task_order }}</td>
+                            <td class="text-left">
+                                {% if pt.task_title %}<strong>{{ pt.task_title }}</strong><br>{{ pt.task_body|linebreaksbr }}{% else %}{{ pt.task_body|linebreaksbr }}{% endif %}
+                            </td>
+                            <td class="text-center">{{ pt.number_of_weeks }}</td>
+                            <td class="text-center bold">{{ pt.contact_hours }}</td>
+                        </tr>
+                        {% endfor %}
+                        <tr class="total-row">
+                            <td colspan="2">المجموع</td>
+                            <td>{{ total_task_weeks }}</td>
+                            <td>{{ total_task_hours }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+                {% endif %}
+            </section>
+
+            <!-- 6 & 7. استراتيجيات التدريس وأساليب التقييم -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">6</span>
+                    <span>استراتيجيات التدريس وأساليب التقييم <bdi class="en-tag">(Teaching &amp; Assessment Strategies)</bdi></span>
+                </div>
+                <table class="data-table is-syllabus">
+                    <thead>
+                        <tr>
+                            <th style="width:50%;">استراتيجيات التدريس <bdi class="en-tag">(Teaching Strategies)</bdi></th>
+                            <th style="width:50%;">أساليب التقييم <bdi class="en-tag">(Assessment Methods)</bdi></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="text-left">
+                                <ul class="clean-list">
+                                    {% for ts in course_teaching_strategies %}<li>{{ ts.teaching_strategy_name }}</li>{% endfor %}
+                                </ul>
+                            </td>
+                            <td class="text-left">
+                                <ul class="clean-list">
+                                    {% for ast in course_assessment_strategies %}<li>{{ ast.assessment_strategy_name }}</li>{% endfor %}
+                                </ul>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- 8. جدول أنشطة التقييم -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">8</span>
+                    <span>أنشطة التقييم وتوزيع الدرجات <bdi class="en-tag">(Activities and Assessment Methods)</bdi></span>
+                </div>
+                <table class="data-table is-syllabus">
+                    <thead>
+                        <tr>
+                            <th style="width:6%;">م</th>
+                            <th style="width:36%;">نشاط التقييم</th>
+                            <th style="width:24%;">موعد الاستحقاق</th>
+                            <th style="width:17%;">الدرجة</th>
+                            <th style="width:17%;">النسبة (%)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for a in assessments %}
+                        <tr>
+                            <td class="row-num">{{ forloop.counter }}</td>
+                            <td class="text-left bold">{{ a.assessment_method_name }}</td>
+                            <td class="text-center">{{ a.week_due_display_ar }}</td>
+                            <td class="text-center bold">{{ a.mark_display }}</td>
+                            <td class="text-center bold">{{ a.percentage_display }}%</td>
+                        </tr>
+                        {% endfor %}
+                        <tr class="total-row">
+                            <td colspan="3">المجموع الكلي</td>
+                            <td>{{ total_marks }}</td>
+                            <td>{{ total_pct }}%</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- 9. مراجع ومصادر التعلم -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">9</span>
+                    <span>مراجع ومصادر التعلم <bdi class="en-tag">(Learning Resources)</bdi></span>
+                </div>
+                <table class="data-table is-syllabus">
+                    <tbody class="resource-cat-group">
+                        <tr class="resource-cat-row"><td colspan="2">1- الكتب المقررة <bdi class="en-tag">(Required Textbooks)</bdi></td></tr>
+                        {% for r in required_textbooks %}
+                        <tr><td class="row-num">{{ forloop.counter }}</td><td class="text-left"><strong>{{ r.resource_title }}</strong>{% if r.resource_details %}<br>{{ r.resource_details }}{% endif %}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    <tbody class="resource-cat-group">
+                        <tr class="resource-cat-row"><td colspan="2">2- المراجع والقراءات الموصى بها <bdi class="en-tag">(Recommended Readings)</bdi></td></tr>
+                        {% for r in recommended_readings %}
+                        <tr><td class="row-num">{{ forloop.counter }}</td><td class="text-left"><strong>{{ r.resource_title }}</strong>{% if r.resource_details %}<br>{{ r.resource_details }}{% endif %}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    <tbody class="resource-cat-group">
+                        <tr class="resource-cat-row"><td colspan="2">3- المواد الإلكترونية والمواقع <bdi class="en-tag">(Electronic Materials)</bdi></td></tr>
+                        {% for r in electronic_resources %}
+                        <tr>
+                            <td class="row-num">{{ forloop.counter }}</td>
+                            <td class="text-left">
+                                {% if r.resource_url %}<a href="{{ r.resource_url }}" target="_blank" rel="noopener" class="resource-url">{{ r.resource_url }}</a><br>{% endif %}
+                                <strong>{{ r.resource_title }}</strong>{% if r.resource_detail_text %}: {{ r.resource_detail_text }}{% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- 10. سياسات وضوابط المقرر -->
+            <section class="section-block">
+                <div class="section-bar is-syllabus">
+                    <span class="num-badge">10</span>
+                    <span>سياسات وضوابط المقرر الدراسي <bdi class="en-tag">(Course Policies)</bdi></span>
+                </div>
+                <table class="data-table is-syllabus">
+                    <thead>
+                        <tr>
+                            <th style="width:5%;">م</th>
+                            <th style="width:22%;">السياسة</th>
+                            <th style="width:73%;">الضوابط والتفاصيل</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for pol in policies %}
                         <tr>
-                            <td class="text-center bold">{{ forloop.counter }}</td>
-                            <td class="text-left bold">{{ pol.course_policy_title }}</td>
-                            <td class="text-left">{{ pol.description }}</td>
+                            <td class="row-num">{{ forloop.counter }}</td>
+                            <td class="label-col text-left" style="width:22%;">{{ pol.course_policy_title }}</td>
+                            <td class="text-left">
+                                {% if pol.policy_lines|length > 1 %}
+                                <ul class="clean-list">
+                                    {% for ln in pol.policy_lines %}<li>{{ ln }}</li>{% endfor %}
+                                </ul>
+                                {% else %}{{ pol.description|linebreaksbr }}{% endif %}
+                            </td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
-            </div>
+            </section>
         </div>
         {% endif %}
 
         <!-- التواقيع الرسمية وفق مصدر الحقيقة الواحد (SSOT) -->
         <div class="signatures-grid">
             <div class="signature-box">
-                <div class="signature-role">أستاذ / موصّف المقرر</div>
+                <div class="signature-role">إعداد / أستاذ المقرر</div>
                 <div class="signature-line"></div>
-                <div class="signature-name">{{ spec.instructor.full_name|default:"—" }}</div>
+                <div class="signature-name">{{ prepared_by_display }}</div>
             </div>
             <div class="signature-box">
-                <div class="signature-role">رئيس {{ dept.arabic_name|default:"القسم الأكاديمي" }}</div>
+                <div class="signature-role">المراجعة / رئيس {{ dept.arabic_name|default:"القسم الأكاديمي" }}</div>
                 <div class="signature-line"></div>
-                <div class="signature-name">التوقيع والاعتماد</div>
+                <div class="signature-name">{{ reviewed_by_display }}</div>
             </div>
             <div class="signature-box">
                 <div class="signature-role">عميد {{ faculty.arabic_name|default:"الكلية" }}</div>
                 <div class="signature-line"></div>
-                <div class="signature-name">التوقيع والاعتماد</div>
+                <div class="signature-name">{{ faculty_dean_name|default:"التوقيع والاعتماد" }}</div>
             </div>
             <div class="signature-box">
-                <div class="signature-role">عميد {% firstof ssot_qa_center_ar institution.qa_center_name_ar aqmas_qa_center_name %}</div>
+                <div class="signature-role">عميد {% firstof ssot_qa_center_ar institution.qa_center_name_ar "مركز التطوير وضمان الجودة" %}</div>
                 <div class="signature-line"></div>
-                <div class="signature-name">التوقيع والاعتماد</div>
+                <div class="signature-name">{{ qa_dean_name|default:"التوقيع والاعتماد" }}</div>
             </div>
         </div>
 

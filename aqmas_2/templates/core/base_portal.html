@@ -49,6 +49,11 @@
                         {% endif %}
                     </a>
                     {% endif %}
+                    {% if aq_role.can_specifier or aq_role.can_reviewer or aq_role.can_qa or aq_role.can_assessments %}
+                    <a href="{% url 'course_specs:dashboard' %}" class="aq-top-link {% if portal_stage == 'course_specs' %}is-active{% endif %}" title="توصيف وخطط المقررات الدراسية">
+                        توصيف المقررات
+                    </a>
+                    {% endif %}
                     {% if aq_role.can_assessments %}
                     <a href="{% url 'assessments:teacher_dashboard' %}" class="aq-top-link {% if portal_stage == 'assessments' %}is-active{% endif %}">
                         التقييم
@@ -65,7 +70,7 @@
             <div class="aq-topbar-utils">
                 {% if request.user.is_authenticated %}
                 <details class="aq-menu aq-notif-menu">
-                    <summary class="aq-top-link aq-icon-trigger" title="الإشعارات غير المقروءة" aria-label="الإشعارات">
+                    <summary class="aq-top-link aq-icon-trigger" title="الإشعارات" aria-label="الإشعارات">
                         <span aria-hidden="true">🔔</span>
                         {% if aq_unread_notifications_count %}
                         <span class="aq-top-badge">{{ aq_unread_notifications_count }}</span>
@@ -73,14 +78,21 @@
                     </summary>
                     <div class="aq-menu-panel aq-notif-panel">
                         <div class="aq-notif-panel-head">
-                            <strong>الإشعارات غير المقروءة</strong>
+                            <strong>الإشعارات</strong>
                             <span class="aq-badge {% if aq_unread_notifications_count %}aq-badge-danger{% else %}aq-badge-navy{% endif %}">{{ aq_unread_notifications_count|default:0 }}</span>
                         </div>
-                        {% if aq_unread_notifications %}
+                        {% if aq_notifications %}
                         <div class="aq-notif-list">
-                            {% for notif in aq_unread_notifications %}
-                            <a href="{{ notif.action_url|default:'#' }}" class="aq-notif-item">
-                                <div class="aq-notif-item-title">{{ notif.title }}</div>
+                            {% for notif in aq_notifications %}
+                            <a href="{% url 'notification_read' notif.pk %}" class="aq-notif-item" style="{% if notif.is_read %}opacity:0.78;{% else %}background:#f0f6ff; border-right:3px solid #1d4ed8;{% endif %}">
+                                <div class="aq-notif-item-title" style="display:flex; align-items:center; justify-content:space-between; gap:6px; {% if notif.is_read %}font-weight:500;{% endif %}">
+                                    <span>{{ notif.title }}</span>
+                                    {% if notif.is_read %}
+                                    <span style="font-size:10px; color:#64748b; font-weight:600; flex-shrink:0;">مقروء</span>
+                                    {% else %}
+                                    <span style="font-size:10px; color:#1d4ed8; font-weight:800; flex-shrink:0;">جديد</span>
+                                    {% endif %}
+                                </div>
                                 {% if notif.message %}<div class="aq-notif-item-msg">{{ notif.message|truncatechars:110 }}</div>{% endif %}
                                 <div class="aq-notif-item-meta">
                                     <span>{{ notif.get_category_display }}</span>
@@ -90,7 +102,7 @@
                             {% endfor %}
                         </div>
                         {% else %}
-                        <div class="aq-notif-empty">لا توجد إشعارات غير مقروءة حالياً.</div>
+                        <div class="aq-notif-empty">لا توجد إشعارات حالياً.</div>
                         {% endif %}
                     </div>
                 </details>
@@ -141,6 +153,8 @@
         <nav class="aq-context-crumb" aria-label="مسار التنقل">
             {% if portal_stage == 'academic_structure' %}
             <a href="{% url 'academic_structure:programs_hub' %}">السجل الرسمي</a>
+            {% elif portal_stage == 'course_specs' %}
+            <a href="{% url 'course_specs:dashboard' %}">توصيف المقررات</a>
             {% elif portal_stage == 'assessments' %}
             <a href="{% url 'assessments:teacher_dashboard' %}">نماذج التقييم</a>
             {% elif portal_stage == 'reviewer' %}
@@ -150,12 +164,12 @@
             {% else %}
             <a href="{% url 'program_specs:dashboard' %}">البرامج الأكاديمية</a>
             {% endif %}
-            {% if program %}
-            <span class="aq-crumb-sep">/</span>
-            <span class="aq-crumb-current">{{ program.program_name }}</span>
-            {% elif breadcrumb_current %}
+            {% if breadcrumb_current %}
             <span class="aq-crumb-sep">/</span>
             <span class="aq-crumb-current">{{ breadcrumb_current }}</span>
+            {% elif program %}
+            <span class="aq-crumb-sep">/</span>
+            <span class="aq-crumb-current">{{ program.program_name }}</span>
             {% endif %}
         </nav>
         {% endif %}

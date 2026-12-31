@@ -1,0 +1,1610 @@
+{% extends "core/base_portal.html" %}
+
+{% block title %}إنشاء توصيف مقرر جديد — {{ ssot_university_ar|default:"AQMAS" }}{% endblock %}
+
+{% block extra_head %}
+<style>
+/* ==========================================================================
+   صفحة إنشاء توصيف مقرر جديد — تصميم تنفيذي هادئ وسلس (Scoped .aq-lux-*)
+   ========================================================================== */
+
+.aq-lux-shell {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding-bottom: 24px;
+}
+
+.aq-lux-shell [hidden] {
+    display: none !important;
+}
+
+/* 1. الترويسة الملكية */
+.aq-lux-hero {
+    position: relative;
+    border-radius: 18px;
+    background:
+        radial-gradient(560px 220px at 8% 0%, rgba(196, 148, 58, 0.18), transparent 62%),
+        radial-gradient(480px 260px at 94% 100%, rgba(56, 128, 198, 0.22), transparent 65%),
+        linear-gradient(135deg, #071422 0%, #0e253e 54%, #15395f 100%);
+    color: #ffffff;
+    padding: 24px 28px 22px;
+    box-shadow: 0 18px 42px rgba(8, 21, 36, 0.16);
+    margin-bottom: 18px;
+    overflow: hidden;
+}
+
+.aq-lux-hero::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent 0%, rgba(196, 148, 58, 0.85) 35%, rgba(235, 206, 138, 0.95) 55%, rgba(196, 148, 58, 0.55) 75%, transparent 100%);
+}
+
+.aq-lux-hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.aq-lux-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #e6c67e;
+    margin-bottom: 6px;
+}
+
+.aq-lux-eyebrow-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #e6c67e;
+    box-shadow: 0 0 0 4px rgba(230, 198, 126, 0.18);
+}
+
+.aq-lux-hero h1 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 800;
+    color: #ffffff;
+    line-height: 1.3;
+}
+
+.aq-lux-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 16px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #f8fafc;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+    backdrop-filter: blur(8px);
+    transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.aq-lux-back-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(230, 198, 126, 0.55);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+/* 2. شريط اختيار المقرر التفاعلي القابل للبحث */
+.aq-lux-picker-wrap {
+    position: relative;
+    z-index: 40;
+    margin-bottom: 18px;
+}
+
+.aq-lux-picker-card {
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.09);
+    border-radius: 16px;
+    padding: 16px 20px;
+    box-shadow: 0 10px 28px rgba(12, 31, 51, 0.055);
+    transition: border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.aq-lux-picker-card.is-open {
+    border-color: rgba(29, 70, 115, 0.35);
+    box-shadow: 0 16px 38px rgba(12, 31, 51, 0.10);
+}
+
+.aq-lux-picker-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.aq-lux-picker-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+}
+
+.aq-lux-picker-count {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--aq-navy-700);
+    background: var(--aq-navy-50);
+    border: 1px solid rgba(29, 70, 115, 0.12);
+    border-radius: 999px;
+    padding: 3px 10px;
+}
+
+.aq-lux-combo {
+    position: relative;
+}
+
+.aq-lux-trigger {
+    width: 100%;
+    min-height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 16px;
+    border-radius: 12px;
+    border: 1px solid #d7e0ea;
+    background: #f8fafc;
+    color: var(--aq-ink);
+    cursor: pointer;
+    text-align: right;
+    font-family: var(--aq-font-body);
+    transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.aq-lux-trigger:hover {
+    background: #ffffff;
+    border-color: #aebdce;
+}
+
+.aq-lux-trigger:focus-visible,
+.aq-lux-combo.is-open .aq-lux-trigger {
+    outline: none;
+    background: #ffffff;
+    border-color: var(--aq-navy-700);
+    box-shadow: 0 0 0 4px rgba(29, 70, 115, 0.10);
+}
+
+.aq-lux-trigger-main {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+    flex: 1;
+}
+
+.aq-lux-trigger-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: var(--aq-navy-100);
+    color: var(--aq-navy-700);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.aq-lux-trigger.has-value .aq-lux-trigger-icon {
+    background: linear-gradient(135deg, #0e253e 0%, #1d4673 100%);
+    color: #e8c97f;
+}
+
+.aq-lux-trigger-text {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.aq-lux-placeholder {
+    font-size: 14px;
+    font-weight: 600;
+    color: #64748b;
+}
+
+.aq-lux-sel-code {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 7px;
+    background: var(--aq-navy-900);
+    color: #f3dba0;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+}
+
+.aq-lux-sel-name {
+    font-size: 14.5px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+}
+
+.aq-lux-sel-en {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--aq-muted);
+}
+
+.aq-lux-trigger-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.aq-lux-clear-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    border: none;
+    background: #e2e8f0;
+    color: #475569;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 15px;
+    line-height: 1;
+    transition: background 0.16s ease, color 0.16s ease;
+}
+
+.aq-lux-clear-btn:hover {
+    background: #fee2e2;
+    color: #9f1239;
+}
+
+.aq-lux-chevron {
+    color: #64748b;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.aq-lux-combo.is-open .aq-lux-chevron {
+    transform: rotate(180deg);
+    color: var(--aq-navy-800);
+}
+
+/* القائمة المنسدلة الفاخرة */
+.aq-lux-menu {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(100% + 8px);
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.10);
+    border-radius: 14px;
+    box-shadow: 0 24px 60px rgba(8, 21, 36, 0.18);
+    overflow: hidden;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.99);
+    pointer-events: none;
+    transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.aq-lux-combo.is-open .aq-lux-menu {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+}
+
+.aq-lux-search-box {
+    position: relative;
+    padding: 12px 14px;
+    border-bottom: 1px solid #eef2f6;
+    background: #fbfcfe;
+}
+
+.aq-lux-search-input {
+    width: 100%;
+    height: 40px;
+    padding: 0 38px 0 14px;
+    border-radius: 10px;
+    border: 1px solid #d5dfe9;
+    background: #ffffff;
+    font-family: var(--aq-font-body);
+    font-size: 13.5px;
+    color: var(--aq-ink);
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.aq-lux-search-input:focus {
+    outline: none;
+    border-color: var(--aq-navy-700);
+    box-shadow: 0 0 0 3px rgba(29, 70, 115, 0.10);
+}
+
+.aq-lux-search-icon {
+    position: absolute;
+    right: 26px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    pointer-events: none;
+}
+
+.aq-lux-list {
+    max-height: 310px;
+    overflow-y: auto;
+    padding: 6px;
+    scrollbar-width: thin;
+}
+
+.aq-lux-group-head {
+    position: sticky;
+    top: -6px;
+    z-index: 2;
+    padding: 7px 12px;
+    margin: 2px 0;
+    font-size: 11.5px;
+    font-weight: 800;
+    color: var(--aq-navy-700);
+    background: #f1f5f9;
+    border-radius: 8px;
+}
+
+.aq-lux-opt {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    cursor: pointer;
+    text-align: right;
+    font-family: var(--aq-font-body);
+    transition: background 0.14s ease, transform 0.14s ease;
+}
+
+.aq-lux-opt:hover,
+.aq-lux-opt.is-focused {
+    background: #f0f5fb;
+}
+
+.aq-lux-opt.is-selected {
+    background: #e8f0fa;
+}
+
+.aq-lux-opt-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+}
+
+.aq-lux-opt-code {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11.5px;
+    font-weight: 800;
+    color: var(--aq-navy-800);
+    background: #e8eff7;
+    padding: 3px 8px;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+
+.aq-lux-opt.is-selected .aq-lux-opt-code {
+    background: var(--aq-navy-900);
+    color: #f3dba0;
+}
+
+.aq-lux-opt-titles {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.aq-lux-opt-ar {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--aq-navy-900);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.aq-lux-opt-en {
+    font-size: 11.5px;
+    color: #64748b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.aq-lux-opt-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #64748b;
+    flex-shrink: 0;
+}
+
+.aq-lux-empty-search {
+    padding: 26px 16px;
+    text-align: center;
+    font-size: 13px;
+    color: #64748b;
+}
+
+/* 3. شبكة العمل الرئيسية (عمود السجل الرسمي المظلّل + عمود النموذج) */
+.aq-lux-grid {
+    display: grid;
+    grid-template-columns: 365px minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+}
+
+/* العمود الأيمن: بطاقة السجل الرسمي المظللة (غير قابلة للتعديل) */
+.aq-lux-ro-card {
+    position: sticky;
+    top: 18px;
+    border-radius: 16px;
+    background: linear-gradient(180deg, #eff3f8 0%, #e7edf4 100%);
+    border: 1px solid rgba(15, 39, 68, 0.11);
+    box-shadow: 0 12px 32px rgba(12, 31, 51, 0.06);
+    overflow: hidden;
+    transition: opacity 0.28s ease;
+}
+
+.aq-lux-ro-accent {
+    height: 3px;
+    background: linear-gradient(90deg, #475569 0%, #1d4673 50%, #c4943a 100%);
+    opacity: 0.78;
+}
+
+.aq-lux-ro-body {
+    padding: 20px 22px 18px;
+}
+
+.aq-lux-ro-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.aq-lux-ro-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    background: rgba(15, 39, 68, 0.08);
+    color: #334155;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.aq-lux-ro-identity {
+    padding-bottom: 16px;
+    margin-bottom: 6px;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.aq-lux-ro-code {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 7px;
+    background: rgba(15, 39, 68, 0.09);
+    color: #64748b;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    margin-bottom: 8px;
+    transition: background 0.22s ease, color 0.22s ease;
+}
+
+.aq-lux-ro-card.is-filled .aq-lux-ro-code {
+    background: var(--aq-navy-900);
+    color: #f3dba0;
+}
+
+.aq-lux-ro-title {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 800;
+    color: #64748b;
+    line-height: 1.4;
+    transition: color 0.22s ease;
+}
+
+.aq-lux-ro-card.is-filled .aq-lux-ro-title {
+    color: var(--aq-navy-900);
+}
+
+.aq-lux-ro-rows {
+    display: flex;
+    flex-direction: column;
+}
+
+.aq-lux-ro-row {
+    padding: 11px 0;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.065);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.aq-lux-ro-row:last-child {
+    border-bottom: none;
+    padding-bottom: 2px;
+}
+
+.aq-lux-ro-val {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #94a3b8;
+    line-height: 1.5;
+    transition: color 0.22s ease;
+}
+
+.aq-lux-ro-card.is-filled .aq-lux-ro-val {
+    color: #0f253e;
+}
+
+.aq-lux-ro-sub {
+    font-size: 12px;
+    font-weight: 600;
+    color: #475569;
+}
+
+.aq-lux-hours-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 5px;
+}
+
+.aq-lux-hour-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.62);
+    color: #334155;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.aq-lux-type-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 3px;
+}
+
+.aq-lux-ro-foot {
+    padding: 11px 22px;
+    background: rgba(15, 39, 68, 0.045);
+    border-top: 1px solid rgba(15, 23, 42, 0.06);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #475569;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+/* العمود الأيسر: نموذج البيانات الأساسية القابلة للتعديل */
+.aq-lux-form-card {
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.075);
+    border-radius: 16px;
+    box-shadow: 0 14px 38px rgba(12, 31, 51, 0.055);
+    overflow: hidden;
+}
+
+.aq-lux-form-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 20px 26px 16px;
+    border-bottom: 1px solid #eef2f6;
+}
+
+.aq-lux-form-head h2 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+}
+
+.aq-lux-form-head p {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    color: #64748b;
+}
+
+.aq-lux-state-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: #f1f5f9;
+    color: #64748b;
+    transition: background 0.24s ease, color 0.24s ease;
+}
+
+.aq-lux-state-pill-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #94a3b8;
+    transition: background 0.24s ease, box-shadow 0.24s ease;
+}
+
+.aq-lux-form-card.is-ready .aq-lux-state-pill {
+    background: #ecfdf5;
+    color: #046c4e;
+}
+
+.aq-lux-form-card.is-ready .aq-lux-state-pill-dot {
+    background: #10b981;
+    box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.16);
+}
+
+.aq-lux-prompt-strip {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+}
+
+.aq-lux-form-card.is-ready .aq-lux-prompt-strip {
+    grid-template-rows: 0fr;
+    opacity: 0;
+}
+
+.aq-lux-prompt-inner {
+    overflow: hidden;
+}
+
+.aq-lux-prompt-content {
+    margin: 16px 26px 0;
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: #fffbeb;
+    border: 1px solid #f3e2b3;
+    color: #855e14;
+    font-size: 12.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.aq-lux-form-body {
+    padding: 22px 26px 26px;
+    transition: opacity 0.28s ease;
+}
+
+.aq-lux-form-card:not(.is-ready) .aq-lux-form-body {
+    opacity: 0.56;
+}
+
+.aq-lux-section {
+    padding-bottom: 22px;
+    margin-bottom: 22px;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.aq-lux-section:last-child {
+    padding-bottom: 0;
+    margin-bottom: 0;
+    border-bottom: none;
+}
+
+.aq-lux-sec-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.aq-lux-sec-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #fbf4e2 0%, #f3e4bd 100%);
+    color: #8f6820;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 11.5px;
+    font-weight: 800;
+}
+
+.aq-lux-sec-title span:last-child {
+    font-size: 13.5px;
+    font-weight: 800;
+    color: var(--aq-navy-900);
+}
+
+.aq-lux-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.aq-lux-field label {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #334155;
+}
+
+.aq-lux-input,
+.aq-lux-textarea {
+    width: 100%;
+    font-family: var(--aq-font-body);
+    font-size: 13.5px;
+    color: var(--aq-ink);
+    background: #f8fafc;
+    border: 1px solid #dde5ef;
+    border-radius: 10px;
+    padding: 10px 13px;
+    min-height: 44px;
+    transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
+}
+
+.aq-lux-textarea {
+    min-height: 110px;
+    resize: vertical;
+    line-height: 1.7;
+}
+
+.aq-lux-input:hover:not(:disabled),
+.aq-lux-textarea:hover:not(:disabled) {
+    background: #ffffff;
+    border-color: #b8c7d8;
+}
+
+.aq-lux-input:focus,
+.aq-lux-textarea:focus {
+    outline: none;
+    background: #ffffff;
+    border-color: var(--aq-navy-700);
+    box-shadow: 0 0 0 4px rgba(29, 70, 115, 0.09);
+}
+
+.aq-lux-input:disabled,
+.aq-lux-textarea:disabled {
+    background: #f1f5f9;
+    border-color: #e6ecf2;
+    color: #94a3b8;
+    cursor: not-allowed;
+}
+
+.aq-lux-form-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 16px 26px;
+    background: #f8fafc;
+    border-top: 1px solid #eef2f6;
+}
+
+.aq-lux-foot-note {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #475569;
+}
+
+.aq-lux-foot-actions {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.aq-lux-btn-cancel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    padding: 0 18px;
+    border-radius: 10px;
+    border: 1px solid #d5dfe9;
+    background: #ffffff;
+    color: #334155;
+    font-family: var(--aq-font-display);
+    font-size: 13.5px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.aq-lux-btn-cancel:hover {
+    background: #f1f5f9;
+    border-color: #b8c7d8;
+    color: var(--aq-navy-900);
+}
+
+.aq-lux-btn-submit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 0 24px;
+    border-radius: 10px;
+    border: none;
+    background: linear-gradient(135deg, #0b223a 0%, #163d66 100%);
+    color: #ffffff;
+    font-family: var(--aq-font-display);
+    font-size: 13.5px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 10px 22px rgba(11, 34, 58, 0.22);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.2s ease, opacity 0.2s ease;
+}
+
+.aq-lux-btn-submit:hover:not(:disabled) {
+    background: linear-gradient(135deg, #0e2c4a 0%, #1d4e80 100%);
+    box-shadow: 0 14px 28px rgba(11, 34, 58, 0.28);
+    transform: translateY(-1px);
+}
+
+.aq-lux-btn-submit:disabled {
+    background: #cbd5e1;
+    color: #64748b;
+    box-shadow: none;
+    cursor: not-allowed;
+    transform: none;
+}
+
+/* حركة ناعمة عند تعبئة البيانات */
+@keyframes aqLuxReveal {
+    from {
+        opacity: 0.45;
+        transform: translateY(5px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.aq-lux-reveal {
+    animation: aqLuxReveal 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (max-width: 1060px) {
+    .aq-lux-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .aq-lux-ro-card {
+        position: static;
+    }
+}
+
+@media (max-width: 720px) {
+    .aq-lux-hero {
+        padding: 20px;
+    }
+    .aq-lux-form-head,
+    .aq-lux-form-body,
+    .aq-lux-form-foot {
+        padding-inline: 18px;
+    }
+    .aq-lux-prompt-content {
+        margin-inline: 18px;
+    }
+    .aq-lux-sel-en {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .aq-lux-reveal,
+    .aq-lux-menu,
+    .aq-lux-chevron,
+    .aq-lux-prompt-strip,
+    .aq-lux-btn-submit {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="aq-lux-shell">
+    <!-- الترويسة الملكية -->
+    <header class="aq-lux-hero">
+        <div class="aq-lux-hero-top">
+            <div>
+                <h1>إنشاء توصيف مقرر جديد</h1>
+                <div class="aq-lux-eyebrow">
+                    <span class="aq-lux-eyebrow-dot"></span>
+                    <p >اختر المقرر الدراسي لاستدعاء بياناته المعتمدة تلقائياً ونشاء توصيفة الجديد</p>
+                </div>
+            </div>
+            <a href="{% url 'course_specs:dashboard' %}" class="aq-lux-back-btn">
+                <span>&rarr;</span>
+                <span>العودة لسجل التوصيفات</span>
+            </a>
+        </div>
+    </header>
+
+    {% if not available_courses %}
+    <section class="aq-card" style="text-align:center; padding:48px 24px; border-radius:16px;">
+        <h2 style="margin-bottom:8px;">جميع المقررات المصرح بها لديها وثائق توصيف مسجلة بالفعل</h2>
+        <p style="color:var(--aq-muted); margin-bottom:18px;">يمكنك تصفح أو تعديل التوصيفات القائمة من سجل توصيف المقررات.</p>
+        <a href="{% url 'course_specs:dashboard' %}" class="aq-lux-btn-submit" style="text-decoration:none;">عرض المقررات الموصفة</a>
+    </section>
+    {% else %}
+
+    <!-- 1. اختيار المقرر الدراسي (يبدأ فارغاً + بحث فوري + بدون إعادة تحميل) -->
+    <section class="aq-lux-picker-wrap">
+        <div class="aq-lux-picker-card" id="aq-lux-picker-card">
+            <div class="aq-lux-picker-meta">
+                <span class="aq-lux-picker-label">
+                    المقرر الدراسي
+                    <span class="aq-req">*</span>
+                </span>
+                <span class="aq-lux-picker-count">{{ available_courses|length }} مقرر غير موصف</span>
+            </div>
+
+            <div class="aq-lux-combo" id="aq-lux-combo">
+                <button
+                    type="button"
+                    class="aq-lux-trigger"
+                    id="aq-lux-trigger"
+                    aria-haspopup="listbox"
+                    aria-expanded="false"
+                    aria-controls="aq-lux-menu"
+                >
+                    <span class="aq-lux-trigger-main">
+                        <span class="aq-lux-trigger-icon" aria-hidden="true">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                            </svg>
+                        </span>
+                        <span class="aq-lux-trigger-text" id="aq-lux-trigger-text">
+                            <span class="aq-lux-placeholder">اختر المقرر الدراسي...</span>
+                        </span>
+                    </span>
+                    <span class="aq-lux-trigger-actions">
+                        <span
+                            role="button"
+                            tabindex="0"
+                            class="aq-lux-clear-btn"
+                            id="aq-lux-clear-btn"
+                            title="إفراغ الاختيار"
+                            aria-label="إفراغ اختيار المقرر"
+                            hidden
+                        >&times;</span>
+                        <svg class="aq-lux-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </span>
+                </button>
+
+                <div class="aq-lux-menu" id="aq-lux-menu" role="listbox" aria-label="قائمة المقررات الدراسية">
+                    <div class="aq-lux-search-box">
+                        <svg class="aq-lux-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                        <input
+                            type="text"
+                            id="aq-lux-search"
+                            class="aq-lux-search-input"
+                            placeholder="ابحث برمز المقرر أو اسمه بالعربي أو الإنجليزي..."
+                            autocomplete="off"
+                        >
+                    </div>
+                    <div class="aq-lux-list" id="aq-lux-list"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <form method="post" action="{% url 'course_specs:create_spec' %}" id="aq-create-spec-main-form">
+        {% csrf_token %}
+        <input type="hidden" name="course_id" id="aq-course-id-input" value="{% if selected_course %}{{ selected_course.pk }}{% endif %}">
+        <input type="hidden" name="selection_mode" value="1">
+
+        <div class="aq-lux-grid">
+            <!-- العمود الأيمن: بيانات السجل الرسمي المظللة (للعرض فقط) -->
+            <aside class="aq-lux-ro-card{% if selected_course %} is-filled{% endif %}" id="aq-lux-ro-card" aria-label="بيانات المقرر من السجل الرسمي غير قابلة للتعديل">
+                <div class="aq-lux-ro-accent"></div>
+                <div class="aq-lux-ro-body">
+                    <div class="aq-lux-ro-head">
+                        <span class="aq-lux-ro-pill">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                            </svg>
+                            <span>من السجل الرسمي · للعرض فقط</span>
+                        </span>
+                    </div>
+
+                    <div class="aq-lux-ro-identity">
+                        <div class="aq-lux-ro-code" id="ro-code">{% if selected_course %}{{ selected_course.course_code }}{% else %}——{% endif %}</div>
+                        <h3 class="aq-lux-ro-title" id="ro-arabic-name">{% if selected_course %}{{ selected_course.arabic_name|default:selected_course.english_name }}{% else %}لم يختر مقرر بعد{% endif %}</h3>
+                        <div class="aq-lux-ro-sub" id="ro-english-name" dir="ltr" style="text-align:right;">{% if selected_course and selected_course.english_name %}{{ selected_course.english_name }}{% endif %}</div>
+                    </div>
+
+                    <div class="aq-lux-ro-rows">
+                        <div class="aq-lux-ro-row">
+                            <span class="aq-lux-ro-val">البرنامج الأكاديمي</span>
+                            <span class="aq-lux-ro-sub" id="ro-program">{% if selected_course and preview.defaults.program %}{{ preview.defaults.program.program_name }}{% else %}—{% endif %}</span>
+                        </div>
+                        <div class="aq-lux-ro-row">
+                            <span class="aq-lux-ro-val">القسم / الكلية</span>
+                            <span class="aq-lux-ro-sub" id="ro-dept">{% if selected_course and preview.defaults.dept %}{{ preview.defaults.dept.arabic_name }}{% else %}—{% endif %}</span>
+                            <span class="aq-lux-ro-sub" id="ro-faculty">{% if selected_course and preview.defaults.faculty %}{{ preview.defaults.faculty.arabic_name }}{% endif %}</span>
+                        </div>
+                        <div class="aq-lux-ro-row">
+                            <span class="aq-lux-ro-val">المستوى والفصل الدراسي</span>
+                            <span class="aq-lux-ro-sub" id="ro-level">{% if selected_course %}المستوى {{ selected_course.level_number }} — الفصل {{ selected_course.semester_number }}{% else %}—{% endif %}</span>
+                        </div>
+                        <div class="aq-lux-ro-row">
+                            <span class="aq-lux-ro-val">الساعات المعتمدة وتوزيعها</span>
+                            <div class="aq-lux-hours-bar" id="ro-hours-bar" {% if not selected_course %}hidden{% endif %}>
+                                <span class="aq-lux-hour-tag">نظري: <span id="ro-h-lec">{% if selected_course %}{{ selected_course.lecture_hours }}{% else %}0{% endif %}</span></span>
+                                <span class="aq-lux-hour-tag">عملي: <span id="ro-h-prac">{% if selected_course %}{{ selected_course.practical_hours }}{% else %}0{% endif %}</span></span>
+                                <span class="aq-lux-hour-tag">تمارين: <span id="ro-h-tut">{% if selected_course %}{{ selected_course.tutorial_hours }}{% else %}0{% endif %}</span></span>
+                                <span class="aq-lux-hour-tag">تدريب: <span id="ro-h-trn">{% if selected_course %}{{ selected_course.training_hours }}{% else %}0{% endif %}</span></span>
+                            </div>
+                        </div>
+                        <div class="aq-lux-ro-row">
+                            <span class="aq-lux-ro-val">المتطلب السابق</span>
+                            <span class="aq-lux-ro-sub" id="ro-prereq">{% if selected_course %}{% if selected_course.pre_request %}{{ selected_course.pre_request.course_code }} — {{ selected_course.pre_request.arabic_name|default:selected_course.pre_request.english_name }}{% else %}لا يوجد{% endif %}{% else %}—{% endif %}</span>
+                        </div>
+                        <div class="aq-lux-ro-row">
+                            <span class="aq-lux-ro-val">المتطلب المصاحب</span>
+                            <span class="aq-lux-ro-sub" id="ro-coreq">{% if selected_course %}{% if selected_course.course_request %}{{ selected_course.course_request.course_code }} — {{ selected_course.course_request.arabic_name|default:selected_course.course_request.english_name }}{% else %}لا يوجد{% endif %}{% else %}—{% endif %}</span>
+                        </div>
+                        <div class="aq-lux-ro-row">
+                            <span class="aq-lux-ro-val">تصنيف المقرر</span>
+                            <span class="aq-lux-ro-sub" id="ro-type-empty" {% if selected_course %}hidden{% endif %}>—</span>
+                            <div class="aq-lux-type-row" id="ro-type-chips" {% if not selected_course %}hidden{% endif %}>
+                                <span class="aq-lux-hour-tag" id="ro-type">{% if selected_course %}{{ selected_course.get_course_type_display }}{% endif %}</span>
+                                <span class="aq-lux-hour-tag" id="ro-source">{% if selected_course %}{{ selected_course.get_course_source_display }}{% endif %}</span>
+                                <span class="aq-lux-hour-tag" id="ro-nature">{% if selected_course %}{{ selected_course.get_course_nature_display }}{% endif %}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="aq-lux-ro-foot">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="16" x2="12" y2="12"></line>
+                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                    </svg>
+                    <span>بيانات ثابتة مستوردة من السجل المعتمد ولا تعدل هنا.</span>
+                </div>
+            </aside>
+
+            <!-- العمود الأيسر: بيانات التوصيف الأساسية القابلة للتعديل -->
+            <section class="aq-lux-form-card{% if selected_course %} is-ready{% endif %}" id="aq-lux-form-card">
+                <div class="aq-lux-form-head">
+                    <div>
+                        <h2>البيانات الأساسية للتوصيف</h2>
+                        <p>تعبأ تلقائياً عند اختيار المقرر ويمكنك مراجعتها وتخصيصها قبل الحفظ</p>
+                    </div>
+                    <span class="aq-lux-state-pill" id="aq-lux-state-pill">
+                        <span class="aq-lux-state-pill-dot"></span>
+                        <span id="aq-lux-state-text">{% if selected_course %}جاهز للتعديل والحفظ{% else %}بانتظار اختيار مقرر{% endif %}</span>
+                    </span>
+                </div>
+
+                <div class="aq-lux-prompt-strip" aria-hidden="{% if selected_course %}true{% else %}false{% endif %}">
+                    <div class="aq-lux-prompt-inner">
+                        <div class="aq-lux-prompt-content">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="12" y1="8" x2="12" y2="12"></line>
+                                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                            </svg>
+                            <span>اختر مقرراً دراسياً من القائمة أعلاه لتعبئة البيانات الرسمية وتفعيل الحقول تلقائياً.</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="aq-lux-form-body">
+                    <!-- 01 -->
+                    <div class="aq-lux-section">
+                        <div class="aq-lux-sec-title">
+                            <span class="aq-lux-sec-num">01</span>
+                            <span>بيانات التنفيذ والتدريس</span>
+                        </div>
+                        <div class="aq-grid-3">
+                            <div class="aq-lux-field">
+                                <label for="id_academic_year">العام الجامعي</label>
+                                <input id="id_academic_year" type="text" name="academic_year" value="{% if selected_course %}{{ preview.defaults.academic_year|default:default_academic_year }}{% endif %}" class="aq-lux-input js-spec-field" placeholder="2025/2026" {% if not selected_course %}disabled{% endif %}>
+                            </div>
+                            <div class="aq-lux-field">
+                                <label for="id_language_of_teaching">لغة التدريس</label>
+                                <input id="id_language_of_teaching" type="text" name="language_of_teaching" value="{% if selected_course %}{{ preview.defaults.language_of_teaching }}{% endif %}" class="aq-lux-input js-spec-field" placeholder="English / Arabic" {% if not selected_course %}disabled{% endif %}>
+                            </div>
+                            <div class="aq-lux-field">
+                                <label for="id_teaching_location">مكان التدريس</label>
+                                <input id="id_teaching_location" type="text" name="teaching_location" value="{% if selected_course %}{{ preview.defaults.teaching_location }}{% endif %}" class="aq-lux-input js-spec-field" placeholder="مثال: Main Building" {% if not selected_course %}disabled{% endif %}>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 02 -->
+                    <div class="aq-lux-section">
+                        <div class="aq-lux-sec-title">
+                            <span class="aq-lux-sec-num">02</span>
+                            <span>الإعداد والمراجعة وجهات الاعتماد</span>
+                        </div>
+                        <div class="aq-grid-3">
+                            <div class="aq-lux-field">
+                                <label for="id_prepared_by_name">أستاذ المقرر</label>
+                                <input id="id_prepared_by_name" type="text" name="prepared_by_name" value="{% if selected_course %}{{ default_prepared_by }}{% endif %}" class="aq-lux-input js-spec-field" placeholder="اسم أستاذ المقرر" {% if not selected_course %}disabled{% endif %}>
+                            </div>
+                            <div class="aq-lux-field">
+                                <label for="id_reviewed_by_name">المراجع الأكاديمي</label>
+                                <input id="id_reviewed_by_name" type="text" name="reviewed_by_name" value="{% if selected_course and preview.defaults.reviewer_staff %}{{ preview.defaults.reviewer_staff.full_name }}{% endif %}" class="aq-lux-input js-spec-field" placeholder="رئيس القسم أو المراجع" {% if not selected_course %}disabled{% endif %}>
+                            </div>
+                            <div class="aq-lux-field">
+                                <label for="id_approved_by_bodies">جهات الاعتماد</label>
+                                <input id="id_approved_by_bodies" type="text" name="approved_by_bodies" value="{% if selected_course %}{{ preview.defaults.approved_by_bodies }}{% endif %}" class="aq-lux-input js-spec-field" placeholder="Department council..." {% if not selected_course %}disabled{% endif %}>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 03 -->
+                    <div class="aq-lux-section">
+                        <div class="aq-lux-sec-title">
+                            <span class="aq-lux-sec-num">03</span>
+                            <span>وصف المقرر وأهدافه</span>
+                        </div>
+                        <div class="aq-grid-2">
+                            <div class="aq-lux-field">
+                                <label for="id_general_description">وصف المقرر (Course Description)</label>
+                                <textarea id="id_general_description" name="general_description" rows="4" class="aq-lux-textarea js-spec-field" dir="auto" {% if not selected_course %}disabled{% endif %}>{% if selected_course %}{{ preview.defaults.description }}{% endif %}</textarea>
+                            </div>
+                            <div class="aq-lux-field">
+                                <label for="id_course_aims">أهداف المقرر (اختياري)</label>
+                                <textarea id="id_course_aims" name="course_aims" rows="4" class="aq-lux-textarea js-spec-field" dir="auto"  {% if not selected_course %}disabled{% endif %}></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="aq-lux-form-foot">
+                    <span class="aq-lux-foot-note" id="aq-lux-foot-note">
+                        {% if selected_course %}سينشأ التوصيف كمسودة ويفتح مباشرة لاستكمال المخرجات والمحتوى.{% else %}يرجى اختيار مقرر دراسي للمتابعة وإنشاء المسودة.{% endif %}
+                    </span>
+                    <div class="aq-lux-foot-actions">
+                        <a href="{% url 'course_specs:dashboard' %}" class="aq-lux-btn-cancel">إلغاء</a>
+                        <button type="submit" class="aq-lux-btn-submit" id="aq-lux-submit-btn" {% if not selected_course %}disabled{% endif %}>
+                            <span>إنشاء وحفظ التوصيف</span>
+                            <span aria-hidden="true">&larr;</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </form>
+
+    {{ courses_payload|json_script:"aq-courses-catalog" }}
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var dataEl = document.getElementById("aq-courses-catalog");
+    if (!dataEl) return;
+
+    var courses = JSON.parse(dataEl.textContent || "[]");
+    var byId = {};
+    courses.forEach(function (c) { byId[String(c.id)] = c; });
+
+    var pickerCard = document.getElementById("aq-lux-picker-card");
+    var combo = document.getElementById("aq-lux-combo");
+    var trigger = document.getElementById("aq-lux-trigger");
+    var triggerText = document.getElementById("aq-lux-trigger-text");
+    var clearBtn = document.getElementById("aq-lux-clear-btn");
+    var searchInput = document.getElementById("aq-lux-search");
+    var listEl = document.getElementById("aq-lux-list");
+    var hiddenInput = document.getElementById("aq-course-id-input");
+
+    var roCard = document.getElementById("aq-lux-ro-card");
+    var formCard = document.getElementById("aq-lux-form-card");
+    var stateText = document.getElementById("aq-lux-state-text");
+    var footNote = document.getElementById("aq-lux-foot-note");
+    var submitBtn = document.getElementById("aq-lux-submit-btn");
+    var promptStrip = document.querySelector(".aq-lux-prompt-strip");
+    var editableFields = Array.prototype.slice.call(document.querySelectorAll(".js-spec-field"));
+
+    var ro = {
+        code: document.getElementById("ro-code"),
+        arName: document.getElementById("ro-arabic-name"),
+        enName: document.getElementById("ro-english-name"),
+        program: document.getElementById("ro-program"),
+        dept: document.getElementById("ro-dept"),
+        faculty: document.getElementById("ro-faculty"),
+        level: document.getElementById("ro-level"),
+        hours: document.getElementById("ro-hours"),
+        hoursBar: document.getElementById("ro-hours-bar"),
+        hLec: document.getElementById("ro-h-lec"),
+        hPrac: document.getElementById("ro-h-prac"),
+        hTut: document.getElementById("ro-h-tut"),
+        hTrn: document.getElementById("ro-h-trn"),
+        prereq: document.getElementById("ro-prereq"),
+        coreq: document.getElementById("ro-coreq"),
+        typeEmpty: document.getElementById("ro-type-empty"),
+        typeChips: document.getElementById("ro-type-chips"),
+        type: document.getElementById("ro-type"),
+        source: document.getElementById("ro-source"),
+        nature: document.getElementById("ro-nature"),
+    };
+
+    var inputs = {
+        academic_year: document.getElementById("id_academic_year"),
+        language_of_teaching: document.getElementById("id_language_of_teaching"),
+        teaching_location: document.getElementById("id_teaching_location"),
+        prepared_by_name: document.getElementById("id_prepared_by_name"),
+        reviewed_by_name: document.getElementById("id_reviewed_by_name"),
+        approved_by_bodies: document.getElementById("id_approved_by_bodies"),
+        general_description: document.getElementById("id_general_description"),
+        course_aims: document.getElementById("id_course_aims"),
+    };
+
+    var selectedId = hiddenInput.value ? String(hiddenInput.value) : "";
+    var isOpen = false;
+    var focusedIndex = -1;
+    var renderedButtons = [];
+
+    function replayReveal(el) {
+        el.classList.remove("aq-lux-reveal");
+        void el.offsetWidth;
+        el.classList.add("aq-lux-reveal");
+    }
+
+    function formatReq(code, name) {
+        if (!code) return "لا يوجد";
+        return name ? (code + " — " + name) : code;
+    }
+
+    function updateTrigger(course) {
+        triggerText.textContent = "";
+        if (!course) {
+            trigger.classList.remove("has-value");
+            clearBtn.hidden = true;
+            var ph = document.createElement("span");
+            ph.className = "aq-lux-placeholder";
+            ph.textContent = "اختر المقرر الدراسي...";
+            triggerText.appendChild(ph);
+            return;
+        }
+        trigger.classList.add("has-value");
+        clearBtn.hidden = false;
+
+        var codeEl = document.createElement("span");
+        codeEl.className = "aq-lux-sel-code";
+        codeEl.textContent = course.course_code;
+        triggerText.appendChild(codeEl);
+
+        var nameEl = document.createElement("span");
+        nameEl.className = "aq-lux-sel-name";
+        nameEl.textContent = course.arabic_name || course.english_name || "—";
+        triggerText.appendChild(nameEl);
+
+        if (course.english_name && course.arabic_name) {
+            var enEl = document.createElement("span");
+            enEl.className = "aq-lux-sel-en";
+            enEl.dir = "ltr";
+            enEl.textContent = course.english_name;
+            triggerText.appendChild(enEl);
+        }
+    }
+
+    function setText(el, val) {
+        if (el) el.textContent = val;
+    }
+
+    function setHidden(el, flag) {
+        if (el) el.hidden = Boolean(flag);
+    }
+
+    function setInputValue(el, val) {
+        if (el) el.value = val;
+    }
+
+    function applyCourse(course, syncUrl) {
+        selectedId = course ? String(course.id) : "";
+        hiddenInput.value = selectedId;
+        updateTrigger(course);
+
+        if (!course) {
+            roCard.classList.remove("is-filled");
+            formCard.classList.remove("is-ready");
+            if (promptStrip) promptStrip.setAttribute("aria-hidden", "false");
+            setText(ro.code, "——");
+            setText(ro.arName, "لم يختر مقرر بعد");
+            setText(ro.enName, "");
+            setText(ro.program, "—");
+            setText(ro.dept, "—");
+            setText(ro.faculty, "");
+            setText(ro.level, "—");
+            setText(ro.hours, "—");
+            setHidden(ro.hoursBar, true);
+            setText(ro.prereq, "—");
+            setText(ro.coreq, "—");
+            setHidden(ro.typeEmpty, false);
+            setHidden(ro.typeChips, true);
+
+            editableFields.forEach(function (f) {
+                f.value = "";
+                f.disabled = true;
+            });
+            setText(stateText, "بانتظار اختيار مقرر");
+            setText(footNote, "يرجى اختيار مقرر دراسي للمتابعة وإنشاء المسودة.");
+            if (submitBtn) submitBtn.disabled = true;
+        } else {
+            roCard.classList.add("is-filled");
+            formCard.classList.add("is-ready");
+            if (promptStrip) promptStrip.setAttribute("aria-hidden", "true");
+            setText(ro.code, course.course_code || "—");
+            setText(ro.arName, course.arabic_name || course.english_name || "—");
+            setText(ro.enName, course.english_name || "");
+            setText(ro.program, course.program_name || "—");
+            setText(ro.dept, course.dept_name || "—");
+            setText(ro.faculty, course.faculty_name || "");
+            setText(ro.level, "المستوى " + course.level_number + " — الفصل " + course.semester_number);
+            setText(ro.hours, (course.credit_hours_display || "0") + " ساعة معتمدة");
+            setText(ro.hLec, String(course.lecture_hours || 0));
+            setText(ro.hPrac, String(course.practical_hours || 0));
+            setText(ro.hTut, String(course.tutorial_hours || 0));
+            setText(ro.hTrn, String(course.training_hours || 0));
+            setHidden(ro.hoursBar, false);
+            setText(ro.prereq, formatReq(course.pre_request_code, course.pre_request_name));
+            setText(ro.coreq, formatReq(course.course_request_code, course.course_request_name));
+            setText(ro.type, course.course_type_display || "");
+            setText(ro.source, course.course_source_display || "");
+            setText(ro.nature, course.course_nature_display || "");
+            setHidden(ro.typeEmpty, true);
+            setHidden(ro.typeChips, false);
+
+            setInputValue(inputs.academic_year, course.academic_year || "");
+            setInputValue(inputs.language_of_teaching, course.language_of_teaching || "");
+            setInputValue(inputs.teaching_location, course.teaching_location || "");
+            setInputValue(inputs.prepared_by_name, course.prepared_by_name || "");
+            setInputValue(inputs.reviewed_by_name, course.reviewed_by_name || "");
+            setInputValue(inputs.approved_by_bodies, course.approved_by_bodies || "");
+            setInputValue(inputs.general_description, course.general_description || "");
+            setInputValue(inputs.course_aims, "");
+            editableFields.forEach(function (f) { f.disabled = false; });
+
+            setText(stateText, "جاهز للتعديل والحفظ");
+            setText(footNote, "سينشأ التوصيف كمسودة ويفتح مباشرة لاستكمال المخرجات والمحتوى.");
+            if (submitBtn) submitBtn.disabled = false;
+            replayReveal(roCard);
+        }
+
+        if (syncUrl && window.history && window.history.replaceState) {
+            var u = new URL(window.location.href);
+            if (course) {
+                u.searchParams.set("course_id", String(course.id));
+            } else {
+                u.searchParams.delete("course_id");
+            }
+            window.history.replaceState({}, "", u.toString());
+        }
+    }
+
+    function renderList(query) {
+        var q = (query || "").trim().toLowerCase();
+        var filtered = courses.filter(function (c) {
+            if (!q) return true;
+            return (
+                (c.course_code || "").toLowerCase().indexOf(q) !== -1 ||
+                (c.arabic_name || "").toLowerCase().indexOf(q) !== -1 ||
+                (c.english_name || "").toLowerCase().indexOf(q) !== -1
+            );
+        });
+
+        listEl.textContent = "";
+        renderedButtons = [];
+        focusedIndex = -1;
+
+        if (!filtered.length) {
+            var empty = document.createElement("div");
+            empty.className = "aq-lux-empty-search";
+            empty.textContent = "لا توجد مقررات مطابقة للبحث الحالي.";
+            listEl.appendChild(empty);
+            return;
+        }
+
+        var lastGroup = "";
+        filtered.forEach(function (c) {
+            var grp = "المستوى " + c.level_number + " — الفصل " + c.semester_number;
+            if (grp !== lastGroup) {
+                lastGroup = grp;
+                var gh = document.createElement("div");
+                gh.className = "aq-lux-group-head";
+                gh.textContent = grp;
+                listEl.appendChild(gh);
+            }
+
+            var btn = document.createElement("button");
+            btn.type = "button";
+            btn.role = "option";
+            var isSel = String(c.id) === selectedId;
+            btn.className = "aq-lux-opt" + (isSel ? " is-selected" : "");
+            btn.setAttribute("aria-selected", isSel ? "true" : "false");
+            btn.setAttribute("data-id", String(c.id));
+
+            var main = document.createElement("span");
+            main.className = "aq-lux-opt-main";
+
+            var code = document.createElement("span");
+            code.className = "aq-lux-opt-code";
+            code.textContent = c.course_code;
+            main.appendChild(code);
+
+            var titles = document.createElement("span");
+            titles.className = "aq-lux-opt-titles";
+            var ar = document.createElement("span");
+            ar.className = "aq-lux-opt-ar";
+            ar.textContent = c.arabic_name || c.english_name || "—";
+            titles.appendChild(ar);
+            if (c.english_name && c.arabic_name) {
+                var en = document.createElement("span");
+                en.className = "aq-lux-opt-en";
+                en.dir = "ltr";
+                en.style.textAlign = "right";
+                en.textContent = c.english_name;
+                titles.appendChild(en);
+            }
+            main.appendChild(titles);
+            btn.appendChild(main);
+
+            var meta = document.createElement("span");
+            meta.className = "aq-lux-opt-meta";
+            meta.textContent = (c.credit_hours_display || "0") + " س.م" + (isSel ? " ✓" : "");
+            btn.appendChild(meta);
+
+            btn.addEventListener("click", function () {
+                applyCourse(c, true);
+                closeMenu();
+            });
+            listEl.appendChild(btn);
+            renderedButtons.push(btn);
+        });
+    }
+
+    function openMenu() {
+        isOpen = true;
+        combo.classList.add("is-open");
+        pickerCard.classList.add("is-open");
+        trigger.setAttribute("aria-expanded", "true");
+        renderList(searchInput.value);
+        setTimeout(function () { searchInput.focus(); }, 30);
+    }
+
+    function closeMenu() {
+        isOpen = false;
+        combo.classList.remove("is-open");
+        pickerCard.classList.remove("is-open");
+        trigger.setAttribute("aria-expanded", "false");
+        focusedIndex = -1;
+    }
+
+    function moveFocus(delta) {
+        if (!renderedButtons.length) return;
+        if (focusedIndex >= 0 && renderedButtons[focusedIndex]) {
+            renderedButtons[focusedIndex].classList.remove("is-focused");
+        }
+        focusedIndex = (focusedIndex + delta + renderedButtons.length) % renderedButtons.length;
+        var target = renderedButtons[focusedIndex];
+        target.classList.add("is-focused");
+        target.scrollIntoView({ block: "nearest" });
+    }
+
+    trigger.addEventListener("click", function (ev) {
+        if (ev.target === clearBtn || clearBtn.contains(ev.target)) return;
+        if (isOpen) {
+            closeMenu();
+        } else {
+            openMenu();
+        }
+    });
+
+    function clearSelection(ev) {
+        ev.stopPropagation();
+        searchInput.value = "";
+        applyCourse(null, true);
+        if (isOpen) renderList("");
+    }
+    clearBtn.addEventListener("click", clearSelection);
+    clearBtn.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            clearSelection(ev);
+        }
+    });
+
+    searchInput.addEventListener("input", function () {
+        renderList(searchInput.value);
+    });
+
+    searchInput.addEventListener("keydown", function (ev) {
+        if (ev.key === "ArrowDown") {
+            ev.preventDefault();
+            moveFocus(1);
+        } else if (ev.key === "ArrowUp") {
+            ev.preventDefault();
+            moveFocus(-1);
+        } else if (ev.key === "Enter") {
+            if (focusedIndex >= 0 && renderedButtons[focusedIndex]) {
+                ev.preventDefault();
+                renderedButtons[focusedIndex].click();
+            } else if (renderedButtons.length === 1) {
+                ev.preventDefault();
+                renderedButtons[0].click();
+            }
+        } else if (ev.key === "Escape") {
+            ev.preventDefault();
+            closeMenu();
+            trigger.focus();
+        }
+    });
+
+    document.addEventListener("click", function (ev) {
+        if (isOpen && !combo.contains(ev.target)) {
+            closeMenu();
+        }
+    });
+
+    document.getElementById("aq-create-spec-main-form").addEventListener("submit", function (ev) {
+        if (!hiddenInput.value) {
+            ev.preventDefault();
+            openMenu();
+        }
+    });
+
+    // تهيئة الحالة الابتدائية (فارغة افتراضياً أو مطابقة لمعامل ?course_id= إن وُجد)
+    updateTrigger(selectedId ? byId[selectedId] : null);
+})();
+</script>
+{% endblock %}

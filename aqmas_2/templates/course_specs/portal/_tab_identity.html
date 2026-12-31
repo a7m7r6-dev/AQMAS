@@ -1,0 +1,362 @@
+<!-- التبويب 1: الهوية والبيانات العامة والوصف والسياسات والتوقيعات -->
+
+<!-- 1. بطاقة واحدة موحّدة تجمع كامل بيانات المقرر الرسمية وبيانات التوصيف -->
+<section class="aq-lx-card">
+    <div class="aq-lx-card-head" style="border-bottom: 1.5px solid #cbd5e1;">
+        <div class="aq-lx-head-title">
+            <span class="aq-lx-sec-num">01</span>
+            <div>
+                <h2>الهوية والبيانات العامة للمقرر</h2>
+            </div>
+        </div>
+        <div class="aq-lx-head-actions">
+            {% if can_edit %}
+            <button type="button" class="aq-lx-btn aq-lx-btn-primary" data-toggle-panel="aq-edit-identity-box">تعديل البيانات</button>
+            {% else %}
+            <span class="aq-lx-pill aq-lx-pill-navy">معتمد للقراءة</span>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if can_edit %}
+    <div id="aq-edit-identity-box" style="display:none; padding:18px 24px; background:#f8fafc; border-bottom:1px solid #e2e8f0;">
+        <div class="aq-lx-drawer-head">تحديث بيانات التوصيف الأساسية</div>
+        <form method="post" action="?tab=identity" style="display:grid; gap:12px;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save_identity">
+            <div class="aq-grid-3">
+                <div class="aq-lx-field">
+                    <label>العام الجامعي</label>
+                    <input type="text" name="academic_year" value="{{ spec.academic_year|default:'' }}" class="aq-lx-input">
+                </div>
+                <div class="aq-lx-field">
+                    <label>لغة التدريس</label>
+                    <input type="text" name="language_of_teaching" value="{{ spec.language_of_teaching|default:'' }}" class="aq-lx-input" placeholder="English/Arabic">
+                </div>
+                <div class="aq-lx-field">
+                    <label>مكان التدريس</label>
+                    <input type="text" name="teaching_location" value="{{ spec.teaching_location|default:'' }}" class="aq-lx-input">
+                </div>
+            </div>
+            <div class="aq-grid-3">
+                <div class="aq-lx-field">
+                    <label>أستاذ المقرر</label>
+                    <input type="text" name="prepared_by_name" value="{{ spec.prepared_by_name|default:spec.prepared_by_display }}" class="aq-lx-input{% if not can_edit_signatories %} aq-lx-input-locked{% endif %}"{% if not can_edit_signatories %} readonly tabindex="-1" aria-readonly="true"{% endif %}>
+                </div>
+                <div class="aq-lx-field">
+                    <label>المراجعة (Reviewed By)</label>
+                    <input type="text" name="reviewed_by_name" value="{{ spec.reviewed_by_name|default:'' }}" class="aq-lx-input{% if not can_edit_signatories %} aq-lx-input-locked{% endif %}"{% if not can_edit_signatories %} readonly tabindex="-1" aria-readonly="true"{% endif %}>
+                </div>
+                <div class="aq-lx-field">
+                    <label>جهات الاعتماد</label>
+                    <input type="text" name="approved_by_bodies" value="{{ spec.approved_by_bodies|default:'' }}" class="aq-lx-input" placeholder="Department council, Faculty council, University council">
+                </div>
+            </div>
+            <div class="aq-grid-2">
+                <div class="aq-lx-field">
+                    <label>وصف المقرر (Course Description)</label>
+                    <textarea name="general_description" rows="4" class="aq-lx-textarea" dir="auto">{{ spec.general_description|default:'' }}</textarea>
+                </div>
+                <div class="aq-lx-field">
+                    <label>أهداف المقرر (Course Aims)</label>
+                    <textarea name="course_aims" rows="4" class="aq-lx-textarea" dir="auto">{{ spec.course_aims|default:'' }}</textarea>
+                </div>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button type="submit" class="aq-lx-btn aq-lx-btn-success">حفظ البيانات ✓</button>
+                <button type="button" class="aq-lx-btn aq-lx-btn-outline" data-toggle-panel="aq-edit-identity-box">إلغاء</button>
+            </div>
+        </form>
+    </div>
+    {% endif %}
+
+    <!-- النطاق أ: بيانات السجل الرسمي الثابتة (خلفية بيضاء بدون تظليل) -->
+    <div class="aq-lx-id-band is-spec" role="region" aria-label="بيانات المقرر من السجل الرسمي غير قابلة للتعديل">
+        <div class="aq-lx-band-head">
+            <span class="aq-lx-band-title">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                </svg>
+                <span>بيانات المقرر من السجل الرسمي</span>
+            </span>
+            <span class="aq-lx-pill aq-lx-pill-navy">للعرض فقط — غير قابلة للتعديل</span>
+        </div>
+
+        <div class="aq-lx-id-grid">
+            <div class="aq-lx-id-cell">
+                <div class="aq-lx-id-label">رمز المقرر</div>
+                <div class="aq-lx-id-val"><span class="aq-lx-ro-code" style="margin:0;">{{ course.course_code }}</span></div>
+            </div>
+            <div class="aq-lx-id-cell">
+                <div class="aq-lx-id-label">اسم المقرر (عربي)</div>
+                <div class="aq-lx-id-val">{{ course.arabic_name|default:"—" }}</div>
+            </div>
+            <div class="aq-lx-id-cell">
+                <div class="aq-lx-id-label">اسم المقرر (إنجليزي)</div>
+                <div class="aq-lx-id-val" dir="ltr" style="text-align:right; font-weight:700;">{{ course.english_name|default:"—" }}</div>
+            </div>
+            <div class="aq-lx-id-cell">
+                <div class="aq-lx-id-label">المستوى والفصل الدراسي</div>
+                <div class="aq-lx-id-val">المستوى {{ level_num }} — الفصل {{ sem_num }}</div>
+            </div>
+
+            <div class="aq-lx-id-cell is-span-2">
+                <div class="aq-lx-id-label">البرنامج / القسم / الكلية</div>
+                <div class="aq-lx-id-val">{{ program.program_name|default:"—" }}</div>
+                {% if dept or faculty %}
+                <div class="aq-lx-id-sub">
+                    {% if dept %}{{ dept.arabic_name }}{% endif %}{% if dept and faculty %} — {% endif %}{% if faculty %}{{ faculty.arabic_name }}{% endif %}
+                </div>
+                {% endif %}
+            </div>
+            <div class="aq-lx-id-cell is-span-2">
+                <div class="aq-lx-id-label">الساعات المعتمدة وتوزيعها</div>
+                <div class="aq-lx-id-val" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span>{{ credit_hours_display }} س.م</span>
+                    <span class="aq-lx-hour-tag" style="background:#f8fafc; border:1px solid #e2e8f0;">نظري: {{ course.lecture_hours }}</span>
+                    <span class="aq-lx-hour-tag" style="background:#f8fafc; border:1px solid #e2e8f0;">عملي: {{ course.practical_hours }}</span>
+                    <span class="aq-lx-hour-tag" style="background:#f8fafc; border:1px solid #e2e8f0;">تمارين: {{ course.tutorial_hours }}</span>
+                    <span class="aq-lx-hour-tag" style="background:#f8fafc; border:1px solid #e2e8f0;">تدريب: {{ course.training_hours }}</span>
+                </div>
+            </div>
+
+            <div class="aq-lx-id-cell is-span-2" style="border-bottom:none; padding-bottom:0;">
+                <div class="aq-lx-id-label">المتطلب السابق / المصاحب</div>
+                <div class="aq-lx-id-val" style="font-size:13px;">
+                    <span>السابق: </span>
+                    {% if course.pre_request %}
+                    <span class="aq-lx-code">{{ course.pre_request.course_code }}</span>
+                    <span style="font-weight:700;">{{ course.pre_request.arabic_name|default:course.pre_request.english_name }}</span>
+                    {% else %}<span style="color:#64748b; font-weight:600;">لا يوجد</span>{% endif %}
+                    <span style="color:#94a3b8; margin:0 8px;">|</span>
+                    <span>المصاحب: </span>
+                    {% if course.course_request %}
+                    <span class="aq-lx-code">{{ course.course_request.course_code }}</span>
+                    <span style="font-weight:700;">{{ course.course_request.arabic_name|default:course.course_request.english_name }}</span>
+                    {% else %}<span style="color:#64748b; font-weight:600;">لا يوجد</span>{% endif %}
+                </div>
+            </div>
+            <div class="aq-lx-id-cell is-span-2" style="border-bottom:none; padding-bottom:0;">
+                <div class="aq-lx-id-label">تصنيف المقرر</div>
+                <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:2px;">
+                    <span class="aq-lx-hour-tag" style="background:#f8fafc; border:1px solid #e2e8f0;">{{ course.get_course_type_display }}</span>
+                    <span class="aq-lx-hour-tag" style="background:#f8fafc; border:1px solid #e2e8f0;">{{ course.get_course_source_display }}</span>
+                    <span class="aq-lx-hour-tag" style="background:#f8fafc; border:1px solid #e2e8f0;">{{ course.get_course_nature_display }}</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- النطاق ب: بيانات التوصيف الأساسية (متضمنة الوصف والأهداف بنفس التصميم) -->
+    <div class="aq-lx-id-band is-spec" style="border-bottom:none;">
+        <div class="aq-lx-band-head">
+            <span class="aq-lx-band-title">بيانات التوصيف الأساسية</span>
+            {% if can_edit %}
+            <span class="aq-lx-pill aq-lx-pill-emerald">قابلة للتعديل</span>
+            {% endif %}
+        </div>
+
+        <div class="aq-lx-id-spec-grid">
+            <div class="aq-lx-kv-item">
+                <div class="aq-lx-kv-label">العام الجامعي</div>
+                <div class="aq-lx-kv-val">{{ effective_academic_year|default:"—" }}</div>
+            </div>
+            <div class="aq-lx-kv-item">
+                <div class="aq-lx-kv-label">لغة تدريس المقرر</div>
+                <div class="aq-lx-kv-val" dir="ltr" style="text-align:right;">{{ effective_language|default:"—" }}</div>
+            </div>
+            <div class="aq-lx-kv-item">
+                <div class="aq-lx-kv-label">مكان تدريس المقرر</div>
+                <div class="aq-lx-kv-val" dir="ltr" style="text-align:right;">{{ effective_location|default:"—" }}</div>
+            </div>
+            <div class="aq-lx-kv-item">
+                <div class="aq-lx-kv-label">أستاذ المقرر</div>
+                <div class="aq-lx-kv-val">{{ prepared_by_display|default:"—" }}</div>
+            </div>
+            <div class="aq-lx-kv-item">
+                <div class="aq-lx-kv-label">المراجعة الأكاديمية</div>
+                <div class="aq-lx-kv-val">{{ reviewed_by_display|default:"—" }}</div>
+            </div>
+            <div class="aq-lx-kv-item">
+                <div class="aq-lx-kv-label">جهات الاعتماد</div>
+                <div class="aq-lx-kv-val" dir="ltr" style="text-align:right;">{{ approved_by_list|join:" · "|default:"—" }}</div>
+            </div>
+            <div class="aq-lx-kv-item" style="grid-column: 1 / -1;">
+                <div class="aq-lx-kv-label">وصف المقرر (Course Description)</div>
+                <div class="aq-lx-kv-val" dir="auto">{{ spec.general_description|default:course.description|default:"—"|linebreaksbr }}</div>
+            </div>
+            {% if spec.course_aims %}
+            <div class="aq-lx-kv-item" style="grid-column: 1 / -1;">
+                <div class="aq-lx-kv-label">أهداف المقرر (Course Aims)</div>
+                <div class="aq-lx-kv-val" dir="auto">{{ spec.course_aims|linebreaksbr }}</div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<!-- 2. سياسات وضوابط المقرر الدراسي -->
+<section class="aq-lx-card">
+    <div class="aq-lx-card-head" style="border-bottom: 1.5px solid #cbd5e1;">
+        <div class="aq-lx-head-title">
+            <span class="aq-lx-sec-num">02</span>
+            <div>
+                <h2>سياسات وضوابط المقرر الدراسي</h2>
+            </div>
+        </div>
+        {% if can_edit %}
+        <button type="button" class="aq-lx-btn aq-lx-btn-primary" data-toggle-panel="aq-add-policy-box">+ إضافة سياسة</button>
+        {% else %}
+        <span class="aq-lx-pill aq-lx-pill-slate">معتمد للقراءة</span>
+        {% endif %}
+    </div>
+
+    <div class="aq-lx-card-body">
+        {% if can_edit %}
+        <div id="aq-add-policy-box" class="aq-lx-drawer" style="display:none;">
+            <div class="aq-lx-drawer-head">إضافة سياسة جديدة للمقرر</div>
+            <form method="post" action="?tab=identity" style="display:grid; gap:10px;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="add_policy">
+                <div class="aq-lx-field">
+                    <label>عنوان السياسة <span class="aq-req">*</span></label>
+                    <input type="text" name="course_policy_title" class="aq-lx-input" placeholder="مثال: Class Attendance" required>
+                </div>
+                <div class="aq-lx-field">
+                    <label>تفاصيل وضوابط السياسة</label>
+                    <textarea name="description" rows="3" class="aq-lx-textarea" dir="auto"></textarea>
+                </div>
+                <div style="display:flex; gap:8px;">
+                    <button type="submit" class="aq-lx-btn aq-lx-btn-success">حفظ السياسة</button>
+                    <button type="button" class="aq-lx-btn aq-lx-btn-outline" data-toggle-panel="aq-add-policy-box">إلغاء</button>
+                </div>
+            </form>
+        </div>
+        {% endif %}
+
+        {% if policies %}
+        <div class="aq-lx-stack">
+            {% for pol in policies %}
+            <div class="aq-lx-row-card">
+                <div style="display:flex; justify-content:space-between; gap:14px; align-items:flex-start;">
+                    <div style="flex:1; min-width:0;">
+                        <div style="display:flex; align-items:center; gap:9px; margin-bottom:5px;">
+                            <span class="aq-lx-order-num">{{ forloop.counter }}</span>
+                            <strong style="color:var(--aq-navy-900); font-size:14px;">{{ pol.course_policy_title }}</strong>
+                        </div>
+                        {% if pol.description %}
+                        <div style="font-size:13px; color:#475569; line-height:1.7; padding-right:35px;" dir="auto">{{ pol.description|linebreaksbr }}</div>
+                        {% endif %}
+                    </div>
+                    {% if can_edit %}
+                    <div style="display:inline-flex; gap:5px; flex-shrink:0;">
+                        <button type="button" class="aq-lx-btn aq-lx-btn-outline aq-lx-btn-xs" data-toggle-panel="edit-policy-{{ pol.pk }}">تعديل</button>
+                        <form method="post" action="?tab=identity" style="margin:0;" onsubmit="return confirm('حذف هذه السياسة؟');">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete_policy">
+                            <input type="hidden" name="item_id" value="{{ pol.pk }}">
+                            <button type="submit" class="aq-lx-btn aq-lx-btn-danger aq-lx-btn-xs">حذف</button>
+                        </form>
+                    </div>
+                    {% endif %}
+                </div>
+                {% if can_edit %}
+                <div id="edit-policy-{{ pol.pk }}" class="aq-lx-drawer" style="display:none; margin-top:12px; margin-bottom:0;">
+                    <div class="aq-lx-drawer-head">تعديل سياسة المقرر</div>
+                    <form method="post" action="?tab=identity" style="display:grid; gap:10px; margin:0;">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="update_policy">
+                        <input type="hidden" name="item_id" value="{{ pol.pk }}">
+                        <div class="aq-lx-field">
+                            <label>عنوان السياسة <span class="aq-req">*</span></label>
+                            <input type="text" name="course_policy_title" value="{{ pol.course_policy_title }}" class="aq-lx-input" required>
+                        </div>
+                        <div class="aq-lx-field">
+                            <label>تفاصيل وضوابط السياسة</label>
+                            <textarea name="description" rows="3" class="aq-lx-textarea" dir="auto">{{ pol.description }}</textarea>
+                        </div>
+                        <div style="display:flex; gap:8px;">
+                            <button type="submit" class="aq-lx-btn aq-lx-btn-success">حفظ التعديل ✓</button>
+                            <button type="button" class="aq-lx-btn aq-lx-btn-outline" data-toggle-panel="edit-policy-{{ pol.pk }}">إلغاء</button>
+                        </div>
+                    </form>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="aq-lx-empty">لا توجد سياسات مضافة لهذا المقرر بعد.</div>
+        {% endif %}
+    </div>
+</section>
+
+<!-- 3. فريق الإعداد والمراجعة والاعتمادات الرسمية -->
+<section class="aq-lx-card">
+    <div class="aq-lx-card-head" style="border-bottom: 1.5px solid #cbd5e1;">
+        <div class="aq-lx-head-title">
+            <span class="aq-lx-sec-num">03</span>
+            <div>
+                <h2>فريق الإعداد والمراجعة والاعتمادات</h2>
+            </div>
+        </div>
+        {% if can_edit_signatories %}
+        <button type="button" class="aq-lx-btn aq-lx-btn-primary" data-toggle-panel="aq-edit-signatories-box">تعديل الفريق</button>
+        {% endif %}
+    </div>
+
+    <div class="aq-lx-card-body">
+        {% if can_edit_signatories %}
+        <div id="aq-edit-signatories-box" class="aq-lx-drawer" style="display:none;">
+            <div class="aq-lx-drawer-head">تعديل فريق الإعداد والمراجعة والاعتمادات</div>
+            <form method="post" action="?tab=identity" style="display:grid; gap:12px;">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="save_signatories">
+                <div class="aq-grid-2">
+                    <div class="aq-lx-field">
+                        <label>أستاذ المقرر</label>
+                        <input type="text" name="prepared_by_name" value="{{ prepared_by_form_val }}" class="aq-lx-input">
+                    </div>
+                    <div class="aq-lx-field">
+                        <label>المراجعة / رئيس القسم</label>
+                        <input type="text" name="reviewed_by_name" value="{{ reviewed_by_form_val }}" class="aq-lx-input">
+                    </div>
+                    <div class="aq-lx-field">
+                        <label>عميد الكلية</label>
+                        <input type="text" name="faculty_dean_name" value="{{ faculty_dean_form_val }}" class="aq-lx-input">
+                    </div>
+                    <div class="aq-lx-field">
+                        <label>ضابط / عميد الجودة</label>
+                        <input type="text" name="qa_dean_name" value="{{ qa_dean_form_val }}" class="aq-lx-input">
+                    </div>
+                </div>
+                <div style="font-size:12px; color:#64748b;">تظهر القيم الحالية كقيم افتراضية؛ وعند ترك أي حقل فارغاً يُعاد تلقائياً إلى القيمة الافتراضية.</div>
+                <div style="display:flex; gap:8px;">
+                    <button type="submit" class="aq-lx-btn aq-lx-btn-success">حفظ التعديل ✓</button>
+                    <button type="button" class="aq-lx-btn aq-lx-btn-outline" data-toggle-panel="aq-edit-signatories-box">إلغاء</button>
+                </div>
+            </form>
+        </div>
+        {% endif %}
+
+        <div class="aq-lx-sig-grid">
+            <div class="aq-lx-sig-card is-gold">
+                <div class="aq-lx-sig-role">أستاذ المقرر</div>
+                <div class="aq-lx-sig-name">{{ prepared_by_display|default:"—" }}</div>
+            </div>
+            <div class="aq-lx-sig-card">
+                <div class="aq-lx-sig-role">المراجعة / رئيس القسم</div>
+                <div class="aq-lx-sig-name">{{ reviewed_by_display|default:"—" }}</div>
+            </div>
+            <div class="aq-lx-sig-card">
+                <div class="aq-lx-sig-role">عميد الكلية</div>
+                <div class="aq-lx-sig-name">{{ faculty_dean_name|default:"—" }}</div>
+            </div>
+            <div class="aq-lx-sig-card is-emerald">
+                <div class="aq-lx-sig-role">ضابط / عميد الجودة</div>
+                <div class="aq-lx-sig-name">{{ qa_dean_name|default:"—" }}</div>
+            </div>
+        </div>
+    </div>
+</section>
